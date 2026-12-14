@@ -1325,7 +1325,7 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
     } else if (tab === "ads") {
         const { ads } = await api("GET", "/ads/mine");
         body = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
-                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top, or an ad down the left or right side. ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression: half when you send it in, half once it's approved.</p>
+                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top, or an ad down the left or right side. ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression, paid when you send it in. It starts showing as soon as an admin approves it.</p>
                 <button class="btn primary big" id="make-ad">${icon("star", { size: 22 })} Make an Ad</button>
             </div>
             ${
@@ -1379,7 +1379,7 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
     view.querySelectorAll("[data-cancel-ad]").forEach(
         (b) =>
             (b.onclick = async () => {
-                if (!(await confirm("Cancel this ad?", "<p>It won't be shown. The half you already paid isn't refunded.</p>", "Cancel Ad", "Keep It"))) return;
+                if (!(await confirm("Cancel this ad?", "<p>It won't be shown. What you already paid isn't refunded.</p>", "Cancel Ad", "Keep It"))) return;
                 try {
                     await api("POST", `/ads/${b.dataset.cancelAd}/cancel`);
                     renderMy("ads");
@@ -2176,7 +2176,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
                 errorDialog(err.message);
             }
         };
-        view.querySelectorAll("[data-approve-ad]").forEach((b) => (b.onclick = () => adAction(`/admin/ads/${b.dataset.approveAd}/approve`, {}, "Ad approved. Its owner can pay to start it.")));
+        view.querySelectorAll("[data-approve-ad]").forEach((b) => (b.onclick = () => adAction(`/admin/ads/${b.dataset.approveAd}/approve`, {}, "Ad approved.")));
         const withReason = (attr, path, title, ok, done) =>
             view.querySelectorAll(`[${attr}]`).forEach(
                 (b) =>
@@ -2185,7 +2185,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
                         if (values) adAction(`/admin/ads/${b.getAttribute(attr)}/${path}`, { reason: values.reason }, done);
                     })
             );
-        withReason("data-decline-ad", "decline", "Decline this ad?", "Decline", "Ad declined. The half its owner paid isn't refunded automatically.");
+        withReason("data-decline-ad", "decline", "Decline this ad?", "Decline", "Ad declined. What its owner paid isn't refunded automatically.");
         withReason("data-stop-ad", "stop", "Stop this ad?", "Stop Ad", "Ad stopped. Fbay doesn't refund it automatically.");
         bindAdminShell();
     } else if (tab === "users") {
@@ -2493,7 +2493,7 @@ async function makeAdFlow(after, { slot: startSlot = "banner" } = {}) {
     const values = await formDialog({
         title: "Make an Ad",
         body: `<div class="ad-maker">
-            <p class="muted" style="margin-top:0">${fmt(pogsPerImpression)} digipogs each time your ad is shown. You pay half now and half once an admin approves it.</p>
+            <p class="muted" style="margin-top:0">${fmt(pogsPerImpression)} digipogs each time your ad is shown. You pay now, and it starts showing once an admin approves it.</p>
             <div class="ad-step"><b>1. Where should it go?</b><div class="ad-slot-pick">${slotCards}</div></div>
             <div class="ad-step"><b>2. What should it look like?</b>
                 <div class="tabs ad-kind">
@@ -2542,7 +2542,7 @@ async function makeAdFlow(after, { slot: startSlot = "banner" } = {}) {
             const n = views(v);
             root.querySelector("#ad-cost").innerHTML =
                 Number.isInteger(n) && n >= 1 && n <= maxImpressions
-                    ? `Total <b>${pogs(n * pogsPerImpression)}</b>: <b>${pogs((n * pogsPerImpression) / 2)}</b> now, the rest once it's approved.`
+                    ? `Total <b>${pogs(n * pogsPerImpression)}</b>, paid when you send it in.`
                     : `Pick 1 to ${fmt(maxImpressions)} views.`;
         },
     });
@@ -2569,21 +2569,21 @@ async function makeAdFlow(after, { slot: startSlot = "banner" } = {}) {
     } catch (err) {
         return errorDialog(err.message);
     }
-    const half = (impressions * pogsPerImpression) / 2;
+    const total = impressions * pogsPerImpression;
     const result = await secureAction({
         confirmTitle: "Send in this ad?",
-        confirmBody: `<p>You pay half now: <b>${pogs(half)}</b> to Formbar pool #${state.config.taxPoolId}. Once an admin approves your ad, you pay the other <b>${pogs(half)}</b> and it starts showing.</p>
-            <p class="muted">If your ad is declined, or you cancel it, this half isn't refunded.</p>`,
-        pinText: `Enter your Formbar PIN to pay ${fmt(half)} digipogs.`,
+        confirmBody: `<p>You pay <b>${pogs(total)}</b> now, to Formbar pool #${state.config.taxPoolId}. Once an admin approves your ad, it starts showing right away.</p>
+            <p class="muted">If your ad is declined, or you cancel it, this isn't refunded automatically.</p>`,
+        pinText: `Enter your Formbar PIN to pay ${fmt(total)} digipogs.`,
         waitTitle: "Sending in your ad...",
         run: (pin) => api("POST", "/ads", { slot: values.slot, title, url: link.url, impressions, image, pin }),
         doneTitle: "Ad sent for approval",
-        doneText: "You'll get a notification when an admin has looked at it.",
+        doneText: "It starts showing as soon as an admin approves it. You'll get a notification when they do.",
     });
     if (result) after?.();
 }
 
-/** Pay for an approved ad (PIN), which starts it. */
+/** Pay the other half of an older, half-paid ad once it's approved (PIN), which starts it. */
 async function payForAdFlow(a, after) {
     const result = await secureAction({
         confirmTitle: "Start this ad?",
