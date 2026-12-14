@@ -609,13 +609,13 @@ async function renderListing(id) {
         </div>`;
     } else if (l.type === "auction") {
         const ends = new Date(l.endsAt);
-        // Max bids: you say the most you'll pay and Fbay bids for you. Only you see your max.
+        // A plain bid by default; ticking the box makes it a max bid (Fbay bids for you up to it).
         const winning = Boolean(me && l.highBidder?.id === me.id);
-        const minMax = winning && l.myMaxBid ? l.myMaxBid + 1 : l.nextMinBid;
+        const hasMax = Boolean(l.myMaxBid && l.myMaxBid > (l.currentBid ?? 0));
         const maxNote = winning
-            ? `<p style="margin:10px 0 0"><b style="color:var(--good)">You're winning.</b> Your max bid is <b>${pogs(l.myMaxBid ?? l.currentBid)}</b> (only you can see it). You can raise it; that won't raise the price.</p>`
+            ? `<p style="margin:10px 0 0"><b style="color:var(--good)">You're winning.</b>${hasMax ? ` Your max bid is <b>${pogs(l.myMaxBid)}</b> (only you can see it).` : ""}</p>`
             : l.myMaxBid
-              ? `<p style="margin:10px 0 0"><b style="color:var(--bad)">You've been outbid.</b> Your max was ${pogs(l.myMaxBid)}. Raise it to get back on top.</p>`
+              ? `<p style="margin:10px 0 0"><b style="color:var(--bad)">You've been outbid.</b></p>`
               : "";
         pricePanel = `<div class="panel">
             <dl class="kv">
@@ -626,12 +626,12 @@ async function renderListing(id) {
             ${
                 canAct
                     ? `${maxNote}<div class="row" style="margin-top:14px">
-                    <label class="muted" style="display:flex;flex-direction:column;gap:4px">Your max bid
-                    <input class="field" id="bid-amount" type="number" min="${minMax}" step="1" value="${minMax}" style="width:150px"></label>
-                    <button class="btn primary big" id="bid-btn" data-sfx="select">${winning ? "Raise Max Bid" : "Place Bid"}</button>
+                    <input class="field" id="bid-amount" type="number" min="${l.nextMinBid}" step="1" value="${l.nextMinBid}" style="width:150px" aria-label="Your bid">
+                    <button class="btn primary big" id="bid-btn" data-sfx="select">Place Bid</button>
                     ${l.price && l.bidCount === 0 ? `<button class="btn big" id="buy-btn">Buy It Now: ${fmt(l.price)}</button>${cartButton(l)}` : ""}
                 </div>
-                <p class="muted">Enter the most you'd pay (${fmt(minMax)} or more). Fbay bids for you, only as much as it takes to keep you on top, up to your max. Nothing is charged now. If you win, you pay the final bid when the auction ends.</p>`
+                <label class="check" style="margin-top:10px"><input type="checkbox" id="bid-max"> Make this my max bid <span class="muted">(Fbay bids for you, only as much as it takes to keep you on top, up to this amount. Nobody else sees it.)</span></label>
+                <p class="muted" id="bid-hint">Enter ${fmt(l.nextMinBid)} or more. Nothing is charged now. If you win, you pay when the auction ends.</p>`
                     : ""
             }
         </div>`;
@@ -767,7 +767,18 @@ async function renderListing(id) {
             if (!(await confirm("Cancel this sale?", `<p>${esc(l.winner.displayName)} didn't pay. ${esc(l.title)} will go back to your inventory and they get an unpaid mark.</p>`, "Cancel Sale", "Keep Waiting"))) return;
             await run(() => api("POST", `/listings/${l.id}/cancel-unpaid`), "Sale canceled. Your item is on its way back.");
         });
-    $("#bid-btn") && ($("#bid-btn").onclick = () => bidFlow(l, Number($("#bid-amount").value)));
+    $("#bid-btn") && ($("#bid-btn").onclick = () => bidFlow(l, Number($("#bid-amount").value), $("#bid-max").checked));
+    // Ticking "max bid" while winning means raising your max, which starts above your current max.
+    $("#bid-max") &&
+        ($("#bid-max").onchange = (e) => {
+            const raising = e.target.checked && l.highBidder?.id === state.user?.id;
+            const min = raising ? Math.max(l.nextMinBid, (l.myMaxBid ?? 0) + 1) : l.nextMinBid;
+            const input = $("#bid-amount");
+            input.min = String(min);
+            if (Number(input.value) < min) input.value = String(min);
+            $("#bid-btn").textContent = raising ? "Raise Max Bid" : e.target.checked ? "Place Max Bid" : "Place Bid";
+            $("#bid-hint").textContent = `Enter ${fmt(min)} or more. Nothing is charged now. If you win, you pay ${e.target.checked ? "the final bid" : "your bid"} when the auction ends.`;
+        });
     $("#offer-btn") && ($("#offer-btn").onclick = () => (l.type === "trade" ? tradeOfferFlow(l) : pogOfferFlow(l)));
     $("#cancel-btn") &&
         ($("#cancel-btn").onclick = async () => {
@@ -977,24 +988,32 @@ async function payFlow(l) {
     if (result) renderListing(l.id);
 }
 
-/** Set (or raise) your max bid on an auction. Fbay bids for you up to it. */
-async function bidFlow(l, amount) {
+/**
+ * Bid on an auction: a plain bid (the price you offer), or a max bid (Fbay bids for you, only as
+ * much as it takes to keep you on top, up to it).
+ */
+async function bidFlow(l, amount, isMax = false) {
     if (!requireLogin()) return;
-    const winning = l.highBidder?.id === state.user.id;
-    const min = winning && l.myMaxBid ? l.myMaxBid + 1 : l.nextMinBid;
-    if (!Number.isInteger(amount) || amount < min) return errorDialog(`Your max bid must be at least ${pogs(min)}.`, "Check your bid");
+    const raising = isMax && l.highBidder?.id === state.user.id;
+    const min = raising ? Math.max(l.nextMinBid, (l.myMaxBid ?? 0) + 1) : l.nextMinBid;
+    if (!Number.isInteger(amount) || amount < min) return errorDialog(`Your ${isMax ? "max bid" : "bid"} must be at least ${pogs(min)}.`, "Check your bid");
     const result = await secureAction({
-        confirmTitle: winning ? "Raise your max bid?" : "Place this bid?",
-        confirmBody: `<p>Your max bid on <b>${esc(l.title)}</b>: <b>${pogs(amount)}</b>.</p>
-            <p class="muted">Fbay bids for you, only as much as it takes to keep you on top, up to ${pogs(amount)}. Nobody else sees your max. Nothing is charged now; if you win, you'll have ${state.config.paymentHours} hours to pay the final bid. Your PIN confirms you mean it.</p>`,
+        confirmTitle: raising ? "Raise your max bid?" : isMax ? "Place this max bid?" : "Place this bid?",
+        confirmBody: isMax
+            ? `<p>Your max bid on <b>${esc(l.title)}</b>: <b>${pogs(amount)}</b>.</p>
+            <p class="muted">Fbay bids for you, only as much as it takes to keep you on top, up to ${pogs(amount)}. Nobody else sees your max. Nothing is charged now; if you win, you'll have ${state.config.paymentHours} hours to pay the final bid. Your PIN confirms you mean it.</p>`
+            : `<p>Bid <b>${pogs(amount)}</b> on <b>${esc(l.title)}</b>?</p>
+            <p class="muted">Nothing is charged now. If you win, you'll have ${state.config.paymentHours} hours to pay. Your PIN confirms you mean it.</p>`,
         pinText: "Confirm your bid with your PIN.",
         waitTitle: "Placing your bid...",
-        run: (pin) => api("POST", `/listings/${l.id}/bid`, { amount, pin }),
+        run: (pin) => api("POST", `/listings/${l.id}/bid`, { amount, pin, max: isMax }),
         doneTitle: (r) => (r.highBidder?.id === state.user.id ? "You're the high bidder!" : "You were outbid right away"),
         doneText: (r) =>
             r.highBidder?.id === state.user.id
-                ? `The bid is <b>${pogs(r.currentBid)}</b>, and your max is <b>${pogs(r.myMaxBid ?? amount)}</b>. We'll bid for you up to that, and let you know if you're outbid.`
-                : `Another bidder's max is higher than ${pogs(amount)}, so the bid is now <b>${pogs(r.currentBid)}</b>. You can raise your max to try again.`,
+                ? isMax
+                    ? `The bid is <b>${pogs(r.currentBid)}</b>, and your max is <b>${pogs(r.myMaxBid ?? amount)}</b>. We'll bid for you up to that, and let you know if you're outbid.`
+                    : `Your bid of <b>${pogs(amount)}</b> is in. We'll let you know if you're outbid.`
+                : `Another bidder's max bid is higher than ${pogs(amount)}, so the bid is now <b>${pogs(r.currentBid)}</b>.`,
         doneSound: "reverb",
     });
     if (result) renderListing(l.id);
@@ -1247,10 +1266,10 @@ async function renderSell() {
 
 /* My Fbay */
 
-async function renderMy(tab = "selling") {
+async function renderMy(tab = "selling", params = new URLSearchParams()) {
     if (!requireLogin()) return;
     const data = await api("GET", "/my");
-    const tabs = { selling: "Selling", buying: `Buying${data.toPay.length ? ` (${data.toPay.length} to pay)` : ""}`, ads: "Ads", offers: `Offers${data.offersReceived.length ? ` (${data.offersReceived.length})` : ""}`, watching: "Watching", deliveries: "Deliveries", feedback: "Feedback" };
+    const tabs = { selling: "Selling", buying: `Buying${data.toPay.length ? ` (${data.toPay.length} to pay)` : ""}`, review: `Awaiting Review${data.awaitingReview.length ? ` (${data.awaitingReview.length})` : ""}`, ads: "Ads", offers: `Offers${data.offersReceived.length ? ` (${data.offersReceived.length})` : ""}`, watching: "Watching", deliveries: "Deliveries", feedback: "Feedback" };
     chrome({ title: "My Fbay", back: null });
     const cards = (list, empty) => (list.length ? `<div class="listing-list">${list.map(listingCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
     let body = "";
@@ -1282,11 +1301,32 @@ async function renderMy(tab = "selling") {
                 )
                 .join("")}</table>`
             : `<div class="empty">No deliveries yet.</div>`;
+    } else if (tab === "review") {
+        // Things they bought that they haven't reviewed yet, newest first, with the review right here.
+        body = data.awaitingReview.length
+            ? `<p class="muted" style="margin-top:0">How did these go? Your review helps other shoppers know who to trust.</p>
+            ${data.awaitingReview
+                .map(
+                    (l) => `<div class="panel review-item">
+                ${listingCard(l)}
+                <div class="review-form" data-review="${l.id}">
+                    <div><b>Review ${esc(l.seller.displayName)}</b> <span class="muted">· bought ${ago(l.updatedAt)}</span></div>
+                    <div class="row">
+                        <button class="btn small" data-rate="1">${icon("star", { size: 18 })} Positive</button>
+                        <button class="btn small" data-rate="0">Neutral</button>
+                        <button class="btn small danger" data-rate="-1">Negative</button>
+                    </div>
+                    <input class="field" data-review-comment placeholder="Say something about the deal (optional)" maxlength="200">
+                </div>
+            </div>`
+                )
+                .join("")}`
+            : `<div class="empty"><span class="ico">${icon("star", { size: 44 })}</span>You're all caught up. Things you buy show up here until you review them.</div>`;
     } else if (tab === "ads") {
         const { ads } = await api("GET", "/ads/mine");
         body = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
-                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top, or an ad down the side. ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression: half when you send it in, half once it's approved.</p>
-                <button class="btn primary" id="make-ad">Make an Ad</button>
+                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top, or an ad down the left or right side. ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression: half when you send it in, half once it's approved.</p>
+                <button class="btn primary big" id="make-ad">${icon("star", { size: 22 })} Make an Ad</button>
             </div>
             ${
                 ads.length
@@ -1312,7 +1352,28 @@ async function renderMy(tab = "selling") {
         .map(([k, v]) => `<button class="tab${k === tab ? " active" : ""}" data-tab="${k}">${v}</button>`)
         .join("")}</div></div>${body}`;
     view.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => (location.hash = `#/my/${b.dataset.tab}`)));
+    view.querySelectorAll("[data-review] [data-rate]").forEach(
+        (b) =>
+            (b.onclick = async () => {
+                const form = b.closest("[data-review]");
+                try {
+                    await api("POST", `/listings/${form.dataset.review}/feedback`, { rating: Number(b.dataset.rate), comment: form.querySelector("[data-review-comment]").value });
+                    sfx.play("reverb");
+                    toast("Thanks for your review!", "", { sound: false });
+                    renderMy("review");
+                } catch (err) {
+                    errorDialog(err.message);
+                }
+            })
+    );
     $("#make-ad") && ($("#make-ad").onclick = () => makeAdFlow(() => renderMy("ads")));
+    // "Your ad here" links open the ad maker straight away, for that space.
+    if (tab === "ads" && state.config.ads.slots[params.get("make")]) {
+        const slot = params.get("make");
+        history.replaceState(null, "", "#/my/ads");
+        lastHash = lastAdsHash = location.hash;
+        makeAdFlow(() => renderMy("ads"), { slot });
+    }
     const myAd = (id) => state.myAds.find((a) => a.id === Number(id));
     view.querySelectorAll("[data-pay-ad]").forEach((b) => (b.onclick = () => payForAdFlow(myAd(b.dataset.payAd), () => renderMy("ads"))));
     view.querySelectorAll("[data-cancel-ad]").forEach(
@@ -2241,7 +2302,7 @@ async function render() {
         else if (parts[0] === "listing") await renderListing(Number(parts[1]));
         else if (parts[0] === "sell") await renderSell();
         else if (parts[0] === "cart") await renderCart();
-        else if (parts[0] === "my") await renderMy(parts[1]);
+        else if (parts[0] === "my") await renderMy(parts[1], params);
         else if (parts[0] === "user") await renderUser(Number(parts[1]));
         else if (parts[0] === "login") await renderLogin(params);
         else if (parts[0] === "settings") await renderSettings();
@@ -2267,7 +2328,7 @@ async function render() {
 
 let lastAdsHash = null;
 // The side ads only show when the window is wide enough to have room beside the page.
-const sideAdsRoom = window.matchMedia("(min-width: 1480px)");
+const sideAdsRoom = window.matchMedia("(min-width: 1500px)");
 
 /**
  * Fill the ad spaces for this page: the banner, and the side ads when there's room. Each ad
@@ -2276,23 +2337,21 @@ const sideAdsRoom = window.matchMedia("(min-width: 1480px)");
  * @param {string} page
  */
 async function loadAds(page) {
-    const banner = $("#ad-banner");
-    const rail = $("#ad-rail");
     const noAds = ["login", "admin"].includes(page);
-    const slots = noAds ? [] : ["banner", ...(sideAdsRoom.matches ? ["top", "bottom"] : [])];
+    const slots = noAds ? [] : ["banner", ...(sideAdsRoom.matches ? ["left", "right"] : [])];
     let served = [];
     if (slots.length) served = (await api("GET", `/ads/serve?slots=${slots.join(",")}`).catch(() => ({ ads: [] }))).ads;
     const adHtml = (a) =>
         `<a class="ad" href="/api/ads/${a.id}/click" target="_blank" rel="noopener noreferrer sponsored" title="${esc(a.title)}"><img src="${esc(a.image)}" alt="${esc(a.title)}"><span class="ad-tag">Ad</span></a>`;
-    const fill = (el, slot) => {
+    // An empty space quietly offers itself to advertisers (it opens the ad maker for that space).
+    const invite = (slot) => `<a class="ad-invite${slot === "banner" ? "" : " tall"}" href="#/my/ads?make=${slot}">Advertise here</a>`;
+    for (const slot of ["banner", "left", "right"]) {
+        const el = $(`#ad-${slot}`);
+        const wanted = slots.includes(slot);
         const a = served.find((x) => x.slot === slot);
-        el.innerHTML = a ? adHtml(a) : "";
-        return Boolean(a);
-    };
-    banner.classList.toggle("hidden", !fill(banner, "banner"));
-    const top = fill($("#ad-top"), "top");
-    const bottom = fill($("#ad-bottom"), "bottom");
-    rail.classList.toggle("hidden", !(top || bottom));
+        el.innerHTML = a ? adHtml(a) : wanted ? invite(slot) : "";
+        el.classList.toggle("hidden", !wanted);
+    }
 }
 
 /**
@@ -2334,55 +2393,182 @@ function adRow(a, actions = "") {
     </div>`;
 }
 
-/** Make an ad: where it goes, a picture, a title, a yorktechapps.com link and how many impressions. */
-async function makeAdFlow(after) {
+// Colors for ads designed right in Fbay.
+const AD_COLORS = { blue: "#1e6bff", purple: "#7b2fd0", green: "#1f9d55", red: "#e0453a", orange: "#f08a24", black: "#222222" };
+const AD_VIEW_PRESETS = [100, 500, 1000];
+
+/**
+ * Draw a simple ad: white text on a solid color, sized for its space (at twice its size).
+ * @param {{width: number, height: number}} size
+ * @param {string} text
+ * @param {string} color
+ * @returns {HTMLCanvasElement}
+ */
+function drawTextAd(size, text, color) {
+    const canvas = document.createElement("canvas");
+    canvas.width = size.width * 2;
+    canvas.height = size.height * 2;
+    const g = canvas.getContext("2d");
+    g.fillStyle = color;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = "#fff";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const words = (text || "Your ad here").trim().split(/\s+/);
+    // Side ads are trimmed a little at the edges to fill the whole height, so their text stays nearer the middle.
+    const maxW = canvas.width * (canvas.height > canvas.width ? 0.72 : 0.9);
+    // Biggest text that fits: one line on a banner if it can, as many lines as it takes on the side.
+    for (let px = Math.round(canvas.height * (canvas.width > canvas.height ? 0.5 : 0.16)); px >= 14; px -= 2) {
+        g.font = `800 ${px}px "Segoe UI", Arial, sans-serif`;
+        const lines = [];
+        for (const w of words) {
+            const tryLine = lines.length ? `${lines[lines.length - 1]} ${w}` : w;
+            if (lines.length && g.measureText(tryLine).width <= maxW) lines[lines.length - 1] = tryLine;
+            else lines.push(w);
+        }
+        const lineH = px * 1.15;
+        if (lines.every((l) => g.measureText(l).width <= maxW) && lines.length * lineH <= canvas.height * 0.86) {
+            lines.forEach((l, n) => g.fillText(l, canvas.width / 2, canvas.height / 2 + (n - (lines.length - 1) / 2) * lineH));
+            break;
+        }
+    }
+    return canvas;
+}
+
+/**
+ * Tidy an ad link the way the server does, and say whether it's allowed.
+ * @param {string} value
+ * @returns {{ok: boolean, url: string}}
+ */
+function adLink(value) {
+    let raw = String(value || "").trim();
+    if (raw && !/^[a-z][a-z0-9+.-]*:/i.test(raw)) raw = `https://${raw}`;
+    try {
+        const u = new URL(raw);
+        const host = u.hostname.toLowerCase();
+        return { ok: u.protocol === "https:" && !u.username && (host === "yorktechapps.com" || host.endsWith(".yorktechapps.com")), url: u.href };
+    } catch {
+        return { ok: false, url: raw };
+    }
+}
+
+/**
+ * Make an ad, in four short steps: where it goes, what it looks like (type some text and pick a
+ * color, or upload a picture), where it links, and how many views.
+ * @param {Function} [after]
+ * @param {{slot?: string}} [opts]
+ */
+async function makeAdFlow(after, { slot: startSlot = "banner" } = {}) {
     const { slots, pogsPerImpression, maxImpressions } = state.config.ads;
-    let picture = null; // {file, slot, url, promise}
+    let picture = null; // an uploaded picture: {file, slot, url, promise}
     const upload = (file, slot, root) => {
-        const preview = root.querySelector("#ad-picture-preview");
-        preview.innerHTML = `<span class="muted">Getting your picture ready...</span>`;
         const job = { file, slot, url: null };
         job.promise = adPicture(file, slots[slot])
             .then((image) => api("POST", "/ads/picture", { image }))
-            .then(({ url }) => {
-                job.url = url;
-                if (picture === job) preview.innerHTML = `<div class="ad-preview ${slot === "banner" ? "wide" : "tall"}"><img src="${esc(url)}" alt=""></div>`;
-            })
-            .catch((err) => {
-                if (picture === job) preview.innerHTML = `<span style="color:var(--bad)">${esc(err.message)}</span>`;
-            });
+            .then(({ url }) => (job.url = url))
+            .catch((err) => (job.error = err.message))
+            .finally(() => picture === job && root.isConnected && showPreview(root, lastValues));
         picture = job;
     };
+    let lastValues = {};
+    const views = (v) => (v.views === "custom" ? Number(v.impressions) : Number(v.views));
+    const showPreview = (root, v) => {
+        const box = root.querySelector("#ad-preview-box");
+        const shape = v.slot === "banner" ? "wide" : "tall";
+        if (v.kind === "upload") {
+            if (!picture) box.innerHTML = `<span class="muted">Pick a picture to see your ad.</span>`;
+            else if (picture.error) box.innerHTML = `<span style="color:var(--bad)">${esc(picture.error)}</span>`;
+            else if (!picture.url) box.innerHTML = `<span class="muted">Getting your picture ready...</span>`;
+            else box.innerHTML = `<div class="ad-preview ${shape}"><img src="${esc(picture.url)}" alt=""></div>`;
+            return;
+        }
+        box.innerHTML = `<div class="ad-preview ${shape}"><img src="${drawTextAd(slots[v.slot], v.text, AD_COLORS[v.color] || AD_COLORS.blue).toDataURL("image/png")}" alt=""></div>`;
+    };
+    const slotCards = Object.entries(slots)
+        .map(
+            ([k, s]) => `<label class="ad-slot-card"><input type="radio" name="slot" value="${k}" ${k === startSlot ? "checked" : ""}>
+                <span class="mini-page ${k}"><i></i></span><b>${esc(s.label)}</b><small>${esc(s.where)}</small></label>`
+        )
+        .join("");
     const values = await formDialog({
         title: "Make an Ad",
-        body: `<p class="muted" style="margin-top:0">Each time your ad is shown costs ${fmt(pogsPerImpression)} digipogs. You pay half when you send it in, and an admin checks it. Once it's approved, you pay the other half and it starts showing.</p>
-            <div><b>Where it goes</b></div>
-            ${Object.entries(slots)
-                .map(([k, s], i) => `<label class="choice"><input type="radio" name="slot" value="${k}" ${i === 0 ? "checked" : ""}> ${esc(s.label)} <span class="muted">(${esc(s.where)}, ${s.width}×${s.height})</span></label>`)
-                .join("")}
-            <label>Picture<input class="field" type="file" name="picture" accept="image/png,image/jpeg,image/webp"></label>
-            <div id="ad-picture-preview" class="muted">It's cropped to fit the space you picked.</div>
-            <label>Title (shown if the picture can't be)<input class="field" name="title" maxlength="60" placeholder="e.g. Play my new game!"></label>
-            <label>Link (must be on yorktechapps.com)<input class="field" name="url" placeholder="https://yourgame.yorktechapps.com"></label>
-            <label>Impressions (how many times it's shown)<input class="field" name="impressions" type="number" min="1" max="${maxImpressions}" step="1" value="100"></label>
-            <p id="ad-cost"></p>`,
+        body: `<div class="ad-maker">
+            <p class="muted" style="margin-top:0">${fmt(pogsPerImpression)} digipogs each time your ad is shown. You pay half now and half once an admin approves it.</p>
+            <div class="ad-step"><b>1. Where should it go?</b><div class="ad-slot-pick">${slotCards}</div></div>
+            <div class="ad-step"><b>2. What should it look like?</b>
+                <div class="tabs ad-kind">
+                    <label class="tab"><input type="radio" name="kind" value="design" checked> Type it here</label>
+                    <label class="tab"><input type="radio" name="kind" value="upload"> Upload a picture</label>
+                </div>
+                <div data-kind="design">
+                    <input class="field" name="text" maxlength="40" placeholder="What should it say? e.g. Play my game!">
+                    <div class="ad-colors">${Object.entries(AD_COLORS)
+                        .map(([k, c], n) => `<label class="ad-color" title="${k}"><input type="radio" name="color" value="${k}" ${n === 0 ? "checked" : ""}><span style="background:${c}"></span></label>`)
+                        .join("")}</div>
+                </div>
+                <div data-kind="upload" hidden>
+                    <input class="field" type="file" name="picture" accept="image/png,image/jpeg,image/webp">
+                    <input class="field" name="title" maxlength="60" placeholder="A short title (for people who can't see the picture)">
+                </div>
+                <div id="ad-preview-box"></div>
+            </div>
+            <div class="ad-step"><b>3. Where should it take people?</b>
+                <input class="field" name="url" placeholder="yourgame.yorktechapps.com">
+                <div id="ad-url-check" class="muted">It has to be a yorktechapps.com site.</div>
+            </div>
+            <div class="ad-step"><b>4. How many times should it be shown?</b>
+                <div class="tabs ad-views">${AD_VIEW_PRESETS.map((n, i) => `<label class="tab"><input type="radio" name="views" value="${n}" ${i === 0 ? "checked" : ""}> ${fmt(n)}</label>`).join("")}
+                    <label class="tab"><input type="radio" name="views" value="custom"> Other</label></div>
+                <input class="field" name="impressions" type="number" min="1" max="${maxImpressions}" step="1" placeholder="How many?" hidden>
+                <p id="ad-cost" style="margin-bottom:0"></p>
+            </div>
+        </div>`,
         ok: "Continue",
         onChange: (v, root) => {
-            const n = Number(v.impressions);
+            lastValues = { ...v };
+            root.querySelectorAll(".ad-kind .tab, .ad-views .tab, .ad-slot-card").forEach((el) => el.classList.toggle("active", el.querySelector("input").checked));
+            root.querySelector('[data-kind="design"]').hidden = v.kind !== "design";
+            root.querySelector('[data-kind="upload"]').hidden = v.kind !== "upload";
+            root.querySelector("[name=impressions]").hidden = v.views !== "custom";
+            const file = root.querySelector("[name=picture]").files?.[0];
+            if (v.kind === "upload" && file && (!picture || picture.file !== file || picture.slot !== v.slot)) upload(file, v.slot, root);
+            showPreview(root, v);
+            const link = adLink(v.url);
+            root.querySelector("#ad-url-check").innerHTML = !v.url
+                ? "It has to be a yorktechapps.com site."
+                : link.ok
+                  ? `<span style="color:var(--good)">✓ Goes to ${esc(link.url)}</span>`
+                  : `<span style="color:var(--bad)">✗ That isn't a yorktechapps.com site.</span>`;
+            const n = views(v);
             root.querySelector("#ad-cost").innerHTML =
                 Number.isInteger(n) && n >= 1 && n <= maxImpressions
-                    ? `Costs <b>${pogs(n * pogsPerImpression)}</b>: <b>${pogs((n * pogsPerImpression) / 2)}</b> now, and the same again once it's approved.`
-                    : `Pick 1 to ${fmt(maxImpressions)} impressions.`;
-            const file = root.querySelector("[name=picture]").files?.[0];
-            if (file && (!picture || picture.file !== file || picture.slot !== v.slot)) upload(file, v.slot, root);
+                    ? `Total <b>${pogs(n * pogsPerImpression)}</b>: <b>${pogs((n * pogsPerImpression) / 2)}</b> now, the rest once it's approved.`
+                    : `Pick 1 to ${fmt(maxImpressions)} views.`;
         },
     });
     if (!values) return;
-    if (!picture) return errorDialog("Add a picture for your ad.");
-    await picture.promise;
-    if (!picture.url) return errorDialog("Your picture couldn't be uploaded. Try another one.");
-    const impressions = Number(values.impressions);
-    if (!Number.isInteger(impressions) || impressions < 1 || impressions > maxImpressions) return errorDialog(`Pick 1 to ${fmt(maxImpressions)} impressions.`);
+    const impressions = views(values);
+    if (!Number.isInteger(impressions) || impressions < 1 || impressions > maxImpressions) return errorDialog(`Pick 1 to ${fmt(maxImpressions)} views.`);
+    const link = adLink(values.url);
+    if (!link.ok) return errorDialog("Ads have to link to a yorktechapps.com site, like yourgame.yorktechapps.com.");
+    let image;
+    let title;
+    try {
+        if (values.kind === "upload") {
+            if (!picture) return errorDialog("Pick a picture for your ad, or type it here instead.");
+            await picture.promise;
+            if (!picture.url) return errorDialog(picture.error || "Your picture couldn't be uploaded. Try another one.");
+            image = picture.url;
+            title = String(values.title || "").trim();
+            if (!title) return errorDialog("Give your ad a short title.");
+        } else {
+            title = String(values.text || "").trim();
+            if (!title) return errorDialog("Type what your ad should say.");
+            image = (await api("POST", "/ads/picture", { image: drawTextAd(slots[values.slot], title, AD_COLORS[values.color] || AD_COLORS.blue).toDataURL("image/png") })).url;
+        }
+    } catch (err) {
+        return errorDialog(err.message);
+    }
     const half = (impressions * pogsPerImpression) / 2;
     const result = await secureAction({
         confirmTitle: "Send in this ad?",
@@ -2390,7 +2576,7 @@ async function makeAdFlow(after) {
             <p class="muted">If your ad is declined, or you cancel it, this half isn't refunded.</p>`,
         pinText: `Enter your Formbar PIN to pay ${fmt(half)} digipogs.`,
         waitTitle: "Sending in your ad...",
-        run: (pin) => api("POST", "/ads", { slot: values.slot, title: values.title, url: values.url, impressions, image: picture.url, pin }),
+        run: (pin) => api("POST", "/ads", { slot: values.slot, title, url: link.url, impressions, image, pin }),
         doneTitle: "Ad sent for approval",
         doneText: "You'll get a notification when an admin has looked at it.",
     });

@@ -32,7 +32,8 @@ const ad = (over = {}) => ({ slot: "banner", title: "Play my game", url: "https:
 test("ad links must be https on yorktechapps.com", () => {
     assert.equal(checkAdUrl("https://yorktechapps.com"), "https://yorktechapps.com/");
     assert.equal(checkAdUrl(" https://formbeta.yorktechapps.com/x?y=1 "), "https://formbeta.yorktechapps.com/x?y=1");
-    for (const bad of ["http://yorktechapps.com", "https://evil.com", "https://yorktechapps.com.evil.com", "https://evilyorktechapps.com", "https://user@a.yorktechapps.com", "javascript:alert(1)", "yorktechapps.com"]) {
+    assert.equal(checkAdUrl("mygame.yorktechapps.com/play"), "https://mygame.yorktechapps.com/play", "https:// is added when it's left off");
+    for (const bad of ["http://yorktechapps.com", "https://evil.com", "evil.com", "https://yorktechapps.com.evil.com", "https://evilyorktechapps.com", "https://user@a.yorktechapps.com", "javascript:alert(1)", ""]) {
         assert.throws(() => checkAdUrl(bad), /yorktechapps\.com|full link/, bad);
     }
 });
@@ -69,7 +70,7 @@ test("an ad is reviewed, then paid for (to the pool), then shown until its impre
     assert.equal(pogs(formbar, 4), before - 15, "the other half once approved");
     assert.equal(poolPogs(formbar), poolBefore + 13);
 
-    assert.equal(ads.serve(["banner", "top"], "v1").length, 1, "only slots that have an ad");
+    assert.equal(ads.serve(["banner", "left"], "v1").length, 1, "only slots that have an ad");
     assert.equal(ads.serve(["banner"], "v1").length, 1, "shown again to the same viewer...");
     assert.equal(ads.mine(4)[0].impressionsLeft, 2, "...but that repeat isn't counted");
     ads.serve(["banner"], "v2");
@@ -85,13 +86,13 @@ test("admins can decline or stop ads, and owners can cancel unpaid ones", async 
     const a = await ads.create(users[4], ad(), "1234");
     assert.equal(ads.decline(users[6], a.id, "Not school appropriate").note, "Not school appropriate");
     assert.throws(() => ads.approve(users[6], a.id), /waiting for review/);
-    const b = await ads.create(users[4], ad({ slot: "top" }), "1234");
+    const b = await ads.create(users[4], ad({ slot: "left" }), "1234");
     assert.throws(() => ads.cancel(users[3], b.id), /isn't your ad/);
     assert.equal(ads.cancel(users[4], b.id).status, "canceled");
-    const c = await ads.create(users[4], ad({ slot: "bottom" }), "1234");
+    const c = await ads.create(users[4], ad({ slot: "right" }), "1234");
     ads.approve(users[6], c.id);
     await ads.pay(users[4], c.id, "1234");
     assert.equal(ads.stop(users[6], c.id, "Broken link").status, "stopped");
-    assert.deepEqual(ads.serve(["bottom"], "v1"), []);
+    assert.deepEqual(ads.serve(["right"], "v1"), []);
     assert.throws(() => ads.click(a.id), /isn't running/);
 });

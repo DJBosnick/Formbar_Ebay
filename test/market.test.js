@@ -126,10 +126,9 @@ test("auction: bids cost nothing until the winner pays", async () => {
     await flush(market);
     assert.equal(market.detail(listing.id).status, "sold");
     assert.equal(qty(formbar, 6, 2), 2, "winner already had one golden pog");
-    // Their max was 200, but they only pay one increment over the runner-up's max of 100.
-    assert.equal(pogs(formbar, 6), 1090);
-    assert.equal(pogs(formbar, 3), 900 + afterFormbarTax(99));
-    assert.equal(poolPogs(formbar, TAX_POOL), afterFormbarTax(11));
+    assert.equal(pogs(formbar, 6), 1000);
+    assert.equal(pogs(formbar, 3), 900 + afterFormbarTax(180));
+    assert.equal(poolPogs(formbar, TAX_POOL), afterFormbarTax(20));
 });
 
 test("unpaid auction: seller can cancel after the deadline and gets the item back", async () => {
@@ -318,7 +317,7 @@ test("cart: if paying one seller fails, the rest still goes through and the fail
 test("max bids: Fbay bids for you, only as much as it takes, up to your max", async () => {
     const { market, users } = await setup();
     const a = await market.createListing(users[3], { type: "auction", itemId: 2, quantity: 1, startPrice: 50, minIncrement: 5, durationMinutes: 30, pin: "1234" });
-    const bid = (u, max) => market.placeBid(users[u], a.id, max, "1234");
+    const bid = (u, max) => market.placeBid(users[u], a.id, max, "1234", { max: true });
 
     let l = await bid(4, 300);
     assert.equal(l.currentBid, 50, "one bidder: the starting price");
@@ -356,7 +355,41 @@ test("max bids: Fbay bids for you, only as much as it takes, up to your max", as
 test("max bids: you need enough digipogs to cover your whole max", async () => {
     const { market, users } = await setup();
     const a = await market.createListing(users[3], { type: "auction", itemId: 2, quantity: 1, startPrice: 10, durationMinutes: 30, pin: "1234" });
-    await assert.rejects(market.placeBid(users[5], a.id, 700, "1234"), /only have 600/);
-    const l = await market.placeBid(users[5], a.id, 600, "1234");
+    await assert.rejects(market.placeBid(users[5], a.id, 700, "1234", { max: true }), /only have 600/);
+    const l = await market.placeBid(users[5], a.id, 600, "1234", { max: true });
     assert.equal(l.currentBid, 10);
+});
+
+test("plain bids are the price you choose, and max bids still bid back against them", async () => {
+    const { market, users } = await setup();
+    const a = await market.createListing(users[3], { type: "auction", itemId: 2, quantity: 1, startPrice: 50, minIncrement: 5, durationMinutes: 30, pin: "1234" });
+    let l = await market.placeBid(users[4], a.id, 80, "1234");
+    assert.equal(l.currentBid, 80, "a plain bid sets the price to what you bid");
+    l = await market.placeBid(users[4], a.id, 90, "1234");
+    assert.equal(l.currentBid, 90, "a plain bid while winning raises the price");
+
+    l = await market.placeBid(users[6], a.id, 200, "1234", { max: true });
+    assert.equal(l.highBidder.id, 6);
+    assert.equal(l.currentBid, 95, "a max bid takes the lead at one step over the plain bid");
+
+    l = await market.placeBid(users[4], a.id, 150, "1234");
+    assert.equal(l.highBidder.id, 6, "the max bids back against a lower plain bid");
+    assert.equal(l.currentBid, 155);
+
+    l = await market.placeBid(users[4], a.id, 250, "1234");
+    assert.equal(l.highBidder.id, 4, "a plain bid over the max wins...");
+    assert.equal(l.currentBid, 250, "...at the price bid");
+    assert.deepEqual(l.bids.slice(0, 2).map((b) => [b.bidder.id, b.amount, b.auto]), [[4, 250, false], [6, 200, true]], "the max went all the way first");
+});
+
+test("My Fbay lists recent purchases that are waiting for a review", async () => {
+    const { market, users } = await setup();
+    const a = await market.createListing(users[3], { type: "sale", itemId: 5, quantity: 1, price: 20, pin: "1234" });
+    const b = await market.createListing(users[3], { type: "sale", itemId: 5, quantity: 1, price: 30, pin: "1234" });
+    await market.buyNow(users[4], a.id, "1234");
+    await market.buyNow(users[4], b.id, "1234");
+    assert.deepEqual(market.myFbay(users[4]).awaitingReview.map((l) => l.id).sort(), [a.id, b.id].sort());
+    market.leaveFeedback(users[4], a.id, 1, "Great!");
+    assert.deepEqual(market.myFbay(users[4]).awaitingReview.map((l) => l.id), [b.id], "reviewed ones drop off");
+    assert.deepEqual(market.myFbay(users[3]).awaitingReview, [], "only things you bought");
 });
