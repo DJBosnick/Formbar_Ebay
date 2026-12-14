@@ -38,7 +38,7 @@ test("ad links must be https on yorktechapps.com", () => {
     }
 });
 
-test("an ad is reviewed, then paid for (to the pool), then shown until its impressions run out", async () => {
+test("an ad is paid for in full (to the pool), reviewed, then shown until its impressions run out", async () => {
     const { formbar, ads, users, used } = await setup();
     await assert.rejects(ads.create(users[4], ad({ url: "https://example.com" }), "1234"), /yorktechapps/);
     await assert.rejects(ads.create(users[4], ad({ slot: "sidebar" }), "1234"), /Pick where/);
@@ -49,26 +49,20 @@ test("an ad is reviewed, then paid for (to the pool), then shown until its impre
     const made = await ads.create(users[4], ad(), "1234");
     assert.equal(made.status, "pending");
     assert.equal(made.price, 3 * POGS_PER_IMPRESSION);
-    assert.equal(made.paid, 15, "half up front");
-    assert.equal(made.due, 15);
-    assert.equal(pogs(formbar, 4), start - 15);
-    assert.equal(poolPogs(formbar), poolStart + 13, "to the pool (less Formbar's own 10%)");
+    assert.equal(made.paid, 30, "paid in full up front");
+    assert.equal(made.due, 0);
+    assert.equal(pogs(formbar, 4), start - 30);
+    assert.equal(poolPogs(formbar), poolStart + 27, "to the pool (less Formbar's own 10%)");
     assert.deepEqual(used, ["/uploads/abc.jpg"], "the picture is kept");
     assert.equal(ads.list().pending, 1, "admins see it waiting");
-
-    await assert.rejects(ads.pay(users[4], made.id, "1234"), /approve/, "can't pay before approval");
     assert.deepEqual(ads.serve(["banner"], "v1"), [], "not shown before approval");
-    ads.approve(users[6], made.id);
-    assert.deepEqual(ads.serve(["banner"], "v1"), [], "not shown before it's paid for");
-    await assert.rejects(ads.pay(users[3], made.id, "1234"), /isn't your ad/);
 
     const before = pogs(formbar, 4);
-    const poolBefore = poolPogs(formbar);
-    const live = await ads.pay(users[4], made.id, "1234");
-    assert.equal(live.status, "live");
+    const live = ads.approve(users[6], made.id);
+    assert.equal(live.status, "live", "approving starts it");
     assert.equal(live.due, 0);
-    assert.equal(pogs(formbar, 4), before - 15, "the other half once approved");
-    assert.equal(poolPogs(formbar), poolBefore + 13);
+    assert.equal(pogs(formbar, 4), before, "nothing more to pay");
+    await assert.rejects(ads.pay(users[4], made.id, "1234"), /can't be paid/);
 
     assert.equal(ads.serve(["banner", "left"], "v1").length, 1, "only slots that have an ad");
     assert.equal(ads.serve(["banner"], "v1").length, 1, "shown again to the same viewer...");
@@ -90,9 +84,20 @@ test("admins can decline or stop ads, and owners can cancel unpaid ones", async 
     assert.throws(() => ads.cancel(users[3], b.id), /isn't your ad/);
     assert.equal(ads.cancel(users[4], b.id).status, "canceled");
     const c = await ads.create(users[4], ad({ slot: "right" }), "1234");
-    ads.approve(users[6], c.id);
-    await ads.pay(users[4], c.id, "1234");
+    assert.equal(ads.approve(users[6], c.id).status, "live");
     assert.equal(ads.stop(users[6], c.id, "Broken link").status, "stopped");
     assert.deepEqual(ads.serve(["right"], "v1"), []);
     assert.throws(() => ads.click(a.id), /isn't running/);
+});
+
+test("an older, half-paid ad still needs its other half paid after approval", async () => {
+    const { db, formbar, ads, users } = await setup();
+    const made = await ads.create(users[4], ad(), "1234");
+    db.prepare("UPDATE ads SET deposit = 15 WHERE id = ?").run(made.id);
+    assert.equal(ads.approve(users[6], made.id).status, "approved");
+    await assert.rejects(ads.pay(users[3], made.id, "1234"), /isn't your ad/);
+    const before = pogs(formbar, 4);
+    const live = await ads.pay(users[4], made.id, "1234");
+    assert.equal(live.status, "live");
+    assert.equal(pogs(formbar, 4), before - 15, "the other half");
 });
