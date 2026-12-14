@@ -334,10 +334,27 @@ export function pinPad(subtitle = "Enter your Formbar PIN to confirm.") {
                     close(pin);
                 }
             });
+            // The keyboard works too: digits (top row or number pad), Backspace, Delete to clear,
+            // and Enter for OK. The matching on-screen key lights up.
+            const flash = (k) => {
+                const b = root.querySelector(`.keypad [data-k="${k}"]`);
+                if (!b) return;
+                b.classList.add("pressed");
+                setTimeout(() => b.classList.remove("pressed"), 120);
+            };
             const onKey = (e) => {
                 if (!root.isConnected) return document.removeEventListener("keydown", onKey);
-                if (e.key === "Backspace") press("back");
-                else if (e.key === "Enter" && pin.length >= 4) close(pin);
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+                const k = /^\d$/.test(e.key) ? e.key : e.key === "Backspace" ? "back" : e.key === "Delete" ? "clear" : null;
+                if (k) {
+                    e.preventDefault();
+                    press(k);
+                    flash(k);
+                } else if (e.key === "Enter") {
+                    // Don't let Enter also "click" whichever keypad button has focus.
+                    e.preventDefault();
+                    if (pin.length >= 4) close(pin);
+                }
             };
             document.addEventListener("keydown", onKey);
             render();
