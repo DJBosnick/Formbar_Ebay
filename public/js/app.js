@@ -1,7 +1,7 @@
 // Fbay single-page app. Hash routes, Wii Shop look, sounds from sfx.js.
 import * as sfx from "./sfx.js";
 import { getSettings, updateSettings } from "./settings.js";
-import { esc, fmt, pogs, timeLeft, ago, art, icon, avatar, feedbackBadge, toast, dialog, confirm, errorDialog, pinPad, progress, payloadText } from "./ui.js";
+import { esc, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, toast, dialog, confirm, errorDialog, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -196,7 +196,7 @@ function requireLogin() {
  * @returns {Object} Something art() can draw.
  */
 function cover(l) {
-    return l.photos?.length ? { ...l.item, image: l.photos[0].thumb } : l.item;
+    return l.photos?.length ? { ...l.item, image: l.photos[0].thumb, gif: l.photos[0].gif } : l.item;
 }
 
 /**
@@ -205,6 +205,7 @@ function cover(l) {
  * @returns {string} HTML
  */
 function photoCredit(p) {
+    if (p?.gif) return `GIF from ${p.source?.url ? `<a href="${esc(p.source.url)}" target="_blank" rel="noopener noreferrer">${esc(p.source.name)}</a>` : esc(p.source?.name || "the web")}`;
     if (!p?.credit) return "";
     const link = (text, url) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text));
     const license = p.license && p.license !== "Unsplash License" ? ` · ${esc(p.license)}` : "";
@@ -305,13 +306,25 @@ async function pickListingImage(query, takenIds, opts = {}) {
         title: opts.title || "Add a picture",
         left: true,
         body: `<div class="tabs picker-tabs"><button type="button" class="tab active" data-pane="photos">${icon("picture", { size: 18 })} Photos</button>
-                <button type="button" class="tab" data-pane="design">${icon("star", { size: 18 })} Symbols &amp; colors</button></div>
+                <button type="button" class="tab" data-pane="design">${icon("star", { size: 18 })} Symbols &amp; colors</button>
+                ${opts.round ? "" : `<button type="button" class="tab" data-pane="gif">${icon("picture", { size: 18 })} GIF</button>`}</div>
             <div data-pane-body="photos">
                 <p class="muted" style="margin-top:0">Choose a photo from the ${esc(state.config.stockPhotos || "stock")} photo library.</p>
                 <form class="stock-search" id="stock-form"><input class="field" id="stock-q" maxlength="80" value="${esc(query)}" placeholder="Search for photos" aria-label="Search for photos">
                 <button class="btn primary" type="submit">${icon("search", { size: 20 })} Search</button></form>
                 <div class="stock-results" id="stock-results"></div>
             </div>
+            ${
+                opts.round
+                    ? ""
+                    : `<div data-pane-body="gif" hidden>
+                <p class="muted" style="margin-top:0">Find a GIF on <a href="https://tenor.com/" target="_blank" rel="noopener noreferrer">tenor.com</a> or <a href="https://giphy.com/" target="_blank" rel="noopener noreferrer">giphy.com</a>, then copy its link and paste it here. On Tenor, right-click the GIF and choose <b>Copy Image Address</b> (on a phone, press and hold it). On listing cards it only plays when someone hovers over it.</p>
+                <form class="stock-search" id="gif-form"><input class="field" id="gif-url" maxlength="500" placeholder="https://media.tenor.com/....gif" aria-label="GIF link" autocomplete="off">
+                <button class="btn" type="submit">Preview</button></form>
+                <div id="gif-preview" class="gif-preview"></div>
+                <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn primary" id="gif-use" disabled>Use This GIF</button></div>
+            </div>`
+            }
             <div data-pane-body="design" hidden>
                 <p class="muted" style="margin-top:0">No photo? Pick a symbol and a color instead.</p>
                 <div id="design-picker">${designsReady ? "" : `<div class="empty">Symbols and colors couldn't be loaded. Try again in a moment.</div>`}</div>
@@ -335,6 +348,43 @@ async function pickListingImage(query, takenIds, opts = {}) {
                 if (opts.round) return close({ id });
                 close({ id, kind: "design", thumb: url, url, alt: "", credit: null, source: null, license: "" });
             };
+            const gifForm = root.querySelector("#gif-form");
+            if (gifForm) {
+                let gif = null;
+                const preview = root.querySelector("#gif-preview");
+                const use = root.querySelector("#gif-use");
+                const check = async () => {
+                    const url = root.querySelector("#gif-url").value.trim();
+                    gif = null;
+                    use.disabled = true;
+                    if (!url) return (preview.innerHTML = "");
+                    preview.innerHTML = `<div class="empty">${SPINNER}Checking the link...</div>`;
+                    try {
+                        const saved = await api("POST", "/gifs", { url });
+                        if (root.querySelector("#gif-url").value.trim() !== url) return;
+                        // Make sure it really is a picture that loads before it can be used.
+                        await new Promise((resolve, reject) => {
+                            const img = new Image();
+                            img.onload = resolve;
+                            img.onerror = () => reject(new Error(`That GIF didn't load. Check the link and try again.`));
+                            img.src = saved.url;
+                        });
+                        if (root.querySelector("#gif-url").value.trim() !== url) return;
+                        gif = saved;
+                        preview.innerHTML = `<img src="${esc(saved.url)}" alt="GIF preview"><div class="muted">GIF from ${esc(saved.source.name)}</div>`;
+                        use.disabled = takenIds.includes(saved.id);
+                        if (use.disabled) preview.insertAdjacentHTML("beforeend", `<div class="muted">That GIF is already on this listing.</div>`);
+                    } catch (err) {
+                        preview.innerHTML = `<div class="empty">${icon("warning", { size: 32 })}<br>${esc(err.message)}</div>`;
+                    }
+                };
+                gifForm.onsubmit = (e) => {
+                    e.preventDefault();
+                    check();
+                };
+                root.querySelector("#gif-url").addEventListener("paste", () => setTimeout(check, 0));
+                use.onclick = () => gif && close(gif);
+            }
             const results = root.querySelector("#stock-results");
             let photos = [];
             let q = "";
@@ -404,12 +454,80 @@ function salePrice(l) {
 }
 
 /**
+ * A listing tag (like Reddit flair), as a chip in the tag's own color. Clicking it shows every
+ * listing with that tag.
+ * @param {string} key
+ * @param {{link?: boolean}} [opts]
+ */
+function tagChip(key, { link = false } = {}) {
+    const tag = state.config.tags?.[key];
+    if (!tag) return "";
+    const style = `style="background:${esc(tag.color)}"`;
+    return link
+        ? `<a class="type-chip tag" ${style} href="#/shop?tag=${encodeURIComponent(key)}">${esc(tag.label)}</a>`
+        : `<span class="type-chip tag" ${style}>${esc(tag.label)}</span>`;
+}
+
+/**
+ * Checkboxes for picking tags.
+ * @param {string[]} selected
+ * @param {{admin?: boolean}} [opts] - Admins also see the admin-only tags.
+ */
+function tagPicker(selected, { admin = false } = {}) {
+    return `<div class="tag-picker">${Object.entries(state.config.tags || {})
+        .filter(([, t]) => admin || !t.adminOnly)
+        .map(
+            ([k, t]) =>
+                `<label class="tag-option"><input type="checkbox" name="tag" value="${esc(k)}"${selected.includes(k) ? " checked" : ""}> <span class="type-chip tag" style="background:${esc(t.color)}">${esc(t.label)}</span>${t.adminOnly ? ` <span class="muted">(admins only)</span>` : ""}</label>`
+        )
+        .join("")}</div>`;
+}
+
+/**
+ * Ask which tags a listing should have.
+ * @param {Object} l - Listing.
+ * @param {boolean} admin
+ * @returns {Promise<string[]|null>} The picked tags, or null if cancelled.
+ */
+async function editTagsDialog(l, admin) {
+    let picked = [...l.tags];
+    const max = state.config.maxSellerTags;
+    const ok = await dialog({
+        title: admin && !l.isSeller ? "Tag this listing (admin)" : "Tags",
+        left: true,
+        body: `<p class="muted">${admin ? "As an admin you can use any tag, as many as you like." : `Pick up to ${max} tags that describe your listing. Buyers can browse by tag.`}</p>${tagPicker(picked, { admin })}`,
+        actions: [{ label: "Cancel", value: false }, { label: "Save Tags", value: true, primary: true }],
+        onMount: (root) =>
+            root.querySelectorAll("input[name=tag]").forEach(
+                (box) =>
+                    (box.onchange = () => {
+                        picked = [...root.querySelectorAll("input[name=tag]:checked")].map((b) => b.value);
+                        if (!admin) {
+                            const sellerPicked = picked.filter((k) => !state.config.tags[k]?.adminOnly);
+                            root.querySelectorAll("input[name=tag]:not(:checked)").forEach((b) => (b.disabled = sellerPicked.length >= max));
+                        }
+                    })
+            ),
+    });
+    if (!ok) return null;
+    // A seller never sees admin-only tags; the server keeps them.
+    return admin ? picked : picked.filter((k) => !state.config.tags[k]?.adminOnly);
+}
+
+/** The small "Promoted" tag on listings a seller paid to put at the top. */
+function promotedTag() {
+    return `<span class="type-chip promoted" title="The seller paid to show this listing at the top">Promoted</span>`;
+}
+
+/**
  * One row in the Wii "Popular Titles" style list.
  * @param {Object} l - Listing.
  * @returns {string}
  */
 function listingCard(l) {
     let line2 = `<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>`;
+    if (l.promoted) line2 = `${promotedTag()} ${line2}`;
+    if (l.tags?.length) line2 += ` ${l.tags.map((k) => tagChip(k)).join(" ")}`;
     if (l.status !== "active") line2 += ` <span class="type-chip status">${esc(l.status.replace("_", " "))}</span>`;
     if (l.status === "awaiting_payment" && state.user && l.winner?.id === state.user.id) line2 += ` <b style="color:var(--bad)">Pay by <span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span></b>`;
     else if (l.type === "auction") line2 += ` <span class="countdown" data-ends="${esc(l.endsAt)}">${timeLeft(l.endsAt)}</span> left · ${l.bidCount} bid${l.bidCount === 1 ? "" : "s"}`;
@@ -422,7 +540,7 @@ function listingCard(l) {
     else price = `<b>Open to trades</b>`;
     if (l.status !== "active" && l.finalPrice != null && l.winner) price = `Sold for <b>${fmt(l.finalPrice)}</b>`;
 
-    return `<a class="card hoverable listing-card" href="#/listing/${l.id}">
+    return `<a class="card hoverable listing-card${l.promoted ? " promoted" : ""}" href="#/listing/${l.id}">
         ${art(cover(l), { qty: l.quantity })}
         <div class="info">
             <div class="title">${esc(l.title)}</div>
@@ -478,15 +596,16 @@ async function renderShop(params) {
     const type = params.get("type") || "";
     const search = params.get("search") || "";
     const category = params.get("category") || "";
+    const tag = state.config.tags?.[params.get("tag")] ? params.get("tag") : "";
     const sort = params.get("sort") || (type === "auction" ? "ending" : "popular");
     const page = Number(params.get("page") || 1);
     const titles = { "": "Popular Listings", sale: "Buy It Now", auction: "Auctions", trade: "Trades" };
-    const title = search ? `Search: ${search}` : titles[type] || "Shop";
+    const title = search ? `Search: ${search}` : tag ? `Tagged: ${state.config.tags[tag].label}` : titles[type] || "Shop";
 
-    const q = new URLSearchParams({ type, search, category, sort, page, pageSize: 10 });
+    const q = new URLSearchParams({ type, search, category, tag, sort, page, pageSize: 10 });
     const data = await api("GET", `/listings?${q}`);
     const go = (changes) => {
-        const next = new URLSearchParams({ type, search, category, sort, page: 1, ...changes });
+        const next = new URLSearchParams({ type, search, category, tag, sort, page: 1, ...changes });
         for (const [k, v] of [...next]) if (!v) next.delete(k);
         location.hash = `#/shop?${next}`;
     };
@@ -513,6 +632,9 @@ async function renderShop(params) {
             <select class="field" id="category"><option value="">All categories</option>${Object.entries(CATEGORY_LABELS)
                 .map(([k, v]) => `<option value="${k}"${k === category ? " selected" : ""}>${v}</option>`)
                 .join("")}</select>
+            <select class="field" id="tag"><option value="">All tags</option>${Object.entries(state.config.tags || {})
+                .map(([k, t]) => `<option value="${esc(k)}"${k === tag ? " selected" : ""}>${esc(t.label)}</option>`)
+                .join("")}</select>
             <select class="field" id="sort">${Object.entries({ popular: "Most popular", newest: "Newest", ending: "Ending soonest", price_low: "Price: low to high", price_high: "Price: high to low" })
                 .map(([k, v]) => `<option value="${k}"${k === sort ? " selected" : ""}>${v}</option>`)
                 .join("")}</select>
@@ -535,6 +657,7 @@ async function renderShop(params) {
     };
     $("#clear-search") && ($("#clear-search").onclick = () => go({ search: "" }));
     $("#category").onchange = (e) => go({ category: e.target.value });
+    $("#tag").onchange = (e) => go({ tag: e.target.value });
     $("#sort").onchange = (e) => go({ sort: e.target.value });
     const toPage = (p) => go({ page: p });
     $("#page-prev") && ($("#page-prev").onclick = () => toPage(data.page - 1));
@@ -649,14 +772,18 @@ async function renderListing(id) {
             ? `<div class="panel"><h3>Your listing</h3><p class="muted">Your item is held safely by Fbay. Ending the listing sends it back to your inventory${l.type === "auction" ? " (only before the first bid)" : ""}.</p>
                ${l.type === "sale" ? `<p>${l.discountPercent ? `Current discount: <b>${l.discountPercent}% off</b> (${fmt(l.price)} instead of ${fmt(l.originalPrice)}).` : "Add a percentage discount to help your listing sell."}</p>
                <button class="btn" id="discount-btn">${l.discountPercent ? "Change Discount" : "Add Discount"}</button>` : ""}
+               <p>${l.promotion?.running ? `${promotedTag()} <b>${fmt(l.promotion.impressions - l.promotion.impressionsLeft)} of ${fmt(l.promotion.impressions)}</b> impressions shown. It shows at the top of browse and search for everyone else until they run out.` : "Promote your listing to show it at the top of browse and search, with a Promoted tag, like an ad."}</p>
+               <button class="btn" id="tags-btn">${l.tags.some((k) => !state.config.tags[k]?.adminOnly) ? "Edit Tags" : "Add Tags"}</button>
+               ${state.config.promote ? `<button class="btn" id="promote-btn">${l.promotion?.running ? "Add Impressions" : "Promote Listing"}</button>` : ""}
                <button class="btn danger" id="cancel-btn" ${l.type === "auction" && l.bidCount > 0 ? "disabled" : ""}>End Listing</button></div>`
             : "";
 
     const canRemove = ["active", "awaiting_payment"].includes(l.status);
     const canRefund = ["sold", "traded"].includes(l.status) && l.finalPrice > 0;
     const adminTools =
-        me?.admin && (canRemove || canRefund)
+        me?.admin
             ? `<div class="panel"><h3>${icon("shield", { size: 18 })} Admin</h3>
+               <button class="btn" id="admin-tags-btn">Tag Listing</button>
                ${canRemove ? `<button class="btn danger" id="admin-remove-btn">Remove Listing</button>` : ""}
                ${canRefund ? `<button class="btn" id="admin-refund-btn">Refund Buyer</button>` : ""}</div>`
             : "";
@@ -697,12 +824,12 @@ async function renderListing(id) {
     view.innerHTML = `<div class="detail">
         <div class="stack">
             <div class="gallery">
-                <div id="gallery-main">${art(l.photos.length ? { ...l.item, image: l.photos[0].url } : l.item, { big: true, qty: l.quantity })}</div>
+                <div id="gallery-main">${art(l.photos.length ? { ...l.item, image: l.photos[0].url } : l.item, { big: true, qty: l.quantity, animate: true })}</div>
                 ${l.photos.length ? `<div class="photo-credit" id="gallery-credit">${photoCredit(l.photos[0])}</div>` : ""}
                 ${
                     l.photos.length > 1
                         ? `<div class="gallery-thumbs">${l.photos
-                              .map((p, i) => `<button class="gallery-thumb${i === 0 ? " active" : ""}" data-photo="${i}" aria-label="Photo ${i + 1}"><img src="${esc(p.thumb)}" alt=""></button>`)
+                              .map((p, i) => `<button class="gallery-thumb${i === 0 ? " active" : ""}" data-photo="${i}" aria-label="Photo ${i + 1}"><img src="${esc(p.thumb)}" alt=""${p.gif ? " data-still" : ""}></button>`)
                               .join("")}</div>`
                         : ""
                 }
@@ -714,7 +841,7 @@ async function renderListing(id) {
         </div>
         <div>
             <h2>${esc(l.title)}</h2>
-            <div class="row" style="margin-bottom:14px"><span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span></div>
+            <div class="row" style="margin-bottom:14px">${l.promoted ? promotedTag() : ""}<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span>${(l.tags || []).map((k) => tagChip(k, { link: true })).join("")}</div>
             ${pricePanel}
             ${sellerTools}
             ${adminTools}
@@ -738,7 +865,7 @@ async function renderListing(id) {
         (b) =>
             (b.onclick = () => {
                 const i = Number(b.dataset.photo);
-                $("#gallery-main").innerHTML = art({ ...l.item, image: l.photos[i].url }, { big: true, qty: l.quantity });
+                $("#gallery-main").innerHTML = art({ ...l.item, image: l.photos[i].url }, { big: true, qty: l.quantity, animate: true });
                 $("#gallery-credit").innerHTML = photoCredit(l.photos[i]);
                 view.querySelectorAll("[data-photo]").forEach((x) => x.classList.toggle("active", x === b));
             })
@@ -784,6 +911,57 @@ async function renderListing(id) {
         ($("#cancel-btn").onclick = async () => {
             if (!(await confirm("End this listing?", `<p>${esc(l.title)} will go back to your Formbar inventory and any offers will be returned.</p>`, "End Listing", "Keep It"))) return;
             await run(() => api("POST", `/listings/${l.id}/cancel`), "Listing ended. Your item is on its way back.");
+        });
+    const saveTags = async (admin) => {
+        const tags = await editTagsDialog(l, admin);
+        if (tags) await run(() => api("POST", `/listings/${l.id}/tags`, { tags }), "Tags saved.");
+    };
+    $("#tags-btn") && ($("#tags-btn").onclick = () => saveTags(Boolean(me?.admin)));
+    $("#admin-tags-btn") && ($("#admin-tags-btn").onclick = () => saveTags(true));
+    $("#promote-btn") &&
+        ($("#promote-btn").onclick = async () => {
+            const { pogsPerImpression, maxImpressions } = state.config.promote;
+            let value = String(AD_VIEW_PRESETS[0]);
+            const costText = (n) => `${fmt(n)} impressions: <b>${pogs(n * pogsPerImpression)}</b>`;
+            const valid = (n) => Number.isInteger(n) && n >= 1 && n <= maxImpressions;
+            const chosen = await dialog({
+                title: "Promote this listing",
+                left: true,
+                body: `<p>Your listing shows at the top of browse and search with a small ${promotedTag()} tag. Each time someone sees it there counts as one impression. You never see it promoted yourself, so your own browsing doesn't use any.</p>
+                    <p><b>How many impressions?</b></p>
+                    <div class="tabs ad-views" id="promote-views">${AD_VIEW_PRESETS.map((n, i) => `<label class="tab${i === 0 ? " active" : ""}"><input type="radio" name="promote-views" value="${n}" ${i === 0 ? "checked" : ""}> ${fmt(n)}</label>`).join("")}
+                        <label class="tab"><input type="radio" name="promote-views" value="custom"> Other</label></div>
+                    <input class="field" id="promote-impressions" type="number" min="1" max="${maxImpressions}" step="1" placeholder="How many?" hidden>
+                    <p id="promote-cost">${costText(AD_VIEW_PRESETS[0])}</p>
+                    <p class="muted">${fmt(pogsPerImpression)} digipogs per impression. You pay now, to Formbar pool #${state.config.taxPoolId}. Impressions left over aren't refunded if the listing sells or ends first.</p>`,
+                actions: [{ label: "Cancel", value: false }, { label: "Continue", value: true, primary: true }],
+                onMount: (root) => {
+                    const custom = root.querySelector("#promote-impressions");
+                    const update = () => {
+                        const picked = root.querySelector("input[name=promote-views]:checked").value;
+                        root.querySelectorAll("#promote-views .tab").forEach((t) => t.classList.toggle("active", t.querySelector("input").checked));
+                        custom.hidden = picked !== "custom";
+                        value = picked === "custom" ? custom.value : picked;
+                        const n = Number(value);
+                        root.querySelector("#promote-cost").innerHTML = valid(n) ? costText(n) : "Enter how many impressions.";
+                    };
+                    root.querySelectorAll("input[name=promote-views]").forEach((r) => (r.onchange = update));
+                    custom.oninput = update;
+                },
+            });
+            if (!chosen) return;
+            const impressions = Number(value);
+            if (!valid(impressions)) return errorDialog(`Enter a whole number of impressions from 1 to ${fmt(maxImpressions)}.`);
+            const done = await secureAction({
+                confirmTitle: "Promote this listing?",
+                confirmBody: `<p>Pay <b>${pogs(impressions * pogsPerImpression)}</b> for <b>${fmt(impressions)}</b> impressions of <b>${esc(l.title)}</b> at the top of browse and search.</p>`,
+                pinText: "Enter your Formbar PIN to pay for the promotion.",
+                waitTitle: "Promoting…",
+                run: (pin) => api("POST", `/listings/${l.id}/promote`, { impressions, pin }),
+                doneTitle: "Promoted!",
+                doneText: (r) => `Your listing now shows at the top for everyone else, for ${fmt(r.promotion?.impressionsLeft ?? impressions)} more impressions. Track it in My Fbay &gt; Ads.`,
+            });
+            if (done) renderListing(id);
         });
     $("#discount-btn") &&
         ($("#discount-btn").onclick = async () => {
@@ -1203,6 +1381,7 @@ async function renderSell() {
                 .map(([k, v]) => `<option value="${k}">${v}</option>`)
                 .join("")}</select></label>
             ${typeFields[s.type]}
+            <div class="full"><div class="photos-label">Tags <span class="muted">(up to ${state.config.maxSellerTags}, optional)</span></div>${tagPicker(s.tags || [])}</div>
             <label class="full">Description<textarea class="field" name="description" maxlength="2000" placeholder="Tell buyers about it"></textarea></label>
             <div class="full"><div class="photos-label">Pictures <span class="muted">(up to 4 photos from the ${esc(state.config.stockPhotos || "stock")} photo library or symbols and colors, optional; the first one is the cover)</span></div><div class="photo-strip" id="photo-strip"></div></div>
         </form>`;
@@ -1211,7 +1390,7 @@ async function renderSell() {
             $("#photo-strip").innerHTML =
                 s.photos
                     .map(
-                        (p, i) => `<div class="photo-slot" title="${esc(p.credit ? `${p.alt || "Photo"} (by ${p.credit.name})` : p.alt || "Symbol and color")}"><img src="${esc(p.thumb)}" alt="Photo ${i + 1}">${i === 0 ? `<span class="cover-tag">Cover</span>` : ""}
+                        (p, i) => `<div class="photo-slot" title="${esc(p.gif ? `GIF from ${p.source?.name || "the web"}` : p.credit ? `${p.alt || "Photo"} (by ${p.credit.name})` : p.alt || "Symbol and color")}"><img src="${esc(p.thumb)}" alt="Photo ${i + 1}"${p.gif ? " data-still" : ""}>${i === 0 ? `<span class="cover-tag">Cover</span>` : ""}
                         <button type="button" class="photo-remove" data-remove="${i}" aria-label="Remove photo ${i + 1}">${icon("close", { size: 16 })}</button></div>`
                     )
                     .join("") +
@@ -1236,9 +1415,21 @@ async function renderSell() {
             );
         };
         renderPhotoStrip();
+        // Once the most tags are picked, grey out the rest.
+        const tagBoxes = [...view.querySelectorAll("#sell-form input[name=tag]")];
+        const limitTags = () => {
+            const full = tagBoxes.filter((b) => b.checked).length >= state.config.maxSellerTags;
+            tagBoxes.forEach((b) => (b.disabled = full && !b.checked));
+            s.tags = tagBoxes.filter((b) => b.checked).map((b) => b.value);
+        };
+        tagBoxes.forEach((b) => (b.onchange = limitTags));
+        limitTags();
         $("#sell-next").onclick = async () => {
             const f = Object.fromEntries(new FormData($("#sell-form")));
-            const input = { ...f, type: s.type, itemId: it.id, acceptOffers: Boolean(f.acceptOffers) };
+            delete f.tag;
+            const tags = [...view.querySelectorAll("#sell-form input[name=tag]:checked")].map((b) => b.value);
+            if (tags.length > state.config.maxSellerTags) return errorDialog(`Pick up to ${state.config.maxSellerTags} tags.`);
+            const input = { ...f, tags, type: s.type, itemId: it.id, acceptOffers: Boolean(f.acceptOffers) };
             const title = f.title || (Number(f.quantity) > 1 ? `${it.name} x${f.quantity}` : it.name);
             const terms =
                 s.type === "sale"
@@ -1248,7 +1439,7 @@ async function renderSell() {
                       : `for trade (wants: <b>${esc(f.tradeWants)}</b>)`;
             const result = await secureAction({
                 confirmTitle: "List this item?",
-                confirmBody: `${art(s.photos.length ? { ...it, image: s.photos[0].thumb } : it, { qty: Number(f.quantity) })}<p>List <b>${esc(title)}</b> ${terms}?</p>
+                confirmBody: `${art(s.photos.length ? { ...it, image: s.photos[0].thumb, gif: s.photos[0].gif } : it, { qty: Number(f.quantity) })}<p>List <b>${esc(title)}</b> ${terms}?</p>
                     <p class="muted">The item moves from your Formbar inventory to Fbay, which holds it until it sells. End the listing any time${s.type === "auction" ? " before the first bid" : ""} to get it back.</p>`,
                 pinText: "Send your item to Fbay.",
                 waitTitle: "Sending your item to Fbay...",
@@ -1323,11 +1514,17 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
                 .join("")}`
             : `<div class="empty"><span class="ico">${icon("star", { size: 44 })}</span>You're all caught up. Things you buy show up here until you review them.</div>`;
     } else if (tab === "ads") {
-        const { ads } = await api("GET", "/ads/mine");
+        const { ads, promotions = [] } = await api("GET", "/ads/mine");
+        const runningPromos = promotions.filter((p) => p.status === "running").length;
+        const runningAds = ads.filter((a) => a.status === "live").length;
         body = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
-                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top (${adSize(state.config.ads.slots.banner)}), or an ad down the left or right side (${adSize(state.config.ads.slots.left)}). ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression, paid when you send it in. It starts showing as soon as an admin approves it.</p>
+                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top (${adSize(state.config.ads.slots.banner)}), or an ad down the left or right side (${adSize(state.config.ads.slots.left)}). ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression, paid when you send it in. It starts showing as soon as an admin approves it. You can also promote your own listings from their pages, for ${fmt(state.config.promote?.pogsPerImpression ?? 2)} digipogs per impression. You never see your own ads or promotions, so they don't use your impressions.</p>
                 <button class="btn primary big" id="make-ad">${icon("star", { size: 22 })} Make an Ad</button>
             </div>
+            <p><b>Running now:</b> ${runningAds} ad${runningAds === 1 ? "" : "s"} and ${runningPromos} promoted listing${runningPromos === 1 ? "" : "s"}.</p>
+            <div class="section-title">Promoted listings</div>
+            ${promotions.length ? [...promotions].sort((a, b) => (b.status === "running") - (a.status === "running")).map(promotionRow).join("") : `<div class="empty">You haven't promoted any listings yet. Open one of your active listings and tap Promote Listing.</div>`}
+            <div class="section-title">Ads</div>
             ${
                 ads.length
                     ? ads
@@ -2378,6 +2575,23 @@ async function adPicture(file, size) {
 const AD_STATUS_TEXT = { pending: "Waiting for approval", approved: "Approved: pay to start", live: "Running", finished: "Finished", declined: "Declined", stopped: "Stopped by an admin", canceled: "Canceled" };
 const AD_STATUS_PILL = { pending: "pending", approved: "accepted", live: "active", finished: "done", declined: "declined", stopped: "removed", canceled: "canceled" };
 
+const PROMO_STATUS_TEXT = { running: "Running", finished: "Finished", ended_early: "Listing ended" };
+const PROMO_STATUS_PILL = { running: "active", finished: "done", ended_early: "canceled" };
+
+/** One promoted listing in the Ads tab. */
+function promotionRow(p) {
+    const l = p.listing;
+    return `<div class="panel ad-row">
+        <a class="art-link" href="#/listing/${l.id}" aria-label="${esc(l.title)}">${art(cover(l), { qty: l.quantity })}</a>
+        <div class="ad-info">
+            <h3><a href="#/listing/${l.id}">${esc(l.title)}</a> <span class="status-pill ${PROMO_STATUS_PILL[p.status]}">${PROMO_STATUS_TEXT[p.status]}</span></h3>
+            <div class="muted">Promoted listing${p.status === "ended_early" ? ` · the listing ended with ${fmt(p.impressionsLeft)} impression${p.impressionsLeft === 1 ? "" : "s"} left` : ""}</div>
+            <div>${fmt(p.impressions - p.impressionsLeft)} of ${fmt(p.impressions)} impressions shown · ${pogs(p.spent)} paid${p.times > 1 ? ` over ${p.times} purchases` : ""}</div>
+            ${l.status === "active" ? `<div class="row" style="margin-top:8px"><a class="btn small" href="#/listing/${l.id}">${p.status === "running" ? "Add Impressions" : "Promote Again"}</a></div>` : ""}
+        </div>
+    </div>`;
+}
+
 /** One ad in a list, with a preview of its picture. */
 function adRow(a, actions = "") {
     const slot = state.config.ads.slots[a.slot];
@@ -2989,6 +3203,8 @@ $("#btn-help").onclick = () =>
             <li><b>Trades</b>: offer items from your inventory (and digipogs if you like).</li>
             <li><b>Escrow keeps everyone honest.</b> Listed items (and items offered in trades) are held by Fbay. When a deal finishes, Fbay delivers them to your Formbar inventory. If a listing ends or an offer is declined, the items come back automatically.</li>
             <li><b>Digipogs are only paid once, when a deal is made.</b> Bids and offers cost nothing until you win or the seller accepts. Winners have ${state.config.paymentHours} hours to pay.</li>
+            <li>Sellers can add up to ${state.config.maxSellerTags} tags from a fixed list to their listings, and buyers can browse by tag. Admins can tag any listing, including with admin-only tags like Staff Pick.</li>
+            <li>Sellers can promote an active listing like an ad: they buy impressions (${state.config.promote?.pogsPerImpression ?? 2} digipogs each) and it shows at the top of browse and search with a small "Promoted" tag.</li>
             <li>Sellers can add percentage-off discounts to active fixed-price listings. Discounts are based on the regular price and stay until changed or the listing sells.</li>
             <li>Every purchase includes a <b>${state.config.taxPercent}% Fbay sales tax</b> paid into Formbar pool #${state.config.taxPoolId}. Formbar also takes its own ${state.config.formbarTransferTaxPercent}% on every digipog transfer.</li>
             <li>Every payment needs your <b>Formbar PIN</b>. It goes straight to Formbar and is never saved.</li>
@@ -3142,6 +3358,7 @@ async function boot() {
     document.addEventListener("keydown", unlockAudio, { once: true, capture: true });
     try {
         state.config = await loader.step("Connecting to Fbay...", () => api("GET", "/config"), 4);
+        freezeGifs();
         await loader.step("Checking your sign-in...", () => refreshMe().catch(() => {}), 4);
         connectStream();
         // Signed in here before but the Formbar sign-in ran out: renew it instead of showing the login page.

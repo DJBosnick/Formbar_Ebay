@@ -591,6 +591,32 @@ main#view {
     background: #999;
 }
 
+/* "Promoted" chip on listings a seller paid to put at the top. */
+.type-chip.promoted {
+    background: #e0a800;
+}
+
+/* Listing tags (like Reddit flair): each tag's color comes from LISTING_TAGS in lib/market.js. */
+a.type-chip.tag {
+    text-decoration: none;
+}
+
+.tag-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin: 6px 0;
+}
+
+.tag-option,
+.form-grid label.tag-option {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
 /* Item art: generated box art for items without images */
 .art {
     border-radius: 10px;
@@ -3185,6 +3211,12 @@ html.blacked-out body {
     flex-wrap: wrap;
 }
 
+.ad-row h3 a,
+.ad-row a.art-link {
+    color: inherit;
+    text-decoration: none;
+}
+
 .ad-row h3 {
     display: flex;
     align-items: center;
@@ -3408,4 +3440,56 @@ html.blacked-out body {
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+
+/* GIFs stay still (a canvas with their first frame on top) until hovered; see freezeGifs(). */
+/* Until its first frame is drawn, a GIF is hidden so it never flashes into motion. After that it
+   keeps playing under the canvas, so it's already moving the moment the canvas is hidden. */
+img[data-still]:not(.gif-ready) {
+    visibility: hidden;
+}
+
+.gif-host {
+    position: relative;
+}
+
+.gif-still {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+}
+
+.gif-badge {
+    position: absolute;
+    left: 5px;
+    bottom: 5px;
+    z-index: 2;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    line-height: 16px;
+    pointer-events: none;
+}
+
+.hoverable:hover .gif-still,
+.gif-host:hover .gif-still {
+    visibility: hidden;
+}
+
+.gif-preview {
+    text-align: center;
+    margin-top: 12px;
+}
+
+.gif-preview img {
+    max-width: 100%;
+    max-height: 240px;
+    border-radius: 10px;
 }
