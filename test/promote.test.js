@@ -26,6 +26,7 @@ test("a seller pays the pool to promote a listing, and it shows first with a pro
     const { market, formbar, users } = await setup();
     const older = await market.createListing(users[2], { type: "sale", itemId: 4, quantity: 1, price: 100, pin: "1234" });
     const newer = await market.createListing(users[3], { type: "sale", itemId: 5, quantity: 1, price: 100, pin: "1234" });
+    market.db.prepare("UPDATE listings SET created_at = ? WHERE id = ?").run("2020-01-01T00:00:00.000Z", older.id);
     assert.equal(market.browse({ sort: "newest" }).listings[0].id, newer.id);
 
     await assert.rejects(market.promote(users[3], older.id, 1, "1234"), /Only the seller/);
