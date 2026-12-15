@@ -3430,3 +3430,55 @@ html.blacked-out body {
     flex-direction: column;
     gap: 8px;
 }
+
+/* GIFs stay still (a canvas with their first frame on top) until hovered; see freezeGifs(). */
+/* Until its first frame is drawn, a GIF is hidden so it never flashes into motion. After that it
+   keeps playing under the canvas, so it's already moving the moment the canvas is hidden. */
+img[data-still]:not(.gif-ready) {
+    visibility: hidden;
+}
+
+.gif-host {
+    position: relative;
+}
+
+.gif-still {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+}
+
+.gif-badge {
+    position: absolute;
+    left: 5px;
+    bottom: 5px;
+    z-index: 2;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    line-height: 16px;
+    pointer-events: none;
+}
+
+.hoverable:hover .gif-still,
+.gif-host:hover .gif-still {
+    visibility: hidden;
+}
+
+.gif-preview {
+    text-align: center;
+    margin-top: 12px;
+}
+
+.gif-preview img {
+    max-width: 100%;
+    max-height: 240px;
+    border-radius: 10px;
+}

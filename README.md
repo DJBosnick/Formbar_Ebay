@@ -7,6 +7,7 @@ Fbay (Formbar-bay) is a marketplace for [Formbar](https://github.com/csmith1188/
 - **Trades**: say what you want; people offer items from their inventory, digipogs, or both.
 - **Offers**: buyers make offers, sellers accept or decline them, buyers can withdraw while they wait.
 - **Photos**: up to 4 per listing, plus a profile picture. Pictures are shrunk in the browser, checked on the server (real JPEG, PNG or WebP only), kept in `data/uploads/`, and unused uploads are deleted after a day.
+- **GIFs**: a listing picture can also be a GIF, pasted as a link from Tenor or GIPHY (Tenor shut its search API down in June 2026, so there is no GIF search). Only links to their GIF servers are accepted. GIFs stay still on listing cards until hovered, and play on the listing page.
 - **Extras**: watchlist, search, seller profiles with eBay-style feedback, notifications, live updates.
 - **Settings**: light, dark or match-your-device theme; music and sound effects on/off with volume.
 

@@ -1,7 +1,7 @@
 // Fbay single-page app. Hash routes, Wii Shop look, sounds from sfx.js.
 import * as sfx from "./sfx.js";
 import { getSettings, updateSettings } from "./settings.js";
-import { esc, fmt, pogs, timeLeft, ago, art, icon, avatar, feedbackBadge, toast, dialog, confirm, errorDialog, pinPad, progress, payloadText } from "./ui.js";
+import { esc, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, toast, dialog, confirm, errorDialog, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -196,7 +196,7 @@ function requireLogin() {
  * @returns {Object} Something art() can draw.
  */
 function cover(l) {
-    return l.photos?.length ? { ...l.item, image: l.photos[0].thumb } : l.item;
+    return l.photos?.length ? { ...l.item, image: l.photos[0].thumb, gif: l.photos[0].gif } : l.item;
 }
 
 /**
@@ -205,6 +205,7 @@ function cover(l) {
  * @returns {string} HTML
  */
 function photoCredit(p) {
+    if (p?.gif) return `GIF from ${p.source?.url ? `<a href="${esc(p.source.url)}" target="_blank" rel="noopener noreferrer">${esc(p.source.name)}</a>` : esc(p.source?.name || "the web")}`;
     if (!p?.credit) return "";
     const link = (text, url) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text));
     const license = p.license && p.license !== "Unsplash License" ? ` · ${esc(p.license)}` : "";
@@ -305,13 +306,25 @@ async function pickListingImage(query, takenIds, opts = {}) {
         title: opts.title || "Add a picture",
         left: true,
         body: `<div class="tabs picker-tabs"><button type="button" class="tab active" data-pane="photos">${icon("picture", { size: 18 })} Photos</button>
-                <button type="button" class="tab" data-pane="design">${icon("star", { size: 18 })} Symbols &amp; colors</button></div>
+                <button type="button" class="tab" data-pane="design">${icon("star", { size: 18 })} Symbols &amp; colors</button>
+                ${opts.round ? "" : `<button type="button" class="tab" data-pane="gif">${icon("picture", { size: 18 })} GIF</button>`}</div>
             <div data-pane-body="photos">
                 <p class="muted" style="margin-top:0">Choose a photo from the ${esc(state.config.stockPhotos || "stock")} photo library.</p>
                 <form class="stock-search" id="stock-form"><input class="field" id="stock-q" maxlength="80" value="${esc(query)}" placeholder="Search for photos" aria-label="Search for photos">
                 <button class="btn primary" type="submit">${icon("search", { size: 20 })} Search</button></form>
                 <div class="stock-results" id="stock-results"></div>
             </div>
+            ${
+                opts.round
+                    ? ""
+                    : `<div data-pane-body="gif" hidden>
+                <p class="muted" style="margin-top:0">Find a GIF on <a href="https://tenor.com/" target="_blank" rel="noopener noreferrer">tenor.com</a> or <a href="https://giphy.com/" target="_blank" rel="noopener noreferrer">giphy.com</a>, then copy its link and paste it here. On Tenor, right-click the GIF and choose <b>Copy Image Address</b> (on a phone, press and hold it). On listing cards it only plays when someone hovers over it.</p>
+                <form class="stock-search" id="gif-form"><input class="field" id="gif-url" maxlength="500" placeholder="https://media.tenor.com/....gif" aria-label="GIF link" autocomplete="off">
+                <button class="btn" type="submit">Preview</button></form>
+                <div id="gif-preview" class="gif-preview"></div>
+                <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn primary" id="gif-use" disabled>Use This GIF</button></div>
+            </div>`
+            }
             <div data-pane-body="design" hidden>
                 <p class="muted" style="margin-top:0">No photo? Pick a symbol and a color instead.</p>
                 <div id="design-picker">${designsReady ? "" : `<div class="empty">Symbols and colors couldn't be loaded. Try again in a moment.</div>`}</div>
@@ -335,6 +348,43 @@ async function pickListingImage(query, takenIds, opts = {}) {
                 if (opts.round) return close({ id });
                 close({ id, kind: "design", thumb: url, url, alt: "", credit: null, source: null, license: "" });
             };
+            const gifForm = root.querySelector("#gif-form");
+            if (gifForm) {
+                let gif = null;
+                const preview = root.querySelector("#gif-preview");
+                const use = root.querySelector("#gif-use");
+                const check = async () => {
+                    const url = root.querySelector("#gif-url").value.trim();
+                    gif = null;
+                    use.disabled = true;
+                    if (!url) return (preview.innerHTML = "");
+                    preview.innerHTML = `<div class="empty">${SPINNER}Checking the link...</div>`;
+                    try {
+                        const saved = await api("POST", "/gifs", { url });
+                        if (root.querySelector("#gif-url").value.trim() !== url) return;
+                        // Make sure it really is a picture that loads before it can be used.
+                        await new Promise((resolve, reject) => {
+                            const img = new Image();
+                            img.onload = resolve;
+                            img.onerror = () => reject(new Error(`That GIF didn't load. Check the link and try again.`));
+                            img.src = saved.url;
+                        });
+                        if (root.querySelector("#gif-url").value.trim() !== url) return;
+                        gif = saved;
+                        preview.innerHTML = `<img src="${esc(saved.url)}" alt="GIF preview"><div class="muted">GIF from ${esc(saved.source.name)}</div>`;
+                        use.disabled = takenIds.includes(saved.id);
+                        if (use.disabled) preview.insertAdjacentHTML("beforeend", `<div class="muted">That GIF is already on this listing.</div>`);
+                    } catch (err) {
+                        preview.innerHTML = `<div class="empty">${icon("warning", { size: 32 })}<br>${esc(err.message)}</div>`;
+                    }
+                };
+                gifForm.onsubmit = (e) => {
+                    e.preventDefault();
+                    check();
+                };
+                root.querySelector("#gif-url").addEventListener("paste", () => setTimeout(check, 0));
+                use.onclick = () => gif && close(gif);
+            }
             const results = root.querySelector("#stock-results");
             let photos = [];
             let q = "";
@@ -774,12 +824,12 @@ async function renderListing(id) {
     view.innerHTML = `<div class="detail">
         <div class="stack">
             <div class="gallery">
-                <div id="gallery-main">${art(l.photos.length ? { ...l.item, image: l.photos[0].url } : l.item, { big: true, qty: l.quantity })}</div>
+                <div id="gallery-main">${art(l.photos.length ? { ...l.item, image: l.photos[0].url } : l.item, { big: true, qty: l.quantity, animate: true })}</div>
                 ${l.photos.length ? `<div class="photo-credit" id="gallery-credit">${photoCredit(l.photos[0])}</div>` : ""}
                 ${
                     l.photos.length > 1
                         ? `<div class="gallery-thumbs">${l.photos
-                              .map((p, i) => `<button class="gallery-thumb${i === 0 ? " active" : ""}" data-photo="${i}" aria-label="Photo ${i + 1}"><img src="${esc(p.thumb)}" alt=""></button>`)
+                              .map((p, i) => `<button class="gallery-thumb${i === 0 ? " active" : ""}" data-photo="${i}" aria-label="Photo ${i + 1}"><img src="${esc(p.thumb)}" alt=""${p.gif ? " data-still" : ""}></button>`)
                               .join("")}</div>`
                         : ""
                 }
@@ -815,7 +865,7 @@ async function renderListing(id) {
         (b) =>
             (b.onclick = () => {
                 const i = Number(b.dataset.photo);
-                $("#gallery-main").innerHTML = art({ ...l.item, image: l.photos[i].url }, { big: true, qty: l.quantity });
+                $("#gallery-main").innerHTML = art({ ...l.item, image: l.photos[i].url }, { big: true, qty: l.quantity, animate: true });
                 $("#gallery-credit").innerHTML = photoCredit(l.photos[i]);
                 view.querySelectorAll("[data-photo]").forEach((x) => x.classList.toggle("active", x === b));
             })
@@ -1340,7 +1390,7 @@ async function renderSell() {
             $("#photo-strip").innerHTML =
                 s.photos
                     .map(
-                        (p, i) => `<div class="photo-slot" title="${esc(p.credit ? `${p.alt || "Photo"} (by ${p.credit.name})` : p.alt || "Symbol and color")}"><img src="${esc(p.thumb)}" alt="Photo ${i + 1}">${i === 0 ? `<span class="cover-tag">Cover</span>` : ""}
+                        (p, i) => `<div class="photo-slot" title="${esc(p.gif ? `GIF from ${p.source?.name || "the web"}` : p.credit ? `${p.alt || "Photo"} (by ${p.credit.name})` : p.alt || "Symbol and color")}"><img src="${esc(p.thumb)}" alt="Photo ${i + 1}"${p.gif ? " data-still" : ""}>${i === 0 ? `<span class="cover-tag">Cover</span>` : ""}
                         <button type="button" class="photo-remove" data-remove="${i}" aria-label="Remove photo ${i + 1}">${icon("close", { size: 16 })}</button></div>`
                     )
                     .join("") +
@@ -1389,7 +1439,7 @@ async function renderSell() {
                       : `for trade (wants: <b>${esc(f.tradeWants)}</b>)`;
             const result = await secureAction({
                 confirmTitle: "List this item?",
-                confirmBody: `${art(s.photos.length ? { ...it, image: s.photos[0].thumb } : it, { qty: Number(f.quantity) })}<p>List <b>${esc(title)}</b> ${terms}?</p>
+                confirmBody: `${art(s.photos.length ? { ...it, image: s.photos[0].thumb, gif: s.photos[0].gif } : it, { qty: Number(f.quantity) })}<p>List <b>${esc(title)}</b> ${terms}?</p>
                     <p class="muted">The item moves from your Formbar inventory to Fbay, which holds it until it sells. End the listing any time${s.type === "auction" ? " before the first bid" : ""} to get it back.</p>`,
                 pinText: "Send your item to Fbay.",
                 waitTitle: "Sending your item to Fbay...",
@@ -3291,6 +3341,7 @@ async function boot() {
     document.addEventListener("keydown", unlockAudio, { once: true, capture: true });
     try {
         state.config = await loader.step("Connecting to Fbay...", () => api("GET", "/config"), 4);
+        freezeGifs();
         await loader.step("Checking your sign-in...", () => refreshMe().catch(() => {}), 4);
         connectStream();
         // Signed in here before but the Formbar sign-in ran out: renew it instead of showing the login page.

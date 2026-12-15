@@ -126,7 +126,9 @@ export function art(item, opts = {}) {
     const words = name.replace(/[^\p{L}\p{N}\s]/gu, "").split(/\s+/).filter(Boolean);
     const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || "?").slice(0, 2)).toUpperCase();
     const safeImage = /^(https?:\/\/|\/|data:image\/)/i.test(image) ? image : "";
-    const inner = safeImage ? `<img src="${esc(safeImage)}" alt="" loading="lazy">` : `<span class="glyph">${esc(initials)}</span>`;
+    // A GIF stays still (see freezeGifs) unless opts.animate, as on its listing page.
+    const still = item?.gif && !opts.animate ? " data-still" : "";
+    const inner = safeImage ? `<img src="${esc(safeImage)}" alt="" loading="lazy"${still}>` : `<span class="glyph">${esc(initials)}</span>`;
     const qty = opts.qty > 1 ? `<span class="qty">x${fmt(opts.qty)}</span>` : "";
     return `<div class="art${opts.big ? " big" : ""}" style="--art-bg:${bg}">${inner}${qty}</div>`;
 }
@@ -137,6 +139,45 @@ export function art(item, opts = {}) {
  * @param {{small?: boolean, large?: boolean, url?: string|null}} [opts]
  * @returns {string}
  */
+/**
+ * Keep GIFs still until hovered. A browser can't pause a GIF, so each <img data-still> gets a
+ * canvas on top showing its first frame, with a small "GIF" badge. Hovering the picture (or the
+ * card it's in) hides the canvas, so the GIF underneath plays. Watches the page, so pictures
+ * added later are covered too.
+ */
+export function freezeGifs() {
+    const freeze = (img) => {
+        if (img.dataset.frozen) return;
+        img.dataset.frozen = "1";
+        const draw = () => {
+            if (!img.isConnected || !img.naturalWidth) return;
+            const canvas = document.createElement("canvas");
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            try {
+                canvas.getContext("2d").drawImage(img, 0, 0);
+            } catch {
+                return;
+            }
+            canvas.className = "gif-still";
+            canvas.setAttribute("aria-hidden", "true");
+            const badge = document.createElement("span");
+            badge.className = "gif-badge";
+            badge.textContent = "GIF";
+            img.parentElement.classList.add("gif-host");
+            img.after(canvas, badge);
+            img.classList.add("gif-ready");
+        };
+        if (img.complete && img.naturalWidth) draw();
+        else img.addEventListener("load", draw, { once: true });
+    };
+    const scan = (root) => root.querySelectorAll?.("img[data-still]:not([data-frozen])").forEach(freeze);
+    scan(document);
+    new MutationObserver((changes) => {
+        for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) node.matches("img[data-still]") ? freeze(node) : scan(node);
+    }).observe(document.body, { childList: true, subtree: true });
+}
+
 export function avatar(name, opts = {}) {
     const size = opts.small ? " sm" : opts.large ? " lg" : "";
     // Profile pictures are symbol-and-color designs the server draws as SVG data URLs, or photos
