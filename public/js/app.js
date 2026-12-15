@@ -722,9 +722,9 @@ async function renderListing(id) {
             ? `<div class="panel"><h3>Your listing</h3><p class="muted">Your item is held safely by Fbay. Ending the listing sends it back to your inventory${l.type === "auction" ? " (only before the first bid)" : ""}.</p>
                ${l.type === "sale" ? `<p>${l.discountPercent ? `Current discount: <b>${l.discountPercent}% off</b> (${fmt(l.price)} instead of ${fmt(l.originalPrice)}).` : "Add a percentage discount to help your listing sell."}</p>
                <button class="btn" id="discount-btn">${l.discountPercent ? "Change Discount" : "Add Discount"}</button>` : ""}
-               <p>${l.promoted ? `${promotedTag()} Promoted until <b>${esc(new Date(l.promotedUntil).toLocaleString())}</b>. It shows at the top of browse and search.` : "Promote your listing to show it at the top of browse and search, with a Promoted tag."}</p>
+               <p>${l.promotion?.running ? `${promotedTag()} <b>${fmt(l.promotion.impressions - l.promotion.impressionsLeft)} of ${fmt(l.promotion.impressions)}</b> impressions shown. It shows at the top of browse and search for everyone else until they run out.` : "Promote your listing to show it at the top of browse and search, with a Promoted tag, like an ad."}</p>
                <button class="btn" id="tags-btn">${l.tags.some((k) => !state.config.tags[k]?.adminOnly) ? "Edit Tags" : "Add Tags"}</button>
-               ${state.config.promote ? `<button class="btn" id="promote-btn">${l.promoted ? "Promote Longer" : "Promote Listing"}</button>` : ""}
+               ${state.config.promote ? `<button class="btn" id="promote-btn">${l.promotion?.running ? "Add Impressions" : "Promote Listing"}</button>` : ""}
                <button class="btn danger" id="cancel-btn" ${l.type === "auction" && l.bidCount > 0 ? "disabled" : ""}>End Listing</button></div>`
             : "";
 
@@ -870,35 +870,46 @@ async function renderListing(id) {
     $("#admin-tags-btn") && ($("#admin-tags-btn").onclick = () => saveTags(true));
     $("#promote-btn") &&
         ($("#promote-btn").onclick = async () => {
-            const { pogsPerDay, maxDays } = state.config.promote;
-            let value = "1";
-            const costText = (d) => `${fmt(d * pogsPerDay)} digipogs`;
+            const { pogsPerImpression, maxImpressions } = state.config.promote;
+            let value = String(AD_VIEW_PRESETS[0]);
+            const costText = (n) => `${fmt(n)} impressions: <b>${pogs(n * pogsPerImpression)}</b>`;
+            const valid = (n) => Number.isInteger(n) && n >= 1 && n <= maxImpressions;
             const chosen = await dialog({
                 title: "Promote this listing",
                 left: true,
-                body: `<p>Promoted listings show at the top of browse and search with a small ${promotedTag()} tag.</p>
-                    <label>Days<input class="field" id="promote-days" type="number" min="1" max="${maxDays}" step="1" value="1" required></label>
-                    <p>Cost: <b id="promote-cost">${costText(1)}</b> <span class="muted">(${fmt(pogsPerDay)} per day, up to ${maxDays} days)</span></p>
-                    <p class="muted">You pay now, to Formbar pool #${state.config.taxPoolId}. It isn't refunded if the listing sells or ends early.${l.type === "auction" ? " Your auction ends " + esc(new Date(l.endsAt).toLocaleString()) + "." : ""}</p>`,
+                body: `<p>Your listing shows at the top of browse and search with a small ${promotedTag()} tag. Each time someone sees it there counts as one impression. You never see it promoted yourself, so your own browsing doesn't use any.</p>
+                    <p><b>How many impressions?</b></p>
+                    <div class="tabs ad-views" id="promote-views">${AD_VIEW_PRESETS.map((n, i) => `<label class="tab${i === 0 ? " active" : ""}"><input type="radio" name="promote-views" value="${n}" ${i === 0 ? "checked" : ""}> ${fmt(n)}</label>`).join("")}
+                        <label class="tab"><input type="radio" name="promote-views" value="custom"> Other</label></div>
+                    <input class="field" id="promote-impressions" type="number" min="1" max="${maxImpressions}" step="1" placeholder="How many?" hidden>
+                    <p id="promote-cost">${costText(AD_VIEW_PRESETS[0])}</p>
+                    <p class="muted">${fmt(pogsPerImpression)} digipogs per impression. You pay now, to Formbar pool #${state.config.taxPoolId}. Impressions left over aren't refunded if the listing sells or ends first.</p>`,
                 actions: [{ label: "Cancel", value: false }, { label: "Continue", value: true, primary: true }],
-                onMount: (root) =>
-                    root.querySelector("#promote-days")?.addEventListener("input", (event) => {
-                        value = event.target.value;
-                        const d = Number(value);
-                        root.querySelector("#promote-cost").textContent = Number.isInteger(d) && d >= 1 && d <= maxDays ? costText(d) : "—";
-                    }),
+                onMount: (root) => {
+                    const custom = root.querySelector("#promote-impressions");
+                    const update = () => {
+                        const picked = root.querySelector("input[name=promote-views]:checked").value;
+                        root.querySelectorAll("#promote-views .tab").forEach((t) => t.classList.toggle("active", t.querySelector("input").checked));
+                        custom.hidden = picked !== "custom";
+                        value = picked === "custom" ? custom.value : picked;
+                        const n = Number(value);
+                        root.querySelector("#promote-cost").innerHTML = valid(n) ? costText(n) : "Enter how many impressions.";
+                    };
+                    root.querySelectorAll("input[name=promote-views]").forEach((r) => (r.onchange = update));
+                    custom.oninput = update;
+                },
             });
             if (!chosen) return;
-            const days = Number(value);
-            if (!Number.isInteger(days) || days < 1 || days > maxDays) return errorDialog(`Enter a whole number of days from 1 to ${maxDays}.`);
+            const impressions = Number(value);
+            if (!valid(impressions)) return errorDialog(`Enter a whole number of impressions from 1 to ${fmt(maxImpressions)}.`);
             const done = await secureAction({
                 confirmTitle: "Promote this listing?",
-                confirmBody: `<p>Pay <b>${pogs(days * pogsPerDay)}</b> to promote <b>${esc(l.title)}</b> for ${days} day${days === 1 ? "" : "s"}.</p>`,
+                confirmBody: `<p>Pay <b>${pogs(impressions * pogsPerImpression)}</b> for <b>${fmt(impressions)}</b> impressions of <b>${esc(l.title)}</b> at the top of browse and search.</p>`,
                 pinText: "Enter your Formbar PIN to pay for the promotion.",
                 waitTitle: "Promoting…",
-                run: (pin) => api("POST", `/listings/${l.id}/promote`, { days, pin }),
+                run: (pin) => api("POST", `/listings/${l.id}/promote`, { impressions, pin }),
                 doneTitle: "Promoted!",
-                doneText: (r) => `Your listing shows at the top until ${esc(new Date(r.promotedUntil).toLocaleString())}.`,
+                doneText: (r) => `Your listing now shows at the top for everyone else, for ${fmt(r.promotion?.impressionsLeft ?? impressions)} more impressions. Track it in My Fbay &gt; Ads.`,
             });
             if (done) renderListing(id);
         });
@@ -1457,7 +1468,7 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
         const runningPromos = promotions.filter((p) => p.status === "running").length;
         const runningAds = ads.filter((a) => a.status === "live").length;
         body = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
-                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top, or an ad down the left or right side. ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression, paid when you send it in. It starts showing as soon as an admin approves it. You can also promote your own listings from their pages.</p>
+                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top, or an ad down the left or right side. ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression, paid when you send it in. It starts showing as soon as an admin approves it. You can also promote your own listings from their pages, for ${fmt(state.config.promote?.pogsPerImpression ?? 2)} digipogs per impression. You never see your own ads or promotions, so they don't use your impressions.</p>
                 <button class="btn primary big" id="make-ad">${icon("star", { size: 22 })} Make an Ad</button>
             </div>
             <p><b>Running now:</b> ${runningAds} ad${runningAds === 1 ? "" : "s"} and ${runningPromos} promoted listing${runningPromos === 1 ? "" : "s"}.</p>
@@ -2520,14 +2531,13 @@ const PROMO_STATUS_PILL = { running: "active", finished: "done", ended_early: "c
 /** One promoted listing in the Ads tab. */
 function promotionRow(p) {
     const l = p.listing;
-    const when = new Date(p.endsAt).toLocaleString();
     return `<div class="panel ad-row">
         <a class="art-link" href="#/listing/${l.id}" aria-label="${esc(l.title)}">${art(cover(l), { qty: l.quantity })}</a>
         <div class="ad-info">
             <h3><a href="#/listing/${l.id}">${esc(l.title)}</a> <span class="status-pill ${PROMO_STATUS_PILL[p.status]}">${PROMO_STATUS_TEXT[p.status]}</span></h3>
-            <div class="muted">Promoted listing · ${p.status === "running" ? `at the top until ${esc(when)}` : p.status === "ended_early" ? `the listing ended before the promotion did (${esc(when)})` : `ended ${esc(when)}`}</div>
-            <div>${fmt(p.days)} day${p.days === 1 ? "" : "s"} bought${p.times > 1 ? ` over ${p.times} purchases` : ""} · ${pogs(p.spent)} paid</div>
-            ${l.status === "active" ? `<div class="row" style="margin-top:8px"><a class="btn small" href="#/listing/${l.id}">${p.status === "running" ? "Promote Longer" : "Promote Again"}</a></div>` : ""}
+            <div class="muted">Promoted listing${p.status === "ended_early" ? ` · the listing ended with ${fmt(p.impressionsLeft)} impression${p.impressionsLeft === 1 ? "" : "s"} left` : ""}</div>
+            <div>${fmt(p.impressions - p.impressionsLeft)} of ${fmt(p.impressions)} impressions shown · ${pogs(p.spent)} paid${p.times > 1 ? ` over ${p.times} purchases` : ""}</div>
+            ${l.status === "active" ? `<div class="row" style="margin-top:8px"><a class="btn small" href="#/listing/${l.id}">${p.status === "running" ? "Add Impressions" : "Promote Again"}</a></div>` : ""}
         </div>
     </div>`;
 }
@@ -3127,7 +3137,7 @@ $("#btn-help").onclick = () =>
             <li><b>Escrow keeps everyone honest.</b> Listed items (and items offered in trades) are held by Fbay. When a deal finishes, Fbay delivers them to your Formbar inventory. If a listing ends or an offer is declined, the items come back automatically.</li>
             <li><b>Digipogs are only paid once, when a deal is made.</b> Bids and offers cost nothing until you win or the seller accepts. Winners have ${state.config.paymentHours} hours to pay.</li>
             <li>Sellers can add up to ${state.config.maxSellerTags} tags from a fixed list to their listings, and buyers can browse by tag. Admins can tag any listing, including with admin-only tags like Staff Pick.</li>
-            <li>Sellers can pay digipogs to promote an active listing for a few days. Promoted listings show at the top of browse and search with a small "Promoted" tag.</li>
+            <li>Sellers can promote an active listing like an ad: they buy impressions (${state.config.promote?.pogsPerImpression ?? 2} digipogs each) and it shows at the top of browse and search with a small "Promoted" tag.</li>
             <li>Sellers can add percentage-off discounts to active fixed-price listings. Discounts are based on the regular price and stay until changed or the listing sells.</li>
             <li>Every purchase includes a <b>${state.config.taxPercent}% Fbay sales tax</b> paid into Formbar pool #${state.config.taxPoolId}. Formbar also takes its own ${state.config.formbarTransferTaxPercent}% on every digipog transfer.</li>
             <li>Every payment needs your <b>Formbar PIN</b>. It goes straight to Formbar and is never saved.</li>

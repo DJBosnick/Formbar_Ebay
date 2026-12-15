@@ -101,3 +101,13 @@ test("an older, half-paid ad still needs its other half paid after approval", as
     assert.equal(live.status, "live");
     assert.equal(pogs(formbar, 4), before - 15, "the other half");
 });
+
+test("people never see their own ads, so browsing doesn't use their impressions", async () => {
+    const { ads, users } = await setup();
+    const made = await ads.create(users[4], ad(), "1234");
+    ads.approve(users[6], made.id);
+    assert.deepEqual(ads.serve(["banner"], "ip|4", 4), [], "the owner isn't shown it");
+    assert.equal(ads.row(made.id).impressions_left, 3);
+    assert.equal(ads.serve(["banner"], "ip|5", 5).length, 1, "everyone else is");
+    assert.equal(ads.row(made.id).impressions_left, 2);
+});
