@@ -37,7 +37,7 @@ test("admins can put any tag on any listing, and sellers can't take admin tags o
     const l = await market.createListing(users[2], sale({ tags: ["rare"] }));
     const tagged = market.setTags(users[6], l.id, ["rare", "limited", "bundle", "gift", "staff_pick"], { admin: true });
     assert.deepEqual(tagged.tags, ["rare", "limited", "bundle", "gift", "staff_pick"], "no limit for admins");
-    assert.deepEqual(market.setTags(users[2], l.id, ["like_new"]).tags, ["like_new", "staff_pick"], "the admin's tag stays");
+    assert.deepEqual(market.setTags(users[2], l.id, ["retired"]).tags, ["retired", "staff_pick"], "the admin's tag stays");
     assert.throws(() => market.setTags(users[2], l.id, ["staff_pick"]), /Only admins/);
 });
 
