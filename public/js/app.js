@@ -1518,7 +1518,7 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
         const runningPromos = promotions.filter((p) => p.status === "running").length;
         const runningAds = ads.filter((a) => a.status === "live").length;
         body = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
-                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top, or an ad down the left or right side. ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression, paid when you send it in. It starts showing as soon as an admin approves it. You can also promote your own listings from their pages, for ${fmt(state.config.promote?.pogsPerImpression ?? 2)} digipogs per impression. You never see your own ads or promotions, so they don't use your impressions.</p>
+                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top (${adSize(state.config.ads.slots.banner)}), or an ad down the left or right side (${adSize(state.config.ads.slots.left)}). ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression, paid when you send it in. It starts showing as soon as an admin approves it. You can also promote your own listings from their pages, for ${fmt(state.config.promote?.pogsPerImpression ?? 2)} digipogs per impression. You never see your own ads or promotions, so they don't use your impressions.</p>
                 <button class="btn primary big" id="make-ad">${icon("star", { size: 22 })} Make an Ad</button>
             </div>
             <p><b>Running now:</b> ${runningAds} ad${runningAds === 1 ? "" : "s"} and ${runningPromos} promoted listing${runningPromos === 1 ? "" : "s"}.</p>
@@ -2599,7 +2599,7 @@ function adRow(a, actions = "") {
         <div class="ad-preview ${a.slot === "banner" ? "wide" : "tall"}"><img src="${esc(a.image)}" alt=""></div>
         <div class="ad-info">
             <h3>${esc(a.title)} <span class="status-pill ${AD_STATUS_PILL[a.status] || ""}">${AD_STATUS_TEXT[a.status] || esc(a.status)}</span></h3>
-            <div class="muted">${esc(slot?.label || a.slot)} · <a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.url)}</a></div>
+            <div class="muted">${esc(slot?.label || a.slot)}${slot ? ` (${adSize(slot)})` : ""} · <a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.url)}</a></div>
             <div>${fmt(a.impressions - a.impressionsLeft)} of ${fmt(a.impressions)} impressions shown · ${fmt(a.clicks)} click${a.clicks === 1 ? "" : "s"} · ${a.due ? `${pogs(a.paid)} of ${pogs(a.price)} paid` : `${pogs(a.price)} paid`}</div>
             ${a.note ? `<div class="muted">Admin note: ${esc(a.note)}</div>` : ""}
             ${actions ? `<div class="row" style="margin-top:8px">${actions}</div>` : ""}
@@ -2610,6 +2610,21 @@ function adRow(a, actions = "") {
 // Colors for ads designed right in Fbay.
 const AD_COLORS = { blue: "#1e6bff", purple: "#7b2fd0", green: "#1f9d55", red: "#e0453a", orange: "#f08a24", black: "#222222" };
 const AD_VIEW_PRESETS = [100, 500, 1000];
+
+/** An ad space's size, like "728 × 90 px". */
+const adSize = (s) => `${s.width} × ${s.height} px`;
+
+/**
+ * What to make for an ad space: its size, the sharpest picture size (twice as big, for sharp
+ * screens), and what gets cropped.
+ * @param {{width: number, height: number}} s
+ */
+function adSizeHint(s) {
+    const tall = s.height > s.width;
+    return `<b>Make your picture ${adSize(s)}</b>, or ${s.width * 2} × ${s.height * 2} px for the sharpest ad. Other shapes get cropped to fit${
+        tall ? `, and side ads can lose a little off the left and right edges on tall screens, so keep words away from them` : ""
+    }.`;
+}
 
 /**
  * Draw a simple ad: white text on a solid color, sized for its space (at twice its size).
@@ -2701,7 +2716,7 @@ async function makeAdFlow(after, { slot: startSlot = "banner" } = {}) {
     const slotCards = Object.entries(slots)
         .map(
             ([k, s]) => `<label class="ad-slot-card"><input type="radio" name="slot" value="${k}" ${k === startSlot ? "checked" : ""}>
-                <span class="mini-page ${k}"><i></i></span><b>${esc(s.label)}</b><small>${esc(s.where)}</small></label>`
+                <span class="mini-page ${k}"><i></i></span><b>${esc(s.label)}</b><span class="ad-size">${adSize(s)}</span><small>${esc(s.where)}</small></label>`
         )
         .join("");
     const values = await formDialog({
@@ -2721,6 +2736,7 @@ async function makeAdFlow(after, { slot: startSlot = "banner" } = {}) {
                         .join("")}</div>
                 </div>
                 <div data-kind="upload" hidden>
+                    <div id="ad-size-hint" class="muted"></div>
                     <input class="field" type="file" name="picture" accept="image/png,image/jpeg,image/webp">
                     <input class="field" name="title" maxlength="60" placeholder="A short title (for people who can't see the picture)">
                 </div>
@@ -2744,6 +2760,7 @@ async function makeAdFlow(after, { slot: startSlot = "banner" } = {}) {
             root.querySelector('[data-kind="design"]').hidden = v.kind !== "design";
             root.querySelector('[data-kind="upload"]').hidden = v.kind !== "upload";
             root.querySelector("[name=impressions]").hidden = v.views !== "custom";
+            if (slots[v.slot]) root.querySelector("#ad-size-hint").innerHTML = adSizeHint(slots[v.slot]);
             const file = root.querySelector("[name=picture]").files?.[0];
             if (v.kind === "upload" && file && (!picture || picture.file !== file || picture.slot !== v.slot)) upload(file, v.slot, root);
             showPreview(root, v);
