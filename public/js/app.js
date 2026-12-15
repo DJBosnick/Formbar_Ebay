@@ -403,6 +403,67 @@ function salePrice(l) {
     return `<s class="muted">${fmt(l.originalPrice)}</s> <b>${fmt(l.price)}</b> Digipogs <span class="type-chip sale">${l.discountPercent}% off</span>`;
 }
 
+/**
+ * A listing tag (like Reddit flair), as a chip in the tag's own color. Clicking it shows every
+ * listing with that tag.
+ * @param {string} key
+ * @param {{link?: boolean}} [opts]
+ */
+function tagChip(key, { link = false } = {}) {
+    const tag = state.config.tags?.[key];
+    if (!tag) return "";
+    const style = `style="background:${esc(tag.color)}"`;
+    return link
+        ? `<a class="type-chip tag" ${style} href="#/shop?tag=${encodeURIComponent(key)}">${esc(tag.label)}</a>`
+        : `<span class="type-chip tag" ${style}>${esc(tag.label)}</span>`;
+}
+
+/**
+ * Checkboxes for picking tags.
+ * @param {string[]} selected
+ * @param {{admin?: boolean}} [opts] - Admins also see the admin-only tags.
+ */
+function tagPicker(selected, { admin = false } = {}) {
+    return `<div class="tag-picker">${Object.entries(state.config.tags || {})
+        .filter(([, t]) => admin || !t.adminOnly)
+        .map(
+            ([k, t]) =>
+                `<label class="tag-option"><input type="checkbox" name="tag" value="${esc(k)}"${selected.includes(k) ? " checked" : ""}> <span class="type-chip tag" style="background:${esc(t.color)}">${esc(t.label)}</span>${t.adminOnly ? ` <span class="muted">(admins only)</span>` : ""}</label>`
+        )
+        .join("")}</div>`;
+}
+
+/**
+ * Ask which tags a listing should have.
+ * @param {Object} l - Listing.
+ * @param {boolean} admin
+ * @returns {Promise<string[]|null>} The picked tags, or null if cancelled.
+ */
+async function editTagsDialog(l, admin) {
+    let picked = [...l.tags];
+    const max = state.config.maxSellerTags;
+    const ok = await dialog({
+        title: admin && !l.isSeller ? "Tag this listing (admin)" : "Tags",
+        left: true,
+        body: `<p class="muted">${admin ? "As an admin you can use any tag, as many as you like." : `Pick up to ${max} tags that describe your listing. Buyers can browse by tag.`}</p>${tagPicker(picked, { admin })}`,
+        actions: [{ label: "Cancel", value: false }, { label: "Save Tags", value: true, primary: true }],
+        onMount: (root) =>
+            root.querySelectorAll("input[name=tag]").forEach(
+                (box) =>
+                    (box.onchange = () => {
+                        picked = [...root.querySelectorAll("input[name=tag]:checked")].map((b) => b.value);
+                        if (!admin) {
+                            const sellerPicked = picked.filter((k) => !state.config.tags[k]?.adminOnly);
+                            root.querySelectorAll("input[name=tag]:not(:checked)").forEach((b) => (b.disabled = sellerPicked.length >= max));
+                        }
+                    })
+            ),
+    });
+    if (!ok) return null;
+    // A seller never sees admin-only tags; the server keeps them.
+    return admin ? picked : picked.filter((k) => !state.config.tags[k]?.adminOnly);
+}
+
 /** The small "Promoted" tag on listings a seller paid to put at the top. */
 function promotedTag() {
     return `<span class="type-chip promoted" title="The seller paid to show this listing at the top">Promoted</span>`;
@@ -416,6 +477,7 @@ function promotedTag() {
 function listingCard(l) {
     let line2 = `<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>`;
     if (l.promoted) line2 = `${promotedTag()} ${line2}`;
+    if (l.tags?.length) line2 += ` ${l.tags.map((k) => tagChip(k)).join(" ")}`;
     if (l.status !== "active") line2 += ` <span class="type-chip status">${esc(l.status.replace("_", " "))}</span>`;
     if (l.status === "awaiting_payment" && state.user && l.winner?.id === state.user.id) line2 += ` <b style="color:var(--bad)">Pay by <span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span></b>`;
     else if (l.type === "auction") line2 += ` <span class="countdown" data-ends="${esc(l.endsAt)}">${timeLeft(l.endsAt)}</span> left · ${l.bidCount} bid${l.bidCount === 1 ? "" : "s"}`;
@@ -484,15 +546,16 @@ async function renderShop(params) {
     const type = params.get("type") || "";
     const search = params.get("search") || "";
     const category = params.get("category") || "";
+    const tag = state.config.tags?.[params.get("tag")] ? params.get("tag") : "";
     const sort = params.get("sort") || (type === "auction" ? "ending" : "popular");
     const page = Number(params.get("page") || 1);
     const titles = { "": "Popular Listings", sale: "Buy It Now", auction: "Auctions", trade: "Trades" };
-    const title = search ? `Search: ${search}` : titles[type] || "Shop";
+    const title = search ? `Search: ${search}` : tag ? `Tagged: ${state.config.tags[tag].label}` : titles[type] || "Shop";
 
-    const q = new URLSearchParams({ type, search, category, sort, page, pageSize: 10 });
+    const q = new URLSearchParams({ type, search, category, tag, sort, page, pageSize: 10 });
     const data = await api("GET", `/listings?${q}`);
     const go = (changes) => {
-        const next = new URLSearchParams({ type, search, category, sort, page: 1, ...changes });
+        const next = new URLSearchParams({ type, search, category, tag, sort, page: 1, ...changes });
         for (const [k, v] of [...next]) if (!v) next.delete(k);
         location.hash = `#/shop?${next}`;
     };
@@ -519,6 +582,9 @@ async function renderShop(params) {
             <select class="field" id="category"><option value="">All categories</option>${Object.entries(CATEGORY_LABELS)
                 .map(([k, v]) => `<option value="${k}"${k === category ? " selected" : ""}>${v}</option>`)
                 .join("")}</select>
+            <select class="field" id="tag"><option value="">All tags</option>${Object.entries(state.config.tags || {})
+                .map(([k, t]) => `<option value="${esc(k)}"${k === tag ? " selected" : ""}>${esc(t.label)}</option>`)
+                .join("")}</select>
             <select class="field" id="sort">${Object.entries({ popular: "Most popular", newest: "Newest", ending: "Ending soonest", price_low: "Price: low to high", price_high: "Price: high to low" })
                 .map(([k, v]) => `<option value="${k}"${k === sort ? " selected" : ""}>${v}</option>`)
                 .join("")}</select>
@@ -541,6 +607,7 @@ async function renderShop(params) {
     };
     $("#clear-search") && ($("#clear-search").onclick = () => go({ search: "" }));
     $("#category").onchange = (e) => go({ category: e.target.value });
+    $("#tag").onchange = (e) => go({ tag: e.target.value });
     $("#sort").onchange = (e) => go({ sort: e.target.value });
     const toPage = (p) => go({ page: p });
     $("#page-prev") && ($("#page-prev").onclick = () => toPage(data.page - 1));
@@ -656,6 +723,7 @@ async function renderListing(id) {
                ${l.type === "sale" ? `<p>${l.discountPercent ? `Current discount: <b>${l.discountPercent}% off</b> (${fmt(l.price)} instead of ${fmt(l.originalPrice)}).` : "Add a percentage discount to help your listing sell."}</p>
                <button class="btn" id="discount-btn">${l.discountPercent ? "Change Discount" : "Add Discount"}</button>` : ""}
                <p>${l.promoted ? `${promotedTag()} Promoted until <b>${esc(new Date(l.promotedUntil).toLocaleString())}</b>. It shows at the top of browse and search.` : "Promote your listing to show it at the top of browse and search, with a Promoted tag."}</p>
+               <button class="btn" id="tags-btn">${l.tags.some((k) => !state.config.tags[k]?.adminOnly) ? "Edit Tags" : "Add Tags"}</button>
                ${state.config.promote ? `<button class="btn" id="promote-btn">${l.promoted ? "Promote Longer" : "Promote Listing"}</button>` : ""}
                <button class="btn danger" id="cancel-btn" ${l.type === "auction" && l.bidCount > 0 ? "disabled" : ""}>End Listing</button></div>`
             : "";
@@ -663,8 +731,9 @@ async function renderListing(id) {
     const canRemove = ["active", "awaiting_payment"].includes(l.status);
     const canRefund = ["sold", "traded"].includes(l.status) && l.finalPrice > 0;
     const adminTools =
-        me?.admin && (canRemove || canRefund)
+        me?.admin
             ? `<div class="panel"><h3>${icon("shield", { size: 18 })} Admin</h3>
+               <button class="btn" id="admin-tags-btn">Tag Listing</button>
                ${canRemove ? `<button class="btn danger" id="admin-remove-btn">Remove Listing</button>` : ""}
                ${canRefund ? `<button class="btn" id="admin-refund-btn">Refund Buyer</button>` : ""}</div>`
             : "";
@@ -722,7 +791,7 @@ async function renderListing(id) {
         </div>
         <div>
             <h2>${esc(l.title)}</h2>
-            <div class="row" style="margin-bottom:14px">${l.promoted ? promotedTag() : ""}<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span></div>
+            <div class="row" style="margin-bottom:14px">${l.promoted ? promotedTag() : ""}<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span>${(l.tags || []).map((k) => tagChip(k, { link: true })).join("")}</div>
             ${pricePanel}
             ${sellerTools}
             ${adminTools}
@@ -793,6 +862,12 @@ async function renderListing(id) {
             if (!(await confirm("End this listing?", `<p>${esc(l.title)} will go back to your Formbar inventory and any offers will be returned.</p>`, "End Listing", "Keep It"))) return;
             await run(() => api("POST", `/listings/${l.id}/cancel`), "Listing ended. Your item is on its way back.");
         });
+    const saveTags = async (admin) => {
+        const tags = await editTagsDialog(l, admin);
+        if (tags) await run(() => api("POST", `/listings/${l.id}/tags`, { tags }), "Tags saved.");
+    };
+    $("#tags-btn") && ($("#tags-btn").onclick = () => saveTags(Boolean(me?.admin)));
+    $("#admin-tags-btn") && ($("#admin-tags-btn").onclick = () => saveTags(true));
     $("#promote-btn") &&
         ($("#promote-btn").onclick = async () => {
             const { pogsPerDay, maxDays } = state.config.promote;
@@ -1245,6 +1320,7 @@ async function renderSell() {
                 .map(([k, v]) => `<option value="${k}">${v}</option>`)
                 .join("")}</select></label>
             ${typeFields[s.type]}
+            <div class="full"><div class="photos-label">Tags <span class="muted">(up to ${state.config.maxSellerTags}, optional)</span></div>${tagPicker(s.tags || [])}</div>
             <label class="full">Description<textarea class="field" name="description" maxlength="2000" placeholder="Tell buyers about it"></textarea></label>
             <div class="full"><div class="photos-label">Pictures <span class="muted">(up to 4 photos from the ${esc(state.config.stockPhotos || "stock")} photo library or symbols and colors, optional; the first one is the cover)</span></div><div class="photo-strip" id="photo-strip"></div></div>
         </form>`;
@@ -1280,7 +1356,10 @@ async function renderSell() {
         renderPhotoStrip();
         $("#sell-next").onclick = async () => {
             const f = Object.fromEntries(new FormData($("#sell-form")));
-            const input = { ...f, type: s.type, itemId: it.id, acceptOffers: Boolean(f.acceptOffers) };
+            delete f.tag;
+            const tags = [...view.querySelectorAll("#sell-form input[name=tag]:checked")].map((b) => b.value);
+            if (tags.length > state.config.maxSellerTags) return errorDialog(`Pick up to ${state.config.maxSellerTags} tags.`);
+            const input = { ...f, tags, type: s.type, itemId: it.id, acceptOffers: Boolean(f.acceptOffers) };
             const title = f.title || (Number(f.quantity) > 1 ? `${it.name} x${f.quantity}` : it.name);
             const terms =
                 s.type === "sale"
@@ -3014,6 +3093,7 @@ $("#btn-help").onclick = () =>
             <li><b>Trades</b>: offer items from your inventory (and digipogs if you like).</li>
             <li><b>Escrow keeps everyone honest.</b> Listed items (and items offered in trades) are held by Fbay. When a deal finishes, Fbay delivers them to your Formbar inventory. If a listing ends or an offer is declined, the items come back automatically.</li>
             <li><b>Digipogs are only paid once, when a deal is made.</b> Bids and offers cost nothing until you win or the seller accepts. Winners have ${state.config.paymentHours} hours to pay.</li>
+            <li>Sellers can add up to ${state.config.maxSellerTags} tags from a fixed list to their listings, and buyers can browse by tag. Admins can tag any listing, including with admin-only tags like Staff Pick.</li>
             <li>Sellers can pay digipogs to promote an active listing for a few days. Promoted listings show at the top of browse and search with a small "Promoted" tag.</li>
             <li>Sellers can add percentage-off discounts to active fixed-price listings. Discounts are based on the regular price and stay until changed or the listing sells.</li>
             <li>Every purchase includes a <b>${state.config.taxPercent}% Fbay sales tax</b> paid into Formbar pool #${state.config.taxPoolId}. Formbar also takes its own ${state.config.formbarTransferTaxPercent}% on every digipog transfer.</li>

@@ -596,6 +596,25 @@ main#view {
     background: #e0a800;
 }
 
+/* Listing tags (like Reddit flair): each tag's color comes from LISTING_TAGS in lib/market.js. */
+a.type-chip.tag {
+    text-decoration: none;
+}
+
+.tag-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin: 6px 0;
+}
+
+.tag-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
 /* Item art: generated box art for items without images */
 .art {
     border-radius: 10px;
