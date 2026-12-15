@@ -608,8 +608,10 @@ a.type-chip.tag {
     margin: 6px 0;
 }
 
-.tag-option {
+.tag-option,
+.form-grid label.tag-option {
     display: inline-flex;
+    flex-direction: row;
     align-items: center;
     gap: 6px;
     cursor: pointer;

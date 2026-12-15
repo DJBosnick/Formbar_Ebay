@@ -1354,6 +1354,15 @@ async function renderSell() {
             );
         };
         renderPhotoStrip();
+        // Once the most tags are picked, grey out the rest.
+        const tagBoxes = [...view.querySelectorAll("#sell-form input[name=tag]")];
+        const limitTags = () => {
+            const full = tagBoxes.filter((b) => b.checked).length >= state.config.maxSellerTags;
+            tagBoxes.forEach((b) => (b.disabled = full && !b.checked));
+            s.tags = tagBoxes.filter((b) => b.checked).map((b) => b.value);
+        };
+        tagBoxes.forEach((b) => (b.onchange = limitTags));
+        limitTags();
         $("#sell-next").onclick = async () => {
             const f = Object.fromEntries(new FormData($("#sell-form")));
             delete f.tag;
