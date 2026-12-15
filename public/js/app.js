@@ -405,7 +405,7 @@ function salePrice(l) {
 
 /** The small "Promoted" tag on listings a seller paid to put at the top. */
 function promotedTag() {
-    return `<span class="promoted-tag" title="The seller paid to show this listing at the top">Promoted</span>`;
+    return `<span class="type-chip promoted" title="The seller paid to show this listing at the top">Promoted</span>`;
 }
 
 /**
