@@ -3211,6 +3211,12 @@ html.blacked-out body {
     flex-wrap: wrap;
 }
 
+.ad-row h3 a,
+.ad-row a.art-link {
+    color: inherit;
+    text-decoration: none;
+}
+
 .ad-row h3 {
     display: flex;
     align-items: center;

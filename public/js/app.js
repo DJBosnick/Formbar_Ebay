@@ -1453,11 +1453,17 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
                 .join("")}`
             : `<div class="empty"><span class="ico">${icon("star", { size: 44 })}</span>You're all caught up. Things you buy show up here until you review them.</div>`;
     } else if (tab === "ads") {
-        const { ads } = await api("GET", "/ads/mine");
+        const { ads, promotions = [] } = await api("GET", "/ads/mine");
+        const runningPromos = promotions.filter((p) => p.status === "running").length;
+        const runningAds = ads.filter((a) => a.status === "live").length;
         body = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
-                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top, or an ad down the left or right side. ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression, paid when you send it in. It starts showing as soon as an admin approves it.</p>
+                <p class="muted" style="margin:0">Advertise on Fbay: a banner across the top, or an ad down the left or right side. ${fmt(state.config.ads.pogsPerImpression)} digipogs per impression, paid when you send it in. It starts showing as soon as an admin approves it. You can also promote your own listings from their pages.</p>
                 <button class="btn primary big" id="make-ad">${icon("star", { size: 22 })} Make an Ad</button>
             </div>
+            <p><b>Running now:</b> ${runningAds} ad${runningAds === 1 ? "" : "s"} and ${runningPromos} promoted listing${runningPromos === 1 ? "" : "s"}.</p>
+            <div class="section-title">Promoted listings</div>
+            ${promotions.length ? [...promotions].sort((a, b) => (b.status === "running") - (a.status === "running")).map(promotionRow).join("") : `<div class="empty">You haven't promoted any listings yet. Open one of your active listings and tap Promote Listing.</div>`}
+            <div class="section-title">Ads</div>
             ${
                 ads.length
                     ? ads
@@ -2507,6 +2513,24 @@ async function adPicture(file, size) {
 
 const AD_STATUS_TEXT = { pending: "Waiting for approval", approved: "Approved: pay to start", live: "Running", finished: "Finished", declined: "Declined", stopped: "Stopped by an admin", canceled: "Canceled" };
 const AD_STATUS_PILL = { pending: "pending", approved: "accepted", live: "active", finished: "done", declined: "declined", stopped: "removed", canceled: "canceled" };
+
+const PROMO_STATUS_TEXT = { running: "Running", finished: "Finished", ended_early: "Listing ended" };
+const PROMO_STATUS_PILL = { running: "active", finished: "done", ended_early: "canceled" };
+
+/** One promoted listing in the Ads tab. */
+function promotionRow(p) {
+    const l = p.listing;
+    const when = new Date(p.endsAt).toLocaleString();
+    return `<div class="panel ad-row">
+        <a class="art-link" href="#/listing/${l.id}" aria-label="${esc(l.title)}">${art(cover(l), { qty: l.quantity })}</a>
+        <div class="ad-info">
+            <h3><a href="#/listing/${l.id}">${esc(l.title)}</a> <span class="status-pill ${PROMO_STATUS_PILL[p.status]}">${PROMO_STATUS_TEXT[p.status]}</span></h3>
+            <div class="muted">Promoted listing · ${p.status === "running" ? `at the top until ${esc(when)}` : p.status === "ended_early" ? `the listing ended before the promotion did (${esc(when)})` : `ended ${esc(when)}`}</div>
+            <div>${fmt(p.days)} day${p.days === 1 ? "" : "s"} bought${p.times > 1 ? ` over ${p.times} purchases` : ""} · ${pogs(p.spent)} paid</div>
+            ${l.status === "active" ? `<div class="row" style="margin-top:8px"><a class="btn small" href="#/listing/${l.id}">${p.status === "running" ? "Promote Longer" : "Promote Again"}</a></div>` : ""}
+        </div>
+    </div>`;
+}
 
 /** One ad in a list, with a preview of its picture. */
 function adRow(a, actions = "") {

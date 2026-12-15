@@ -68,3 +68,20 @@ test("promotion runs out, and ended listings can't be promoted or show as promot
     assert.equal(market.detail(l.id).promoted, false, "sold listings aren't promoted");
     await assert.rejects(market.promote(users[2], l.id, 1, "1234"), /ended|active/i);
 });
+
+test("each promotion is recorded for the seller's Ads tab", async () => {
+    const { market, users } = await setup();
+    const l = await market.createListing(users[2], { type: "sale", itemId: 4, quantity: 1, price: 100, pin: "1234" });
+    assert.deepEqual(market.myPromotions(2), []);
+    await market.promote(users[2], l.id, 1, "1234");
+    await market.promote(users[2], l.id, 2, "1234");
+    const [p] = market.myPromotions(2);
+    assert.equal(p.listing.id, l.id);
+    assert.equal(p.status, "running");
+    assert.equal(p.days, 3);
+    assert.equal(p.times, 2);
+    assert.equal(p.spent, 3 * PROMOTE_POGS_PER_DAY);
+    assert.deepEqual(market.myPromotions(3), [], "only your own");
+    await market.buyNow(users[4], l.id, "1234");
+    assert.equal(market.myPromotions(2)[0].status, "ended_early");
+});
