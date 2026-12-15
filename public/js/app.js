@@ -403,6 +403,11 @@ function salePrice(l) {
     return `<s class="muted">${fmt(l.originalPrice)}</s> <b>${fmt(l.price)}</b> Digipogs <span class="type-chip sale">${l.discountPercent}% off</span>`;
 }
 
+/** The small "Promoted" tag on listings a seller paid to put at the top. */
+function promotedTag() {
+    return `<span class="promoted-tag" title="The seller paid to show this listing at the top">Promoted</span>`;
+}
+
 /**
  * One row in the Wii "Popular Titles" style list.
  * @param {Object} l - Listing.
@@ -410,6 +415,7 @@ function salePrice(l) {
  */
 function listingCard(l) {
     let line2 = `<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>`;
+    if (l.promoted) line2 = `${promotedTag()} ${line2}`;
     if (l.status !== "active") line2 += ` <span class="type-chip status">${esc(l.status.replace("_", " "))}</span>`;
     if (l.status === "awaiting_payment" && state.user && l.winner?.id === state.user.id) line2 += ` <b style="color:var(--bad)">Pay by <span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span></b>`;
     else if (l.type === "auction") line2 += ` <span class="countdown" data-ends="${esc(l.endsAt)}">${timeLeft(l.endsAt)}</span> left · ${l.bidCount} bid${l.bidCount === 1 ? "" : "s"}`;
@@ -422,7 +428,7 @@ function listingCard(l) {
     else price = `<b>Open to trades</b>`;
     if (l.status !== "active" && l.finalPrice != null && l.winner) price = `Sold for <b>${fmt(l.finalPrice)}</b>`;
 
-    return `<a class="card hoverable listing-card" href="#/listing/${l.id}">
+    return `<a class="card hoverable listing-card${l.promoted ? " promoted" : ""}" href="#/listing/${l.id}">
         ${art(cover(l), { qty: l.quantity })}
         <div class="info">
             <div class="title">${esc(l.title)}</div>
@@ -649,6 +655,8 @@ async function renderListing(id) {
             ? `<div class="panel"><h3>Your listing</h3><p class="muted">Your item is held safely by Fbay. Ending the listing sends it back to your inventory${l.type === "auction" ? " (only before the first bid)" : ""}.</p>
                ${l.type === "sale" ? `<p>${l.discountPercent ? `Current discount: <b>${l.discountPercent}% off</b> (${fmt(l.price)} instead of ${fmt(l.originalPrice)}).` : "Add a percentage discount to help your listing sell."}</p>
                <button class="btn" id="discount-btn">${l.discountPercent ? "Change Discount" : "Add Discount"}</button>` : ""}
+               <p>${l.promoted ? `${promotedTag()} Promoted until <b>${esc(new Date(l.promotedUntil).toLocaleString())}</b>. It shows at the top of browse and search.` : "Promote your listing to show it at the top of browse and search, with a Promoted tag."}</p>
+               ${state.config.promote ? `<button class="btn" id="promote-btn">${l.promoted ? "Promote Longer" : "Promote Listing"}</button>` : ""}
                <button class="btn danger" id="cancel-btn" ${l.type === "auction" && l.bidCount > 0 ? "disabled" : ""}>End Listing</button></div>`
             : "";
 
@@ -714,7 +722,7 @@ async function renderListing(id) {
         </div>
         <div>
             <h2>${esc(l.title)}</h2>
-            <div class="row" style="margin-bottom:14px"><span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span></div>
+            <div class="row" style="margin-bottom:14px">${l.promoted ? promotedTag() : ""}<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span></div>
             ${pricePanel}
             ${sellerTools}
             ${adminTools}
@@ -784,6 +792,40 @@ async function renderListing(id) {
         ($("#cancel-btn").onclick = async () => {
             if (!(await confirm("End this listing?", `<p>${esc(l.title)} will go back to your Formbar inventory and any offers will be returned.</p>`, "End Listing", "Keep It"))) return;
             await run(() => api("POST", `/listings/${l.id}/cancel`), "Listing ended. Your item is on its way back.");
+        });
+    $("#promote-btn") &&
+        ($("#promote-btn").onclick = async () => {
+            const { pogsPerDay, maxDays } = state.config.promote;
+            let value = "1";
+            const costText = (d) => `${fmt(d * pogsPerDay)} digipogs`;
+            const chosen = await dialog({
+                title: "Promote this listing",
+                left: true,
+                body: `<p>Promoted listings show at the top of browse and search with a small ${promotedTag()} tag.</p>
+                    <label>Days<input class="field" id="promote-days" type="number" min="1" max="${maxDays}" step="1" value="1" required></label>
+                    <p>Cost: <b id="promote-cost">${costText(1)}</b> <span class="muted">(${fmt(pogsPerDay)} per day, up to ${maxDays} days)</span></p>
+                    <p class="muted">You pay now, to Formbar pool #${state.config.taxPoolId}. It isn't refunded if the listing sells or ends early.${l.type === "auction" ? " Your auction ends " + esc(new Date(l.endsAt).toLocaleString()) + "." : ""}</p>`,
+                actions: [{ label: "Cancel", value: false }, { label: "Continue", value: true, primary: true }],
+                onMount: (root) =>
+                    root.querySelector("#promote-days")?.addEventListener("input", (event) => {
+                        value = event.target.value;
+                        const d = Number(value);
+                        root.querySelector("#promote-cost").textContent = Number.isInteger(d) && d >= 1 && d <= maxDays ? costText(d) : "—";
+                    }),
+            });
+            if (!chosen) return;
+            const days = Number(value);
+            if (!Number.isInteger(days) || days < 1 || days > maxDays) return errorDialog(`Enter a whole number of days from 1 to ${maxDays}.`);
+            const done = await secureAction({
+                confirmTitle: "Promote this listing?",
+                confirmBody: `<p>Pay <b>${pogs(days * pogsPerDay)}</b> to promote <b>${esc(l.title)}</b> for ${days} day${days === 1 ? "" : "s"}.</p>`,
+                pinText: "Enter your Formbar PIN to pay for the promotion.",
+                waitTitle: "Promoting…",
+                run: (pin) => api("POST", `/listings/${l.id}/promote`, { days, pin }),
+                doneTitle: "Promoted!",
+                doneText: (r) => `Your listing shows at the top until ${esc(new Date(r.promotedUntil).toLocaleString())}.`,
+            });
+            if (done) renderListing(id);
         });
     $("#discount-btn") &&
         ($("#discount-btn").onclick = async () => {
@@ -2972,6 +3014,7 @@ $("#btn-help").onclick = () =>
             <li><b>Trades</b>: offer items from your inventory (and digipogs if you like).</li>
             <li><b>Escrow keeps everyone honest.</b> Listed items (and items offered in trades) are held by Fbay. When a deal finishes, Fbay delivers them to your Formbar inventory. If a listing ends or an offer is declined, the items come back automatically.</li>
             <li><b>Digipogs are only paid once, when a deal is made.</b> Bids and offers cost nothing until you win or the seller accepts. Winners have ${state.config.paymentHours} hours to pay.</li>
+            <li>Sellers can pay digipogs to promote an active listing for a few days. Promoted listings show at the top of browse and search with a small "Promoted" tag.</li>
             <li>Sellers can add percentage-off discounts to active fixed-price listings. Discounts are based on the regular price and stay until changed or the listing sells.</li>
             <li>Every purchase includes a <b>${state.config.taxPercent}% Fbay sales tax</b> paid into Formbar pool #${state.config.taxPoolId}. Formbar also takes its own ${state.config.formbarTransferTaxPercent}% on every digipog transfer.</li>
             <li>Every payment needs your <b>Formbar PIN</b>. It goes straight to Formbar and is never saved.</li>
