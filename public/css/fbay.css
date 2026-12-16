@@ -3655,6 +3655,53 @@ img[data-still]:not(.gif-ready) {
     color: var(--accent);
 }
 
+.co-trading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 0;
+}
+
+.co-trade-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px 8px 8px;
+    border: 3px solid var(--accent-soft);
+    border-radius: var(--radius);
+    background: var(--wii-panel);
+}
+
+.co-trade-item .art {
+    width: 64px;
+    height: 46px;
+    flex: none;
+}
+
+.co-trade-item .muted {
+    font-size: 13px;
+}
+
+.co-trade-pog {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+}
+
+.co-section .co-trade-pog .svg-icon {
+    vertical-align: 0;
+}
+
+.co-trade-plus {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--accent);
+}
+
 .co-num {
     display: grid;
     place-items: center;

@@ -1157,7 +1157,7 @@ function drawCheckout(target, q, promoError = "") {
                         <a href="#/listing/${i.id}">${art(cover(i), { qty: i.quantity })}</a>
                         <div>
                             <a class="title" href="#/listing/${i.id}">${listingTitle(i)}</a>
-                            <div class="muted">${target.mode === "pay" ? (i.type === "auction" ? "Auction you won" : "Offer accepted") : i.type === "auction" ? "Auction Buy It Now" : "Buy It Now"}${i.quantity > 1 ? ` · Qty ${i.quantity}` : ""}</div>
+                            <div class="muted">${target.mode === "pay" ? (i.type === "auction" ? "Auction you won" : i.type === "trade" ? "Trade accepted" : "Offer accepted") : i.type === "auction" ? "Auction Buy It Now" : "Buy It Now"}${i.quantity > 1 ? ` · Qty ${i.quantity}` : ""}</div>
                             ${i.discount ? `<span class="type-chip sale">${q.promo.percent}% off with ${esc(q.promo.code)}</span>` : ""}
                         </div>
                         <div class="co-price">${priceCell(i)} <small class="muted">Digipogs</small></div>
@@ -1203,8 +1203,19 @@ function drawCheckout(target, q, promoError = "") {
                 <span class="co-num">2</span>
                 <div>
                     <h3>Paying with</h3>
-                    <p>${icon("pog", { size: 20 })} <b>Digipogs</b> · balance ${pogs(state.digipogs)}</p>
-                    <p class="muted">You'll confirm with your Formbar PIN. Fbay never keeps your PIN.</p>
+                    ${q.trading?.length
+                        ? `<div class="co-trading">
+                            ${q.trading
+                                .map(
+                                    (t) => `<div class="co-trade-item">${art({ name: t.name, image: t.image }, { qty: t.quantity })}<div><b>${esc(t.name)}</b><div class="muted">Qty ${fmt(t.quantity)}</div></div></div>`
+                                )
+                                .join("")}
+                            <span class="co-trade-plus" aria-hidden="true">+</span>
+                            <div class="co-trade-item pogs"><span class="co-trade-pog">${icon("pog", { size: 30 })}</span><div><b>${fmt(q.total)} Digipogs</b><div class="muted">balance ${fmt(state.digipogs)}</div></div></div>
+                        </div>
+                        <p class="muted">Fbay is already holding the item${q.trading.length === 1 ? "" : "s"} you offered. ${q.trading.length === 1 ? "It goes" : "They go"} to ${esc(q.sellers[0].displayName)} as soon as you pay the digipogs. You'll confirm with your Formbar PIN.</p>`
+                        : `<p>${icon("pog", { size: 20 })} <b>Digipogs</b> · balance ${pogs(state.digipogs)}</p>
+                    <p class="muted">You'll confirm with your Formbar PIN. Fbay never keeps your PIN.</p>`}
                 </div>
             </div>
             <div class="panel co-section">
@@ -1230,7 +1241,7 @@ function drawCheckout(target, q, promoError = "") {
             <h3>Where your digipogs go</h3>
             <table class="co-split">
                 ${split}
-                ${q.tax ? `<tr><td>Fbay sales tax <span class="muted">(pool #${Number(state.config.taxPoolId) || 77})</span></td><td>${fmt(q.tax)}</td></tr>` : ""}
+                ${q.tax ? `<tr><td>Fbay sales tax</td><td>${fmt(q.tax)}</td></tr>` : ""}
             </table>
             <p class="muted co-fine">Formbar also keeps 10% of every transfer it delivers, so sellers see a little less than shown here.</p>
             <div class="co-balance${short ? " short" : ""}">

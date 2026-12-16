@@ -79,3 +79,14 @@ test("checkout quote without a promo matches the plain price", async () => {
     assert.deepEqual([quote.subtotal, quote.discount, quote.total, quote.tax, quote.promo], [450, 0, 450, 45, null]);
     assert.throws(() => market.quote(users[2], { mode: "buy", listingId: listing.id }), /your own listing/);
 });
+
+test("paying for an accepted trade offer: the quote lists the items being traded", async () => {
+    const { market, users } = await setup();
+    const t = await market.createListing(users[3], { type: "trade", itemId: 5, quantity: 3, tradeWants: "Cards", pin: "1234" });
+    await market.makeOffer(users[4], t.id, { pogs: 150, items: [{ itemId: 8, quantity: 1 }], pin: "1234" });
+    const offerId = market.db.prepare("SELECT id FROM offers WHERE listing_id = ?").get(t.id).id;
+    await market.respondToOffer(users[3], offerId, "accept");
+    const quote = market.quote(users[4], { mode: "pay", listingId: t.id });
+    assert.equal(quote.total, 150);
+    assert.deepEqual(quote.trading.map((i) => [i.itemId, i.quantity, i.name]), [[8, 1, "Holo Trading Card"]]);
+});
