@@ -879,7 +879,7 @@ async function renderListing(id) {
                 view.querySelectorAll("[data-photo]").forEach((x) => x.classList.toggle("active", x === b));
             })
     );
-    $("#buy-btn") && ($("#buy-btn").onclick = () => buyFlow(l));
+    $("#buy-btn") && ($("#buy-btn").onclick = () => requireLogin() && (location.hash = `#/checkout/buy/${l.id}`));
     $("#cart-add-btn") &&
         ($("#cart-add-btn").onclick = async () => {
             if (l.inCart) return (location.hash = "#/cart");
@@ -894,7 +894,7 @@ async function renderListing(id) {
                 errorDialog(err.message);
             }
         });
-    $("#pay-btn") && ($("#pay-btn").onclick = () => payFlow(l));
+    $("#pay-btn") && ($("#pay-btn").onclick = () => (location.hash = `#/checkout/pay/${l.id}`));
     $("#admin-remove-btn") && ($("#admin-remove-btn").onclick = () => adminRemoveFlow(l, () => renderListing(id)));
     $("#admin-refund-btn") && ($("#admin-refund-btn").onclick = () => adminRefundFlow(l, () => renderListing(id)));
     $("#refund-request-btn") && ($("#refund-request-btn").onclick = () => refundRequestFlow(l, () => renderListing(id)));
@@ -1039,7 +1039,7 @@ async function renderCart() {
     chrome({
         title: "Your Cart",
         back: () => (history.length > 1 ? history.back() : (location.hash = "#/shop")),
-        right: ready.length ? `<button class="btn primary big" id="cart-buy-top" data-sfx="select">Buy All (${ready.length})</button>` : "",
+        right: ready.length ? `<button class="btn primary big" id="cart-buy-top" data-sfx="select">Checkout (${ready.length})</button>` : "",
     });
     if (!cart.items.length) {
         view.innerHTML = `<div class="empty"><img class="mascot small" src="/img/mascot" alt=""><br>Your cart is empty.<br>Add Buy It Now items to your cart and buy them all at once.<br><a class="btn" style="margin-top:14px" href="#/shop?type=sale">Shop Buy It Now</a></div>`;
@@ -1072,7 +1072,7 @@ async function renderCart() {
                 <tr><td>Total</td><td><b>${fmt(cart.total)}</b></td></tr>
             </table>
             <p class="muted">You have ${pogs(state.digipogs)}. After this: ${after < 0 ? `<b style="color:var(--bad)">not enough!</b>` : pogs(after)}.</p>
-            ${ready.length ? `<button class="btn primary big" id="cart-buy" data-sfx="select">Buy All (${ready.length})</button>` : `<p class="muted">Nothing in your cart can be bought right now.</p>`}
+            ${ready.length ? `<button class="btn primary big" id="cart-buy" data-sfx="select">Proceed to checkout (${ready.length})</button>` : `<p class="muted">Nothing in your cart can be bought right now.</p>`}
             ${cart.items.length > ready.length ? `<p class="muted" style="font-size:14px">Unavailable items aren't included. Remove them to tidy up your cart.</p>` : ""}
         </div>
     </div>`;
@@ -1088,87 +1088,231 @@ async function renderCart() {
                 }
             })
     );
-    const buy = () => checkoutFlow(cart, ready);
+    const buy = () => (location.hash = "#/checkout");
     $("#cart-buy") && ($("#cart-buy").onclick = buy);
     $("#cart-buy-top") && ($("#cart-buy-top").onclick = buy);
 }
 
+/* Checkout */
+
+// The promo code typed on the checkout page. It stays while the shopper moves between checkouts
+// (cart, Buy It Now, paying for a win) until they remove it or it stops being valid.
+let checkoutPromo = "";
+
 /**
- * Buy everything available in the cart with one PIN.
- * @param {Object} cart
- * @param {Object[]} ready - Available cart items.
+ * Where a checkout came from: the whole cart, one Buy It Now listing, or paying for a win.
+ * @param {string[]} parts - Route parts after "checkout".
+ * @returns {{mode: "cart"|"buy"|"pay", listingId?: number}}
  */
-async function checkoutFlow(cart, ready) {
-    const list = `<table class="simple" style="margin:10px auto;max-width:420px">${ready
-        .map((l) => `<tr><td style="text-align:left">${esc(l.title)}<div class="muted" style="font-size:13px">from ${esc(l.seller.displayName)}</div></td><td><b>${fmt(l.price)}</b></td></tr>`)
-        .join("")}${cart.tax ? `<tr><td style="text-align:left" class="muted">Includes Fbay sales tax (${state.config.taxPercent}%)</td><td class="muted">${fmt(cart.tax)}</td></tr>` : ""}
-        <tr><td style="text-align:left">You pay</td><td><b>${fmt(cart.total)}</b></td></tr></table>`;
-    const after = state.digipogs - cart.total;
-    const result = await secureAction({
-        confirmTitle: `Buy ${ready.length} item${ready.length === 1 ? "" : "s"}?`,
-        confirmBody: `<p>Buy everything in your cart for <b>${pogs(cart.total)}</b>?</p>${list}
-            <p class="muted">You have ${pogs(state.digipogs)}. After this: ${after < 0 ? `<b style="color:var(--bad)">not enough!</b>` : pogs(after)}.</p>`,
-        pinText: `Pay ${pogs(cart.total)} for ${ready.length} item${ready.length === 1 ? "" : "s"}.`,
-        waitTitle: "Purchasing...",
-        run: (pin) => api("POST", "/cart/checkout", { listingIds: ready.map((l) => l.id), expectedTotal: cart.total, pin }),
-        doneTitle: (r) => (r.failed.length ? "Some items were bought" : "Purchase complete!"),
-        doneText: (r) =>
-            `You bought <b>${r.bought.map((b) => esc(b.title)).join(", ")}</b> for <b>${pogs(r.paid)}</b>. ${r.bought.length === 1 ? "It is" : "They are"} on the way to your Formbar inventory.` +
-            (r.failed.length
-                ? `<br><br><b style="color:var(--bad)">Couldn't buy ${r.failed.map((f) => esc(f.title)).join(", ")}:</b> ${esc(r.failed[0].error)} You weren't charged for ${r.failed.length === 1 ? "it" : "them"}, and ${r.failed.length === 1 ? "it's" : "they're"} still in your cart.`
-                : " Thank you for shopping on Fbay!"),
-        doneSound: "purchaseComplete",
-    });
-    if (result) {
-        state.cartCount = result.cart.count;
-        renderChromeStatus();
+function checkoutTarget(parts) {
+    if ((parts[0] === "buy" || parts[0] === "pay") && Number(parts[1]) > 0) return { mode: parts[0], listingId: Number(parts[1]) };
+    return { mode: "cart" };
+}
+
+/**
+ * The checkout page: review the order, add a promo code, see where every digipog goes, then
+ * place the order with the Formbar PIN.
+ * @param {string[]} parts
+ */
+async function renderCheckout(parts) {
+    const target = checkoutTarget(parts);
+    const backTo = target.mode === "cart" ? "#/cart" : `#/listing/${target.listingId}`;
+    let promoError = "";
+    let quote;
+    try {
+        quote = await api("POST", "/checkout/quote", { ...target, promoCode: checkoutPromo });
+    } catch (err) {
+        // A promo code that stopped working shouldn't block the checkout: drop it and say why.
+        if (!checkoutPromo) throw err;
+        promoError = err.message;
+        checkoutPromo = "";
+        quote = await api("POST", "/checkout/quote", target);
     }
-    // Re-render either way: a failed checkout may mean prices or availability changed.
-    if (location.hash.startsWith("#/cart")) renderCart().catch((err) => errorDialog(err.message));
-}
-
-async function buyFlow(l) {
-    if (!requireLogin()) return;
-    const result = await secureAction({
-        confirmTitle: "Is this OK?",
-        confirmBody: `${art(cover(l), { qty: l.quantity })}<p>Buy <b>${esc(l.title)}</b> for <b>${pogs(l.price)}</b>?</p>${paymentBreakdown(l.price, l.tax, l.seller.displayName)}`,
-        pinText: `Pay ${pogs(l.price)}.`,
-        waitTitle: "Purchasing...",
-        run: (pin) => api("POST", `/listings/${l.id}/buy`, { pin }),
-        doneTitle: "Purchase complete!",
-        doneText: `<b>${esc(l.title)}</b> is on its way to your Formbar inventory. Thank you for shopping on Fbay!`,
-        doneSound: "purchaseComplete",
-    });
-    if (result) renderListing(l.id);
+    chrome({ title: "Checkout", back: backTo, backLabel: target.mode === "cart" ? "Cart" : "Back" });
+    drawCheckout(target, quote, promoError);
 }
 
 /**
- * Where a payment goes: seller share and the Fbay sales tax.
- * @param {number} price
- * @param {number} tax
- * @param {string} sellerName
- * @returns {string} HTML
+ * @param {{mode: string, listingId?: number}} target
+ * @param {Object} q - Quote from /checkout/quote.
+ * @param {string} [promoError]
  */
-function paymentBreakdown(price, tax, sellerName) {
-    const after = state.digipogs - price;
-    const taxLine = tax ? `<tr><td>Fbay sales tax (${state.config.taxPercent}%)</td><td><b>${fmt(tax)}</b></td></tr>` : "";
-    return `<table class="simple" style="margin:10px auto;max-width:360px"><tr><td>To ${esc(sellerName)}</td><td><b>${fmt(price - tax)}</b></td></tr>${taxLine}
-        <tr><td>You pay</td><td><b>${fmt(price)}</b></td></tr></table>
-        <p class="muted">You have ${pogs(state.digipogs)}. After this: ${after < 0 ? `<b style="color:var(--bad)">not enough!</b>` : pogs(after)}.</p>`;
+function drawCheckout(target, q, promoError = "") {
+    const count = q.items.length;
+    const after = state.digipogs - q.total;
+    const short = after < 0;
+    const sellerCount = q.sellers.length;
+    const priceCell = (i) =>
+        i.discount
+            ? `<s class="muted">${fmt(i.price)}</s> <b>${fmt(i.charge)}</b>`
+            : `<b>${fmt(i.charge)}</b>`;
+    const groups = q.sellers
+        .map(
+            (s) => `<div class="co-seller">
+                <div class="co-seller-head">Sold by <a href="#/user/${s.id}">${esc(s.displayName)}</a></div>
+                ${q.items
+                    .filter((i) => i.seller.id === s.id)
+                    .map(
+                        (i) => `<div class="co-item">
+                        <a href="#/listing/${i.id}">${art(cover(i), { qty: i.quantity })}</a>
+                        <div>
+                            <a class="title" href="#/listing/${i.id}">${listingTitle(i)}</a>
+                            <div class="muted">${target.mode === "pay" ? (i.type === "auction" ? "Auction you won" : "Offer accepted") : i.type === "auction" ? "Auction Buy It Now" : "Buy It Now"}${i.quantity > 1 ? ` · Qty ${i.quantity}` : ""}</div>
+                            ${i.discount ? `<span class="type-chip promo">${esc(q.promo.code)} −${fmt(i.discount)}</span>` : ""}
+                        </div>
+                        <div class="co-price">${priceCell(i)} <small class="muted">Digipogs</small></div>
+                    </div>`
+                    )
+                    .join("")}
+            </div>`
+        )
+        .join("");
+
+    const promoBox = q.promo
+        ? `<div class="co-promo applied">
+                <span class="co-promo-tag">${icon("check", { size: 18 })} <b>${esc(q.promo.code)}</b></span>
+                <button class="btn small" id="co-promo-remove" data-sfx="close">Remove</button>
+                <span class="muted co-promo-label">${esc(q.promo.label)}</span>
+            </div>`
+        : `<form class="co-promo" id="co-promo-form" autocomplete="off">
+                <input class="field" id="co-promo-input" name="code" maxlength="32" placeholder="Enter code" spellcheck="false" aria-label="Promo code">
+                <button class="btn" type="submit">Apply</button>
+            </form>
+            ${promoError ? `<p class="co-promo-error">${esc(promoError)}</p>` : ""}`;
+
+    const split = q.sellers
+        .map((s) => `<tr><td>${esc(s.displayName)} <span class="muted">(seller)</span></td><td>${fmt(s.gets)}</td></tr>`)
+        .join("");
+
+    view.innerHTML = `<ol class="co-steps" aria-label="Checkout steps">
+            <li class="done">${target.mode === "cart" ? "Cart" : "Item"}</li>
+            <li class="current">Review &amp; pay</li>
+            <li>Done</li>
+        </ol>
+        <div class="co-layout">
+        <div class="co-main">
+            <div class="panel co-section">
+                <span class="co-num">1</span>
+                <div>
+                    <h3>Delivering to</h3>
+                    <p><b>${esc(state.user.displayName)}</b>'s Formbar inventory</p>
+                    <p class="muted">Items are digital. Fbay sends them to your inventory as soon as you pay, usually within a minute.</p>
+                </div>
+            </div>
+            <div class="panel co-section">
+                <span class="co-num">2</span>
+                <div>
+                    <h3>Paying with</h3>
+                    <p>${icon("pog", { size: 20 })} <b>Digipogs</b> · balance ${pogs(state.digipogs)}</p>
+                    <p class="muted">You'll confirm with your Formbar PIN. Fbay never keeps your PIN.</p>
+                </div>
+            </div>
+            <div class="panel co-section">
+                <span class="co-num">3</span>
+                <div class="co-review">
+                    <h3>Review ${count} item${count === 1 ? "" : "s"}${sellerCount > 1 ? ` from ${sellerCount} sellers` : ""}</h3>
+                    ${groups}
+                </div>
+            </div>
+        </div>
+        <aside class="panel co-summary">
+            <button class="btn primary big co-place" id="co-place" data-sfx="select" ${short ? "disabled" : ""}>Place your order</button>
+            <p class="muted co-fine">By placing your order you agree to pay ${pogs(q.total)} from your Formbar balance.</p>
+            <h3>Promo code</h3>
+            ${promoBox}
+            <h3>Order summary</h3>
+            <table class="co-totals">
+                <tr><td>Items (${count})</td><td>${fmt(q.subtotal)}</td></tr>
+                ${q.discount ? `<tr class="co-discount"><td>Promo: ${esc(q.promo.code)}</td><td>−${fmt(q.discount)}</td></tr>` : ""}
+                <tr class="co-total"><td>Order total</td><td>${fmt(q.total)} <small>Digipogs</small></td></tr>
+                ${q.tax ? `<tr class="co-incl"><td>Includes Fbay sales tax (${q.taxPercent}%)</td><td>${fmt(q.tax)}</td></tr>` : ""}
+            </table>
+            <h3>Where your digipogs go</h3>
+            <table class="co-split">
+                ${split}
+                ${q.tax ? `<tr><td>Fbay sales tax <span class="muted">(pool #${Number(state.config.taxPoolId) || 77})</span></td><td>${fmt(q.tax)}</td></tr>` : ""}
+            </table>
+            <p class="muted co-fine">Formbar also keeps 10% of every transfer it delivers, so sellers see a little less than shown here.</p>
+            <div class="co-balance${short ? " short" : ""}">
+                <div><span>Your balance</span><b>${fmt(state.digipogs)}</b></div>
+                <div><span>After this order</span><b>${short ? "Not enough!" : fmt(after)}</b></div>
+            </div>
+        </aside>
+    </div>`;
+
+    const reload = () => renderCheckout(target.mode === "cart" ? [] : [target.mode, String(target.listingId)]).catch((err) => errorDialog(err.message));
+    $("#co-promo-form") &&
+        ($("#co-promo-form").onsubmit = (e) => {
+            e.preventDefault();
+            const code = $("#co-promo-input").value.trim();
+            if (!code) return;
+            checkoutPromo = code;
+            sfx.play("select");
+            reload();
+        });
+    $("#co-promo-remove") &&
+        ($("#co-promo-remove").onclick = () => {
+            checkoutPromo = "";
+            reload();
+        });
+    $("#co-place").onclick = () => placeOrder(target, q);
 }
 
-async function payFlow(l) {
-    const result = await secureAction({
-        confirmTitle: "Pay for your item?",
-        confirmBody: `${art(cover(l), { qty: l.quantity })}<p>Pay <b>${pogs(l.finalPrice)}</b> for <b>${esc(l.title)}</b>?</p>${paymentBreakdown(l.finalPrice, l.tax || 0, l.seller.displayName)}`,
-        pinText: `Pay ${pogs(l.finalPrice)}.`,
-        waitTitle: "Paying...",
-        run: (pin) => api("POST", `/listings/${l.id}/pay`, { pin }),
-        doneTitle: "Payment complete!",
-        doneText: `<b>${esc(l.title)}</b> is on its way to your Formbar inventory. Thank you for shopping on Fbay!`,
-        doneSound: "purchaseComplete",
-    });
-    if (result) renderListing(l.id);
+/**
+ * Ask for the PIN and pay for the order on the checkout page.
+ * @param {{mode: string, listingId?: number}} target
+ * @param {Object} q - The quote the shopper saw.
+ */
+async function placeOrder(target, q) {
+    const pin = await pinPad(`Pay ${pogs(q.total)} for ${q.items.length} item${q.items.length === 1 ? "" : "s"}.`);
+    if (!pin) return;
+    const wait = progress("Placing your order...", "Talking to Formbar. Please don't close this page.");
+    const promoCode = q.promo?.code || "";
+    try {
+        let bought;
+        let failed = [];
+        if (target.mode === "cart") {
+            const r = await api("POST", "/cart/checkout", { listingIds: q.items.map((i) => i.id), expectedTotal: q.subtotal, pin, promoCode });
+            bought = r.bought;
+            failed = r.failed;
+            state.cartCount = r.cart.count;
+        } else {
+            await api("POST", `/listings/${target.listingId}/${target.mode}`, { pin, promoCode });
+            bought = q.items.map((i) => ({ id: i.id, title: i.title, price: i.charge }));
+        }
+        await wait.finish();
+        sfx.play("purchaseComplete");
+        checkoutPromo = "";
+        refreshMe().catch(() => {});
+        drawOrderDone(q, bought, failed);
+    } catch (err) {
+        wait.close();
+        await errorDialog(err.message);
+        renderCheckout(target.mode === "cart" ? [] : [target.mode, String(target.listingId)]).catch((e) => errorDialog(e.message));
+    }
+}
+
+/**
+ * The "thank you" step after an order goes through.
+ * @param {Object} q - The quote.
+ * @param {{id: number, title: string, price: number}[]} bought
+ * @param {{id: number, title: string, error: string}[]} failed
+ */
+function drawOrderDone(q, bought, failed) {
+    chrome({ title: "Thank you!", back: "#/shop", backLabel: "Shop" });
+    const paid = bought.reduce((n, b) => n + b.price, 0);
+    const saved = q.items.filter((i) => bought.some((b) => b.id === i.id)).reduce((n, i) => n + i.discount, 0);
+    view.innerHTML = `<ol class="co-steps" aria-label="Checkout steps">
+            <li class="done">${q.mode === "cart" ? "Cart" : "Item"}</li><li class="done">Review &amp; pay</li><li class="current">Done</li>
+        </ol>
+        <div class="panel co-done">
+            <img class="mascot small" src="/img/mascot" alt="">
+            <h2>${failed.length ? "Part of your order went through" : "Your order is complete!"}</h2>
+            <p>You paid <b>${pogs(paid)}</b>${saved ? `, and saved <b>${fmt(saved)}</b> with ${esc(q.promo.code)}` : ""}. ${bought.length === 1 ? "Your item is" : "Your items are"} on the way to your Formbar inventory.</p>
+            <ul class="co-done-list">${bought.map((b) => `<li><a href="#/listing/${b.id}">${esc(b.title)}</a> <b>${fmt(b.price)}</b></li>`).join("")}</ul>
+            ${failed.length ? `<p style="color:var(--bad)"><b>Couldn't buy ${failed.map((f) => esc(f.title)).join(", ")}:</b> ${esc(failed[0].error)} You weren't charged for ${failed.length === 1 ? "it" : "them"}, and ${failed.length === 1 ? "it's" : "they're"} still in your cart.</p>` : ""}
+            <div class="co-done-actions"><a class="btn" href="#/my/buying">My purchases</a><a class="btn primary" href="#/shop">Keep shopping</a></div>
+        </div>`;
 }
 
 /**
@@ -2526,6 +2670,7 @@ async function render() {
         else if (parts[0] === "listing") await renderListing(Number(parts[1]));
         else if (parts[0] === "sell") await renderSell();
         else if (parts[0] === "cart") await renderCart();
+        else if (parts[0] === "checkout") await renderCheckout(parts.slice(1));
         else if (parts[0] === "my") await renderMy(parts[1], params);
         else if (parts[0] === "user") await renderUser(Number(parts[1]));
         else if (parts[0] === "login") await renderLogin(params);
