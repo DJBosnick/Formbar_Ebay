@@ -55,5 +55,9 @@ test("a saved GIF can go on a listing like a photo, and shows as a GIF", async (
     const b = gifs.add("https://media.giphy.com/media/abc123/giphy.gif");
     const listing = await market.createListing({ id: 2, displayName: "Ava", auth: "demo-2" }, { type: "sale", itemId: 4, quantity: 1, price: 10, pin: "1234", photos: [b.id] });
     assert.equal(listing.photos[0].gif, true);
-    assert.throws(() => market.setAvatar(2, b.id), /photo library/, "GIFs aren't profile pictures");
+    assert.equal(market.setAvatar(2, b.id), "https://media.giphy.com/media/abc123/giphy.gif", "a GIF can be a profile picture");
+    assert.equal(market.userAvatar(2), "https://media.giphy.com/media/abc123/giphy.gif");
+    assert.throws(() => market.setAvatar(2, "gif:000000000000000000000000"), /photo library/, "made-up GIF IDs are refused");
+    db.prepare("UPDATE stock_photos SET full_url = 'https://evil.com/x.gif', thumb_url = 'https://evil.com/x.gif' WHERE id = ?").run(b.id);
+    assert.throws(() => market.setAvatar(2, b.id), /photo library/, "a GIF row pointing anywhere else is refused");
 });

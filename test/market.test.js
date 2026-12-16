@@ -22,7 +22,7 @@ async function setup() {
         market.rememberUser(u.id, u.displayName);
         users[u.id] = { id: u.id, displayName: u.displayName, auth: `demo-${u.id}` };
     }
-    return { market, formbar, users };
+    return { market, formbar, users, db };
 }
 
 /** Wait for queued deliveries to finish. */
@@ -392,4 +392,31 @@ test("My Fbay lists recent purchases that are waiting for a review", async () =>
     market.leaveFeedback(users[4], a.id, 1, "Great!");
     assert.deepEqual(market.myFbay(users[4]).awaitingReview.map((l) => l.id), [b.id], "reviewed ones drop off");
     assert.deepEqual(market.myFbay(users[3]).awaitingReview, [], "only things you bought");
+});
+
+test("sellers get an Amazon-style 1 to 5 star rating", async () => {
+    const { market, users, db } = await setup();
+    const sale = async (price) => {
+        const l = await market.createListing(users[3], { type: "sale", itemId: 5, quantity: 1, price, pin: "1234" });
+        await market.buyNow(users[4], l.id, "1234");
+        return l;
+    };
+    assert.deepEqual(market.feedbackSummary(3), { average: null, count: 0, breakdown: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, unpaid: 0 });
+    const a = await sale(10);
+    const b = await sale(11);
+    const c = await sale(12);
+    assert.throws(() => market.leaveFeedback(users[4], a.id, 0, ""), /1 to 5 stars/);
+    assert.throws(() => market.leaveFeedback(users[4], a.id, 6, ""), /1 to 5 stars/);
+    assert.throws(() => market.leaveFeedback(users[4], a.id, 4.5, ""), /1 to 5 stars/);
+    market.leaveFeedback(users[4], a.id, 5, "Fast!");
+    market.leaveFeedback(users[4], b.id, 4, "");
+    assert.throws(() => market.leaveFeedback(users[4], b.id, 3, ""), /cannot leave feedback/, "one rating per sale");
+    // A review from before star ratings (only the old -1/0/1 rating) counts as 1, 3 or 5 stars.
+    db.prepare("INSERT INTO feedback (listing_id, from_id, to_id, rating, comment, created_at) VALUES (?, 4, 3, 0, '', ?)").run(c.id, new Date().toISOString());
+    const summary = market.feedbackSummary(3);
+    assert.equal(summary.count, 3);
+    assert.equal(summary.average, 4);
+    assert.deepEqual(summary.breakdown, { 5: 1, 4: 1, 3: 1, 2: 0, 1: 0 });
+    assert.deepEqual(market.profile(3).feedback.map((f) => f.stars), [3, 4, 5]);
+    assert.equal(market.present(market.getRow(a.id)).seller.feedback.average, 4);
 });

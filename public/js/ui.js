@@ -136,7 +136,7 @@ export function art(item, opts = {}) {
 /**
  * Round profile picture, or coloured initials when the user hasn't chosen one.
  * @param {string} name
- * @param {{small?: boolean, large?: boolean, url?: string|null}} [opts]
+ * @param {{small?: boolean, large?: boolean, url?: string|null, animate?: boolean}} [opts]
  * @returns {string}
  */
 /**
@@ -180,10 +180,15 @@ export function freezeGifs() {
 
 export function avatar(name, opts = {}) {
     const size = opts.small ? " sm" : opts.large ? " lg" : "";
-    // Profile pictures are symbol-and-color designs the server draws as SVG data URLs, or photos
-    // from the stock photo library.
+    // Profile pictures are symbol-and-color designs the server draws as SVG data URLs, photos
+    // from the stock photo library, or GIFs from Tenor or GIPHY.
     if (opts.url && /^(data:image\/svg\+xml,|https:\/\/(api\.openverse\.org|images\.unsplash\.com|plus\.unsplash\.com)\/)/.test(opts.url)) {
         return `<span class="avatar${size}"><img src="${esc(opts.url)}" alt="${esc(name)}"></span>`;
+    }
+    if (opts.url && isGifAvatar(opts.url)) {
+        // A GIF plays on its owner's profile and settings (opts.animate); elsewhere it stays still
+        // until hovered, like GIFs on listing cards.
+        return `<span class="avatar${size}"><img src="${esc(opts.url)}" alt="${esc(name)}"${opts.animate ? "" : " data-still"}></span>`;
     }
     const initials = String(name || "?")
         .split(/\s+/)
@@ -196,15 +201,85 @@ export function avatar(name, opts = {}) {
 }
 
 /**
- * eBay-style "(12 star 98%)" feedback badge.
- * @param {{score: number, percent: number|null}} fb
+ * Five stars, filled in up to the given rating (half and partial stars included).
+ * @param {number} value - 0 to 5.
+ * @param {number} [size]
+ * @returns {string}
+ */
+export function starRating(value, size = 16) {
+    const pct = Math.max(0, Math.min(100, (Number(value) / 5) * 100));
+    const five = icon("star", { size }).repeat(5);
+    return `<span class="star-rating" role="img" aria-label="${Number(value).toFixed(1)} out of 5 stars"><span class="star-empty">${five}</span><span class="star-full" style="width:${pct}%">${five}</span></span>`;
+}
+
+/**
+ * Whether a profile picture URL is a GIF on Tenor's or GIPHY's GIF servers.
+ * @param {string} url
+ * @returns {boolean}
+ */
+function isGifAvatar(url) {
+    return /^https:\/\/(media[0-4]?\.giphy\.com|i\.giphy\.com|media1?\.tenor\.com|c\.tenor\.com)\/[^?#]*\.gif$/i.test(url);
+}
+
+/**
+ * Amazon-style "stars 4.6 (12)" rating badge.
+ * @param {{average: number|null, count: number, unpaid?: number}} fb
  * @returns {string}
  */
 export function feedbackBadge(fb) {
     if (!fb) return "";
-    const pct = fb.percent == null ? "New" : `${fb.percent}%`;
     const unpaid = fb.unpaid ? ` <span style="color:var(--bad);font-size:.85em">${fb.unpaid} unpaid</span>` : "";
-    return `<span class="stars">(${fb.score} ${icon("star", { size: 13 })})</span> <span class="muted">${pct}</span>${unpaid}`;
+    if (!fb.count) return `<span class="rating-badge muted">${starRating(0, 13)} No ratings yet</span>${unpaid}`;
+    return `<span class="rating-badge" title="${fb.average} out of 5 stars from ${fb.count} rating${fb.count === 1 ? "" : "s"}">${starRating(fb.average, 13)} <b>${fb.average.toFixed(1)}</b> <span class="muted">(${fb.count})</span></span>${unpaid}`;
+}
+
+/**
+ * Amazon-style breakdown: one bar per star level with its share of the ratings.
+ * @param {{average: number|null, count: number, breakdown: Record<number, number>}} fb
+ * @returns {string}
+ */
+export function ratingBreakdown(fb) {
+    if (!fb?.count) return `<div class="rating-summary"><div class="muted">No ratings yet.</div></div>`;
+    const rows = [5, 4, 3, 2, 1]
+        .map((n) => {
+            const pct = Math.round(((fb.breakdown[n] || 0) / fb.count) * 100);
+            return `<div class="rating-bar-row"><span>${n} star</span><span class="rating-bar"><span style="width:${pct}%"></span></span><span class="muted">${pct}%</span></div>`;
+        })
+        .join("");
+    return `<div class="rating-summary"><div class="row" style="align-items:center;gap:8px">${starRating(fb.average, 22)} <b style="font-size:18px">${fb.average.toFixed(1)} out of 5</b></div>
+        <div class="muted" style="margin:4px 0 8px">${fb.count} rating${fb.count === 1 ? "" : "s"}</div>${rows}</div>`;
+}
+
+/**
+ * Five star buttons for picking a rating, plus a hidden-until-picked value.
+ * @returns {string}
+ */
+export function starPicker() {
+    return `<span class="star-picker" data-stars="0" role="radiogroup" aria-label="Your rating">${[1, 2, 3, 4, 5]
+        .map((n) => `<button type="button" class="star-pick" data-star="${n}" role="radio" aria-checked="false" aria-label="${n} star${n === 1 ? "" : "s"}">${icon("star", { size: 30 })}</button>`)
+        .join("")}</span>`;
+}
+
+/**
+ * Wire up every star picker inside a container: hover previews, click picks.
+ * @param {ParentNode} root
+ * @param {(stars: number, picker: HTMLElement) => void} [onPick]
+ */
+export function bindStarPickers(root, onPick) {
+    root.querySelectorAll(".star-picker").forEach((picker) => {
+        const buttons = [...picker.querySelectorAll("[data-star]")];
+        const paint = (n) => buttons.forEach((b) => b.classList.toggle("on", Number(b.dataset.star) <= n));
+        buttons.forEach((b) => {
+            b.onmouseenter = () => paint(Number(b.dataset.star));
+            b.onclick = () => {
+                picker.dataset.stars = b.dataset.star;
+                buttons.forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+                paint(Number(b.dataset.star));
+                onPick?.(Number(b.dataset.star), picker);
+            };
+        });
+        picker.onmouseleave = () => paint(Number(picker.dataset.stars));
+    });
 }
 
 function shuffledDigits() {

@@ -1,7 +1,7 @@
 // Fbay single-page app. Hash routes, Wii Shop look, sounds from sfx.js.
 import * as sfx from "./sfx.js";
 import { getSettings, updateSettings } from "./settings.js";
-import { esc, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, toast, dialog, confirm, errorDialog, pinPad, progress, payloadText } from "./ui.js";
+import { esc, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -191,6 +191,18 @@ function requireLogin() {
 }
 
 /**
+ * A listing's title, followed by the real item's name in gray, like "Come check out this item! (Blade Chest)".
+ * The name is left out when the title already says it.
+ * @param {Object} l - Listing.
+ * @returns {string} HTML.
+ */
+function listingTitle(l) {
+    const name = String(l.item?.name || "").trim();
+    if (!name || String(l.title).toLowerCase().includes(name.toLowerCase())) return esc(l.title);
+    return `${esc(l.title)} <span class="item-name">(${esc(name)})</span>`;
+}
+
+/**
  * The picture to show for a listing: its first photo, or the item's own picture.
  * @param {Object} l - Listing.
  * @returns {Object} Something art() can draw.
@@ -307,24 +319,20 @@ async function pickListingImage(query, takenIds, opts = {}) {
         left: true,
         body: `<div class="tabs picker-tabs"><button type="button" class="tab active" data-pane="photos">${icon("picture", { size: 18 })} Photos</button>
                 <button type="button" class="tab" data-pane="design">${icon("star", { size: 18 })} Symbols &amp; colors</button>
-                ${opts.round ? "" : `<button type="button" class="tab" data-pane="gif">${icon("picture", { size: 18 })} GIF</button>`}</div>
+                <button type="button" class="tab" data-pane="gif">${icon("picture", { size: 18 })} GIF</button></div>
             <div data-pane-body="photos">
                 <p class="muted" style="margin-top:0">Choose a photo from the ${esc(state.config.stockPhotos || "stock")} photo library.</p>
                 <form class="stock-search" id="stock-form"><input class="field" id="stock-q" maxlength="80" value="${esc(query)}" placeholder="Search for photos" aria-label="Search for photos">
                 <button class="btn primary" type="submit">${icon("search", { size: 20 })} Search</button></form>
                 <div class="stock-results" id="stock-results"></div>
             </div>
-            ${
-                opts.round
-                    ? ""
-                    : `<div data-pane-body="gif" hidden>
-                <p class="muted" style="margin-top:0">Find a GIF on <a href="https://tenor.com/" target="_blank" rel="noopener noreferrer">tenor.com</a> or <a href="https://giphy.com/" target="_blank" rel="noopener noreferrer">giphy.com</a>, then copy its link and paste it here. On Tenor, right-click the GIF and choose <b>Copy Image Address</b> (on a phone, press and hold it). On listing cards it only plays when someone hovers over it.</p>
+            <div data-pane-body="gif" hidden>
+                <p class="muted" style="margin-top:0">Find a GIF on <a href="https://tenor.com/" target="_blank" rel="noopener noreferrer">tenor.com</a> or <a href="https://giphy.com/" target="_blank" rel="noopener noreferrer">giphy.com</a>, then copy its link and paste it here. On Tenor, right-click the GIF and choose <b>Copy Image Address</b> (on a phone, press and hold it). ${opts.round ? "It plays on your profile. Next to your listings it only plays when someone hovers over it." : "On listing cards it only plays when someone hovers over it."}</p>
                 <form class="stock-search" id="gif-form"><input class="field" id="gif-url" maxlength="500" placeholder="https://media.tenor.com/....gif" aria-label="GIF link" autocomplete="off">
                 <button class="btn" type="submit">Preview</button></form>
-                <div id="gif-preview" class="gif-preview"></div>
+                <div id="gif-preview" class="gif-preview${opts.round ? " round" : ""}"></div>
                 <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn primary" id="gif-use" disabled>Use This GIF</button></div>
-            </div>`
-            }
+            </div>
             <div data-pane-body="design" hidden>
                 <p class="muted" style="margin-top:0">No photo? Pick a symbol and a color instead.</p>
                 <div id="design-picker">${designsReady ? "" : `<div class="empty">Symbols and colors couldn't be loaded. Try again in a moment.</div>`}</div>
@@ -383,7 +391,7 @@ async function pickListingImage(query, takenIds, opts = {}) {
                     check();
                 };
                 root.querySelector("#gif-url").addEventListener("paste", () => setTimeout(check, 0));
-                use.onclick = () => gif && close(gif);
+                use.onclick = () => gif && close(opts.round ? { id: gif.id } : gif);
             }
             const results = root.querySelector("#stock-results");
             let photos = [];
@@ -543,7 +551,7 @@ function listingCard(l) {
     return `<a class="card hoverable listing-card${l.promoted ? " promoted" : ""}" href="#/listing/${l.id}">
         ${art(cover(l), { qty: l.quantity })}
         <div class="info">
-            <div class="title">${esc(l.title)}</div>
+            <div class="title">${listingTitle(l)}</div>
             <div class="meta">
                 <div class="seller">${esc(l.seller.displayName)} ${feedbackBadge(l.seller.feedback)}</div>
                 <div>${line2}</div>
@@ -563,7 +571,7 @@ function listingCard(l) {
  */
 function miniCard(l) {
     const price = l.type === "trade" ? "Trade" : l.type === "auction" ? `${fmt(l.currentBid ?? l.startPrice)} · <span class="countdown" data-ends="${esc(l.endsAt)}">${timeLeft(l.endsAt)}</span>` : salePrice(l);
-    return `<a class="card hoverable mini-card" href="#/listing/${l.id}">${art(cover(l), { qty: l.quantity })}<div class="t">${esc(l.title)}</div><div class="p">${price}</div></a>`;
+    return `<a class="card hoverable mini-card" href="#/listing/${l.id}">${art(cover(l), { qty: l.quantity })}<div class="t">${listingTitle(l)}</div><div class="p">${price}</div></a>`;
 }
 
 /* Screens */
@@ -684,7 +692,7 @@ async function renderListing(id) {
         if (l.isWinner) {
             pricePanel = `<div class="panel"><h3>You won! Time to pay</h3>
                 <div class="big-price">${fmt(l.finalPrice)} <small>Digipogs</small></div>
-                <p class="muted">Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left) or the seller can cancel the sale.</p>
+                <p class="muted">Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, the sale is canceled and you're banned from Fbay for a day for shill bidding." : " or the seller can cancel the sale."}</p>
                 <button class="btn primary big" id="pay-btn" data-sfx="select">Pay Now</button></div>`;
         } else if (l.isSeller) {
             pricePanel = `<div class="panel"><h3>Waiting for payment</h3>
@@ -816,9 +824,10 @@ async function renderListing(id) {
             : "";
 
     const feedbackPanel = l.canLeaveFeedback
-        ? `<div class="panel"><h3>Leave feedback for ${esc(l.isSeller ? l.winner.displayName : l.seller.displayName)}</h3>
-            <div class="row"><button class="btn" data-rate="1">Positive</button><button class="btn" data-rate="0">Neutral</button><button class="btn danger" data-rate="-1">Negative</button></div>
-            <input class="field" id="fb-comment" placeholder="Say something about the deal (optional)" style="width:100%;margin-top:10px" maxlength="200"></div>`
+        ? `<div class="panel review-form" data-review="${l.id}"><h3>Rate ${esc(l.isSeller ? l.winner.displayName : l.seller.displayName)}</h3>
+            ${starPicker()}
+            <input class="field" data-review-comment placeholder="Say something about the deal (optional)" style="width:100%;margin-top:10px" maxlength="200">
+            <div style="margin-top:10px"><button class="btn primary" data-submit-review disabled>Submit rating</button></div></div>`
         : "";
 
     view.innerHTML = `<div class="detail">
@@ -840,7 +849,7 @@ async function renderListing(id) {
             <div class="muted" style="font-size:14px">${l.views} view${l.views === 1 ? "" : "s"} · ${l.watchers} watching · Listed ${ago(l.createdAt)} · ${esc(CATEGORY_LABELS[l.category] || l.category)}</div>
         </div>
         <div>
-            <h2>${esc(l.title)}</h2>
+            <h2>${listingTitle(l)}</h2>
             <div class="row" style="margin-bottom:14px">${l.promoted ? promotedTag() : ""}<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span>${(l.tags || []).map((k) => tagChip(k, { link: true })).join("")}</div>
             ${pricePanel}
             ${sellerTools}
@@ -990,11 +999,7 @@ async function renderListing(id) {
     );
     view.querySelectorAll("[data-reject]").forEach((b) => (b.onclick = () => run(() => api("POST", `/offers/${b.dataset.reject}/reject`), "Offer declined. It is being returned to the buyer.")));
     view.querySelectorAll("[data-withdraw]").forEach((b) => (b.onclick = () => run(() => api("POST", `/offers/${b.dataset.withdraw}/withdraw`), "Offer withdrawn. Your stuff is on its way back.")));
-    view.querySelectorAll("[data-rate]").forEach(
-        (b) =>
-            (b.onclick = () =>
-                run(() => api("POST", `/listings/${l.id}/feedback`, { rating: Number(b.dataset.rate), comment: $("#fb-comment").value }), "Thanks for your feedback!", "reverb"))
-    );
+    bindReviewForms(view, () => renderListing(l.id));
     async function run(fn, okText, sound = "reverb") {
         try {
             await fn();
@@ -1048,7 +1053,7 @@ async function renderCart() {
                 (l) => `<div class="card cart-row${l.available ? "" : " unavailable"}">
                 <a href="#/listing/${l.id}">${art(cover(l), { qty: l.quantity })}</a>
                 <div>
-                    <a class="title" href="#/listing/${l.id}">${esc(l.title)}</a>
+                    <a class="title" href="#/listing/${l.id}">${listingTitle(l)}</a>
                     <div class="muted">${esc(l.seller.displayName)} ${feedbackBadge(l.seller.feedback)}</div>
                     ${l.available ? (l.type === "auction" ? `<span class="type-chip auction">Auction Buy It Now</span>` : l.discountPercent ? `<span class="type-chip sale">${l.discountPercent}% off</span>` : "") : `<div class="why">${esc(l.unavailableReason)}</div>`}
                 </div>
@@ -1460,7 +1465,7 @@ async function renderSell() {
 async function renderMy(tab = "selling", params = new URLSearchParams()) {
     if (!requireLogin()) return;
     const data = await api("GET", "/my");
-    const tabs = { selling: "Selling", buying: `Buying${data.toPay.length ? ` (${data.toPay.length} to pay)` : ""}`, review: `Awaiting Review${data.awaitingReview.length ? ` (${data.awaitingReview.length})` : ""}`, ads: "Ads", offers: `Offers${data.offersReceived.length ? ` (${data.offersReceived.length})` : ""}`, watching: "Watching", deliveries: "Deliveries", feedback: "Feedback" };
+    const tabs = { selling: "Selling", buying: `Buying${data.toPay.length ? ` (${data.toPay.length} to pay)` : ""}`, review: `Awaiting Review${data.awaitingReview.length ? ` (${data.awaitingReview.length})` : ""}`, ads: "Ads", offers: `Offers${data.offersReceived.length ? ` (${data.offersReceived.length})` : ""}`, watching: "Watching", deliveries: "Deliveries", feedback: "Ratings" };
     chrome({ title: "My Fbay", back: null });
     const cards = (list, empty) => (list.length ? `<div class="listing-list">${list.map(listingCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
     let body = "";
@@ -1502,12 +1507,9 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
                 ${listingCard(l)}
                 <div class="review-form" data-review="${l.id}">
                     <div><b>Review ${esc(l.seller.displayName)}</b> <span class="muted">· bought ${ago(l.updatedAt)}</span></div>
-                    <div class="row">
-                        <button class="btn small" data-rate="1">${icon("star", { size: 18 })} Positive</button>
-                        <button class="btn small" data-rate="0">Neutral</button>
-                        <button class="btn small danger" data-rate="-1">Negative</button>
-                    </div>
+                    ${starPicker()}
                     <input class="field" data-review-comment placeholder="Say something about the deal (optional)" maxlength="200">
+                    <div><button class="btn primary small" data-submit-review disabled>Submit rating</button></div>
                 </div>
             </div>`
                 )
@@ -1540,29 +1542,16 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
         state.myAds = ads;
     } else if (tab === "feedback") {
         const p = data.profile;
-        body = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
-            <div class="muted">${p.summary.positive} positive · ${p.summary.neutral} neutral · ${p.summary.negative} negative · ${p.itemsSold} sold</div></div></div></div>
-            ${data.feedbackToLeave.length ? `<div class="section-title">Leave feedback</div><div class="row">${data.feedbackToLeave.map((f) => `<a class="chip clickable" href="#/listing/${f.id}">${esc(f.title)}</a>`).join("")}</div>` : ""}
-            <div class="section-title">Feedback about you</div>${feedbackList(p.feedback)}`;
+        body = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
+            <div class="muted">${p.itemsSold} sold</div></div></div>${ratingBreakdown(p.summary)}</div>
+            ${data.feedbackToLeave.length ? `<div class="section-title">Still to rate</div><div class="row">${data.feedbackToLeave.map((f) => `<a class="chip clickable" href="#/listing/${f.id}">${esc(f.title)}</a>`).join("")}</div>` : ""}
+            <div class="section-title">Ratings about you</div>${feedbackList(p.feedback)}`;
     }
     view.innerHTML = `<div class="filters"><div class="tabs">${Object.entries(tabs)
         .map(([k, v]) => `<button class="tab${k === tab ? " active" : ""}" data-tab="${k}">${v}</button>`)
         .join("")}</div></div>${body}`;
     view.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => (location.hash = `#/my/${b.dataset.tab}`)));
-    view.querySelectorAll("[data-review] [data-rate]").forEach(
-        (b) =>
-            (b.onclick = async () => {
-                const form = b.closest("[data-review]");
-                try {
-                    await api("POST", `/listings/${form.dataset.review}/feedback`, { rating: Number(b.dataset.rate), comment: form.querySelector("[data-review-comment]").value });
-                    sfx.play("reverb");
-                    toast("Thanks for your review!", "", { sound: false });
-                    renderMy("review");
-                } catch (err) {
-                    errorDialog(err.message);
-                }
-            })
-    );
+    bindReviewForms(view, () => renderMy("review"));
     $("#make-ad") && ($("#make-ad").onclick = () => makeAdFlow(() => renderMy("ads")));
     // "Your ad here" links open the ad maker straight away, for that space.
     if (tab === "ads" && state.config.ads.slots[params.get("make")]) {
@@ -1632,20 +1621,49 @@ function offerRow(o, asSeller) {
  * @returns {string}
  */
 function feedbackList(list) {
-    if (!list.length) return `<div class="empty">No feedback yet.</div>`;
-    const mark = { 1: '<span class="fb-mark pos">+</span>', 0: '<span class="fb-mark neu">=</span>', "-1": '<span class="fb-mark neg">-</span>' };
+    if (!list.length) return `<div class="empty">No ratings yet.</div>`;
     return `<table class="simple">${list
-        .map((f) => `<tr><td style="width:40px">${mark[f.rating]}</td><td>${f.comment ? esc(f.comment) : `<span class="muted">No comment</span>`}<div class="muted" style="font-size:13px">${esc(f.listingTitle)}</div></td><td class="muted">${esc(f.from.displayName)}<br>${ago(f.createdAt)}</td></tr>`)
+        .map((f) => `<tr><td style="width:96px">${starRating(f.stars, 16)}</td><td>${f.comment ? esc(f.comment) : `<span class="muted">No comment</span>`}<div class="muted" style="font-size:13px">${esc(f.listingTitle)}</div></td><td class="muted">${esc(f.from.displayName)}<br>${ago(f.createdAt)}</td></tr>`)
         .join("")}</table>`;
 }
 
 async function renderUser(id) {
     const [p, listings] = await Promise.all([api("GET", `/users/${id}`), api("GET", `/listings?sellerId=${id}&pageSize=50&sort=newest`)]);
     chrome({ title: p.displayName, back: () => history.back() });
-    view.innerHTML = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
-        <div class="muted">${p.summary.positive} positive · ${p.summary.neutral} neutral · ${p.summary.negative} negative · ${p.itemsSold} sold · ${p.activeListings} for sale</div></div></div></div>
+    view.innerHTML = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
+        <div class="muted">${p.itemsSold} sold · ${p.activeListings} for sale</div></div></div>${ratingBreakdown(p.summary)}</div>
         <div class="section-title">For sale</div>${listings.listings.length ? `<div class="listing-list">${listings.listings.map(listingCard).join("")}</div>` : `<div class="empty">Nothing for sale right now.</div>`}
-        <div class="section-title">Feedback</div>${feedbackList(p.feedback)}`;
+        <div class="section-title">Ratings</div>${feedbackList(p.feedback)}`;
+}
+
+/**
+ * Wire up star-rating review forms ([data-review] with a star picker, comment and submit button).
+ * @param {ParentNode} root
+ * @param {() => void} after - Called once a review is saved.
+ */
+function bindReviewForms(root, after) {
+    bindStarPickers(root, (stars, picker) => {
+        const btn = picker.closest("[data-review]")?.querySelector("[data-submit-review]");
+        if (btn) btn.disabled = false;
+    });
+    root.querySelectorAll("[data-review] [data-submit-review]").forEach(
+        (b) =>
+            (b.onclick = async () => {
+                const form = b.closest("[data-review]");
+                const stars = Number(form.querySelector(".star-picker").dataset.stars);
+                if (!stars) return errorDialog("Pick from 1 to 5 stars first.");
+                b.disabled = true;
+                try {
+                    await api("POST", `/listings/${form.dataset.review}/feedback`, { rating: stars, comment: form.querySelector("[data-review-comment]").value });
+                    sfx.play("reverb");
+                    toast("Thanks for your rating!", "", { sound: false });
+                    after();
+                } catch (err) {
+                    b.disabled = false;
+                    errorDialog(err.message);
+                }
+            })
+    );
 }
 
 async function renderSettings() {
@@ -1686,8 +1704,8 @@ async function renderSettings() {
             state.user
                 ? `<div class="panel"><h3>Account</h3>
                     <div class="setting-row">
-                        <div class="row">${avatar(state.user.displayName, { large: true, url: state.user.avatar })}
-                            <div><b>Profile picture</b><div class="muted">Pick a photo from the ${esc(state.config.stockPhotos || "stock")} library, or a symbol and a color. It shows next to your name on listings and offers.</div></div></div>
+                        <div class="row">${avatar(state.user.displayName, { large: true, url: state.user.avatar, animate: true })}
+                            <div><b>Profile picture</b><div class="muted">Pick a photo from the ${esc(state.config.stockPhotos || "stock")} library, a symbol and a color, or a GIF from Tenor or GIPHY. It shows next to your name on listings and offers.</div></div></div>
                         <div class="row">
                             <button class="btn" id="avatar-choose">${icon("star", { size: 20 })} ${state.user.avatar ? "Change" : "Choose"}</button>
                             ${state.user.avatar ? `<button class="btn danger" id="avatar-remove">Remove</button>` : ""}
@@ -2035,7 +2053,7 @@ async function signOut() {
 const ANNOUNCE_BUTTON = `<button class="btn" id="admin-run-btn">Do the Thing</button><button class="btn primary" id="admin-announce-btn">${icon("speaker", { size: 20 })} Send Announcement</button>`;
 
 const ADMIN_STATUSES = { "": "Any status", active: "Active", awaiting_payment: "Awaiting payment", sold: "Sold", traded: "Traded", refunded: "Refunded", removed: "Removed", canceled: "Canceled", ended: "Ended", unpaid: "Unpaid" };
-const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", announce: "Announcement", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
+const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", announce: "Announcement", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
 
 /**
  * Digipogs to send so the recipient gets `amount` after Formbar's 10% transfer tax (same as the server).
@@ -2216,19 +2234,26 @@ async function restartCodeHuntFlow() {
 }
 
 /** Ban a user by ID. */
+const BAN_LENGTHS = { 1: "1 hour", 24: "1 day", 72: "3 days", 168: "1 week", 720: "30 days", 0: "Permanent (until unbanned)" };
+
 async function adminBanFlow(user, after) {
+    const current = user.ban?.expiresAt ? `<p class="muted">They already have a ban that ends ${esc(new Date(user.ban.expiresAt).toLocaleString())}. This replaces it.</p>` : "";
     const values = await formDialog({
         title: `Ban ${user.displayName}?`,
-        body: `<p>They are signed out and can't use Fbay until unbanned. Their active listings are removed (items go back to them), their offers are withdrawn, their bids are dropped and any sale they haven't paid for is called off.</p>
+        body: `${current}<p>They are signed out and can't use Fbay until the ban ends or they're unbanned. Their active listings are removed (items go back to them), their offers are withdrawn, their bids are dropped and any sale they haven't paid for is called off.</p>
+            <label>How long<select class="field" name="hours">${Object.entries(BAN_LENGTHS)
+                .sort(([a], [b]) => (Number(a) || Infinity) - (Number(b) || Infinity))
+                .map(([h, label]) => `<option value="${h}"${h === "24" ? " selected" : ""}>${label}</option>`)
+                .join("")}</select></label>
             <label>Reason (shown to them when they try to sign in)<input class="field" name="reason" maxlength="200" placeholder="Optional"></label>`,
         ok: "Ban",
         danger: true,
     });
     if (!values) return;
     try {
-        const r = await api("POST", `/admin/users/${user.id}/ban`, { reason: values.reason });
+        const r = await api("POST", `/admin/users/${user.id}/ban`, { reason: values.reason, hours: Number(values.hours) || null });
         sfx.play("reverb");
-        toast("User banned", `${user.displayName} is banned. ${r.removedListings} listing${r.removedListings === 1 ? "" : "s"} removed, ${r.withdrawnOffers} offer${r.withdrawnOffers === 1 ? "" : "s"} withdrawn.`, { sound: false });
+        toast("User banned", `${user.displayName} is banned${r.expiresAt ? ` until ${new Date(r.expiresAt).toLocaleString()}` : " until unbanned"}. ${r.removedListings} listing${r.removedListings === 1 ? "" : "s"} removed, ${r.withdrawnOffers} offer${r.withdrawnOffers === 1 ? "" : "s"} withdrawn.`, { sound: false });
         after?.();
     } catch (err) {
         errorDialog(err.message);
@@ -2253,9 +2278,11 @@ async function adminUnbanFlow(user, after) {
  */
 function adminUserRow(u) {
     const tags = [u.isAdmin ? `<span class="status-pill admin">admin</span>` : "", u.ban ? `<span class="status-pill banned">banned</span>` : ""].join(" ");
-    const action = u.isEscrow || u.isProtected || u.id === state.user.id ? "" : u.ban ? `<button class="btn small" data-unban="${u.id}">Unban</button>` : `<button class="btn small danger" data-ban="${u.id}">Ban</button>`;
+    const action = u.isEscrow || u.isProtected || u.id === state.user.id ? "" : u.ban
+              ? `<button class="btn small" data-unban="${u.id}">Unban</button>${u.ban.expiresAt ? ` <button class="btn small danger" data-ban="${u.id}" title="Change how long the ban lasts">Change Ban</button>` : ""}`
+              : `<button class="btn small danger" data-ban="${u.id}">Ban</button>`;
     return `<tr><td class="muted">#${u.id}</td><td><a href="#/user/${u.id}"><b>${esc(u.displayName)}</b></a> ${tags}
-        ${u.ban ? `<div class="muted" style="font-size:13px">Banned by ${esc(u.ban.by.displayName)} ${ago(u.ban.createdAt)}${u.ban.reason ? `: “${esc(u.ban.reason)}”` : ""}</div>` : ""}</td>
+        ${u.ban ? `<div class="muted" style="font-size:13px">Banned by ${esc(u.ban.by.displayName)} ${ago(u.ban.createdAt)}${u.ban.expiresAt ? `, until ${esc(new Date(u.ban.expiresAt).toLocaleString())}` : ""}${u.ban.reason ? `: “${esc(u.ban.reason)}”` : ""}</div>` : ""}</td>
         <td>${u.activeListings ? `${u.activeListings} active` : ""}</td><td class="actions-cell">${action}</td></tr>`;
 }
 
@@ -2584,7 +2611,7 @@ function promotionRow(p) {
     return `<div class="panel ad-row">
         <a class="art-link" href="#/listing/${l.id}" aria-label="${esc(l.title)}">${art(cover(l), { qty: l.quantity })}</a>
         <div class="ad-info">
-            <h3><a href="#/listing/${l.id}">${esc(l.title)}</a> <span class="status-pill ${PROMO_STATUS_PILL[p.status]}">${PROMO_STATUS_TEXT[p.status]}</span></h3>
+            <h3><a href="#/listing/${l.id}">${listingTitle(l)}</a> <span class="status-pill ${PROMO_STATUS_PILL[p.status]}">${PROMO_STATUS_TEXT[p.status]}</span></h3>
             <div class="muted">Promoted listing${p.status === "ended_early" ? ` · the listing ended with ${fmt(p.impressionsLeft)} impression${p.impressionsLeft === 1 ? "" : "s"} left` : ""}</div>
             <div>${fmt(p.impressions - p.impressionsLeft)} of ${fmt(p.impressions)} impressions shown · ${pogs(p.spent)} paid${p.times > 1 ? ` over ${p.times} purchases` : ""}</div>
             ${l.status === "active" ? `<div class="row" style="margin-top:8px"><a class="btn small" href="#/listing/${l.id}">${p.status === "running" ? "Add Impressions" : "Promote Again"}</a></div>` : ""}
@@ -3226,7 +3253,7 @@ const LOADING_TIPS = [
     "Listed items are held safely by Fbay until they sell.",
     "Sellers can accept or decline your offers, and you can withdraw one while it is waiting.",
     "Auction winners have a day to pay for what they won.",
-    "Leave feedback after a sale so others know who to trust.",
+    "Rate the other side after a sale so others know who to trust.",
     "Trade offers can include items and digipogs together.",
     "My Fbay, Deliveries shows everything Fbay has sent you.",
     "Sellers who take offers show \"or Best Offer\" on their listings.",
