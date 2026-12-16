@@ -696,7 +696,7 @@ async function renderListing(id) {
         if (l.isWinner) {
             pricePanel = `<div class="panel"><h3>You won! Time to pay</h3>
                 <div class="big-price">${fmt(l.finalPrice)} <small>Digipogs</small></div>
-                <p class="muted">Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left) or the seller can cancel the sale.</p>
+                <p class="muted">Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, the sale is canceled and you're banned from Fbay for a day for shill bidding." : " or the seller can cancel the sale."}</p>
                 <button class="btn primary big" id="pay-btn" data-sfx="select">Pay Now</button></div>`;
         } else if (l.isSeller) {
             pricePanel = `<div class="panel"><h3>Waiting for payment</h3>
@@ -2057,7 +2057,7 @@ async function signOut() {
 const ANNOUNCE_BUTTON = `<button class="btn" id="admin-run-btn">Do the Thing</button><button class="btn primary" id="admin-announce-btn">${icon("speaker", { size: 20 })} Send Announcement</button>`;
 
 const ADMIN_STATUSES = { "": "Any status", active: "Active", awaiting_payment: "Awaiting payment", sold: "Sold", traded: "Traded", refunded: "Refunded", removed: "Removed", canceled: "Canceled", ended: "Ended", unpaid: "Unpaid" };
-const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", announce: "Announcement", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
+const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", announce: "Announcement", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
 
 /**
  * Digipogs to send so the recipient gets `amount` after Formbar's 10% transfer tax (same as the server).
@@ -2238,19 +2238,26 @@ async function restartCodeHuntFlow() {
 }
 
 /** Ban a user by ID. */
+const BAN_LENGTHS = { 1: "1 hour", 24: "1 day", 72: "3 days", 168: "1 week", 720: "30 days", 0: "Permanent (until unbanned)" };
+
 async function adminBanFlow(user, after) {
+    const current = user.ban?.expiresAt ? `<p class="muted">They already have a ban that ends ${esc(new Date(user.ban.expiresAt).toLocaleString())}. This replaces it.</p>` : "";
     const values = await formDialog({
         title: `Ban ${user.displayName}?`,
-        body: `<p>They are signed out and can't use Fbay until unbanned. Their active listings are removed (items go back to them), their offers are withdrawn, their bids are dropped and any sale they haven't paid for is called off.</p>
+        body: `${current}<p>They are signed out and can't use Fbay until the ban ends or they're unbanned. Their active listings are removed (items go back to them), their offers are withdrawn, their bids are dropped and any sale they haven't paid for is called off.</p>
+            <label>How long<select class="field" name="hours">${Object.entries(BAN_LENGTHS)
+                .sort(([a], [b]) => (Number(a) || Infinity) - (Number(b) || Infinity))
+                .map(([h, label]) => `<option value="${h}"${h === "24" ? " selected" : ""}>${label}</option>`)
+                .join("")}</select></label>
             <label>Reason (shown to them when they try to sign in)<input class="field" name="reason" maxlength="200" placeholder="Optional"></label>`,
         ok: "Ban",
         danger: true,
     });
     if (!values) return;
     try {
-        const r = await api("POST", `/admin/users/${user.id}/ban`, { reason: values.reason });
+        const r = await api("POST", `/admin/users/${user.id}/ban`, { reason: values.reason, hours: Number(values.hours) || null });
         sfx.play("reverb");
-        toast("User banned", `${user.displayName} is banned. ${r.removedListings} listing${r.removedListings === 1 ? "" : "s"} removed, ${r.withdrawnOffers} offer${r.withdrawnOffers === 1 ? "" : "s"} withdrawn.`, { sound: false });
+        toast("User banned", `${user.displayName} is banned${r.expiresAt ? ` until ${new Date(r.expiresAt).toLocaleString()}` : " until unbanned"}. ${r.removedListings} listing${r.removedListings === 1 ? "" : "s"} removed, ${r.withdrawnOffers} offer${r.withdrawnOffers === 1 ? "" : "s"} withdrawn.`, { sound: false });
         after?.();
     } catch (err) {
         errorDialog(err.message);
@@ -2275,9 +2282,11 @@ async function adminUnbanFlow(user, after) {
  */
 function adminUserRow(u) {
     const tags = [u.isAdmin ? `<span class="status-pill admin">admin</span>` : "", u.ban ? `<span class="status-pill banned">banned</span>` : ""].join(" ");
-    const action = u.isEscrow || u.isProtected || u.id === state.user.id ? "" : u.ban ? `<button class="btn small" data-unban="${u.id}">Unban</button>` : `<button class="btn small danger" data-ban="${u.id}">Ban</button>`;
+    const action = u.isEscrow || u.isProtected || u.id === state.user.id ? "" : u.ban
+              ? `<button class="btn small" data-unban="${u.id}">Unban</button>${u.ban.expiresAt ? ` <button class="btn small danger" data-ban="${u.id}" title="Change how long the ban lasts">Change Ban</button>` : ""}`
+              : `<button class="btn small danger" data-ban="${u.id}">Ban</button>`;
     return `<tr><td class="muted">#${u.id}</td><td><a href="#/user/${u.id}"><b>${esc(u.displayName)}</b></a> ${tags}
-        ${u.ban ? `<div class="muted" style="font-size:13px">Banned by ${esc(u.ban.by.displayName)} ${ago(u.ban.createdAt)}${u.ban.reason ? `: “${esc(u.ban.reason)}”` : ""}</div>` : ""}</td>
+        ${u.ban ? `<div class="muted" style="font-size:13px">Banned by ${esc(u.ban.by.displayName)} ${ago(u.ban.createdAt)}${u.ban.expiresAt ? `, until ${esc(new Date(u.ban.expiresAt).toLocaleString())}` : ""}${u.ban.reason ? `: “${esc(u.ban.reason)}”` : ""}</div>` : ""}</td>
         <td>${u.activeListings ? `${u.activeListings} active` : ""}</td><td class="actions-cell">${action}</td></tr>`;
 }
 
