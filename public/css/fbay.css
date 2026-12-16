@@ -596,6 +596,14 @@ main#view {
     background: #e0a800;
 }
 
+/* "Private" chip on listings only the seller's chosen users can see. */
+.type-chip.private {
+    background: #5b5f97;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
 /* Listing tags (like Reddit flair): each tag's color comes from LISTING_TAGS in lib/market.js. */
 a.type-chip.tag {
     text-decoration: none;
