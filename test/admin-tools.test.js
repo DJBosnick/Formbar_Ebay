@@ -110,7 +110,7 @@ test("ban: listings removed, offers withdrawn, bids dropped; admins can't be ban
 
     const result = await admin.ban(users[6], 3, "Scamming");
     await flush(market);
-    assert.deepEqual(result, { removedListings: 1, withdrawnOffers: 1 });
+    assert.deepEqual(result, { removedListings: 1, withdrawnOffers: 1, expiresAt: null });
     assert.equal(market.detail(own.id).status, "removed");
     assert.equal(qty(formbar, 3, 5), 6, "their listed items came back");
     assert.equal(qty(formbar, 3, 7), 2, "their offered items came back");
@@ -124,6 +124,27 @@ test("ban: listings removed, offers withdrawn, bids dropped; admins can't be ban
     await assert.rejects(admin.ban(users[6], 6), /yourself/);
     admin.unban(users[6], 3);
     assert.equal(admin.banOf(3), null);
+});
+
+test("admins can ban for a while, and the ban lifts by itself", async () => {
+    const { admin, users } = await setup();
+    const r = await admin.ban(users[6], 3, "Spamming", 72);
+    const hours = (new Date(r.expiresAt).getTime() - Date.now()) / 3600000;
+    assert.ok(hours > 71.9 && hours <= 72, `ends in 3 days (${hours}h)`);
+    assert.equal(admin.banOf(3).expiresAt, r.expiresAt);
+    await assert.rejects(admin.ban(users[6], 4, "", 0.5), /Ban length/);
+    await assert.rejects(admin.ban(users[6], 4, "", 9000), /Ban length/);
+
+    // A temporary ban can be changed; a permanent one can't be banned again.
+    const shorter = await admin.ban(users[6], 3, "Spamming", 1);
+    assert.ok(new Date(shorter.expiresAt) < new Date(r.expiresAt));
+    await admin.ban(users[6], 3, "Spamming");
+    assert.equal(admin.banOf(3).expiresAt, null, "permanent when no length is given");
+    await assert.rejects(admin.ban(users[6], 3, "Again", 24), /already banned/);
+
+    await admin.ban(users[6], 4, "", 24);
+    admin.db.prepare("UPDATE bans SET expires_at = ? WHERE user_id = 4").run(new Date(Date.now() - 1000).toISOString());
+    assert.equal(admin.banOf(4), null);
 });
 
 test("auction winner who doesn't pay in time loses the item and is banned for a day", async () => {
