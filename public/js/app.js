@@ -191,6 +191,18 @@ function requireLogin() {
 }
 
 /**
+ * A listing's title, followed by the real item's name in gray, like "Come check out this item! (Blade Chest)".
+ * The name is left out when the title already says it.
+ * @param {Object} l - Listing.
+ * @returns {string} HTML.
+ */
+function listingTitle(l) {
+    const name = String(l.item?.name || "").trim();
+    if (!name || String(l.title).toLowerCase().includes(name.toLowerCase())) return esc(l.title);
+    return `${esc(l.title)} <span class="item-name">(${esc(name)})</span>`;
+}
+
+/**
  * The picture to show for a listing: its first photo, or the item's own picture.
  * @param {Object} l - Listing.
  * @returns {Object} Something art() can draw.
@@ -543,7 +555,7 @@ function listingCard(l) {
     return `<a class="card hoverable listing-card${l.promoted ? " promoted" : ""}" href="#/listing/${l.id}">
         ${art(cover(l), { qty: l.quantity })}
         <div class="info">
-            <div class="title">${esc(l.title)}</div>
+            <div class="title">${listingTitle(l)}</div>
             <div class="meta">
                 <div class="seller">${esc(l.seller.displayName)} ${feedbackBadge(l.seller.feedback)}</div>
                 <div>${line2}</div>
@@ -563,7 +575,7 @@ function listingCard(l) {
  */
 function miniCard(l) {
     const price = l.type === "trade" ? "Trade" : l.type === "auction" ? `${fmt(l.currentBid ?? l.startPrice)} · <span class="countdown" data-ends="${esc(l.endsAt)}">${timeLeft(l.endsAt)}</span>` : salePrice(l);
-    return `<a class="card hoverable mini-card" href="#/listing/${l.id}">${art(cover(l), { qty: l.quantity })}<div class="t">${esc(l.title)}</div><div class="p">${price}</div></a>`;
+    return `<a class="card hoverable mini-card" href="#/listing/${l.id}">${art(cover(l), { qty: l.quantity })}<div class="t">${listingTitle(l)}</div><div class="p">${price}</div></a>`;
 }
 
 /* Screens */
@@ -840,7 +852,7 @@ async function renderListing(id) {
             <div class="muted" style="font-size:14px">${l.views} view${l.views === 1 ? "" : "s"} · ${l.watchers} watching · Listed ${ago(l.createdAt)} · ${esc(CATEGORY_LABELS[l.category] || l.category)}</div>
         </div>
         <div>
-            <h2>${esc(l.title)}</h2>
+            <h2>${listingTitle(l)}</h2>
             <div class="row" style="margin-bottom:14px">${l.promoted ? promotedTag() : ""}<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span>${(l.tags || []).map((k) => tagChip(k, { link: true })).join("")}</div>
             ${pricePanel}
             ${sellerTools}
@@ -1048,7 +1060,7 @@ async function renderCart() {
                 (l) => `<div class="card cart-row${l.available ? "" : " unavailable"}">
                 <a href="#/listing/${l.id}">${art(cover(l), { qty: l.quantity })}</a>
                 <div>
-                    <a class="title" href="#/listing/${l.id}">${esc(l.title)}</a>
+                    <a class="title" href="#/listing/${l.id}">${listingTitle(l)}</a>
                     <div class="muted">${esc(l.seller.displayName)} ${feedbackBadge(l.seller.feedback)}</div>
                     ${l.available ? (l.type === "auction" ? `<span class="type-chip auction">Auction Buy It Now</span>` : l.discountPercent ? `<span class="type-chip sale">${l.discountPercent}% off</span>` : "") : `<div class="why">${esc(l.unavailableReason)}</div>`}
                 </div>
@@ -2584,7 +2596,7 @@ function promotionRow(p) {
     return `<div class="panel ad-row">
         <a class="art-link" href="#/listing/${l.id}" aria-label="${esc(l.title)}">${art(cover(l), { qty: l.quantity })}</a>
         <div class="ad-info">
-            <h3><a href="#/listing/${l.id}">${esc(l.title)}</a> <span class="status-pill ${PROMO_STATUS_PILL[p.status]}">${PROMO_STATUS_TEXT[p.status]}</span></h3>
+            <h3><a href="#/listing/${l.id}">${listingTitle(l)}</a> <span class="status-pill ${PROMO_STATUS_PILL[p.status]}">${PROMO_STATUS_TEXT[p.status]}</span></h3>
             <div class="muted">Promoted listing${p.status === "ended_early" ? ` · the listing ended with ${fmt(p.impressionsLeft)} impression${p.impressionsLeft === 1 ? "" : "s"} left` : ""}</div>
             <div>${fmt(p.impressions - p.impressionsLeft)} of ${fmt(p.impressions)} impressions shown · ${pogs(p.spent)} paid${p.times > 1 ? ` over ${p.times} purchases` : ""}</div>
             ${l.status === "active" ? `<div class="row" style="margin-top:8px"><a class="btn small" href="#/listing/${l.id}">${p.status === "running" ? "Add Impressions" : "Promote Again"}</a></div>` : ""}
