@@ -527,6 +527,11 @@ function promotedTag() {
     return `<span class="type-chip promoted" title="The seller paid to show this listing at the top">Promoted</span>`;
 }
 
+/** The "Private" tag on listings only the seller's chosen users can see. */
+function privateTag() {
+    return `<span class="type-chip private" title="Only people the seller picked can see this listing">${icon("lock", { size: 14 })} Private</span>`;
+}
+
 /**
  * One row in the Wii "Popular Titles" style list.
  * @param {Object} l - Listing.
@@ -535,6 +540,7 @@ function promotedTag() {
 function listingCard(l) {
     let line2 = `<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>`;
     if (l.promoted) line2 = `${promotedTag()} ${line2}`;
+    if (l.private) line2 = `${privateTag()} ${line2}`;
     if (l.tags?.length) line2 += ` ${l.tags.map((k) => tagChip(k)).join(" ")}`;
     if (l.status !== "active") line2 += ` <span class="type-chip status">${esc(l.status.replace("_", " "))}</span>`;
     if (l.status === "awaiting_payment" && state.user && l.winner?.id === state.user.id) line2 += ` <b style="color:var(--bad)">Pay by <span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span></b>`;
@@ -780,9 +786,10 @@ async function renderListing(id) {
             ? `<div class="panel"><h3>Your listing</h3><p class="muted">Your item is held safely by Fbay. Ending the listing sends it back to your inventory${l.type === "auction" ? " (only before the first bid)" : ""}.</p>
                ${l.type === "sale" ? `<p>${l.discountPercent ? `Current discount: <b>${l.discountPercent}% off</b> (${fmt(l.price)} instead of ${fmt(l.originalPrice)}).` : "Add a percentage discount to help your listing sell."}</p>
                <button class="btn" id="discount-btn">${l.discountPercent ? "Change Discount" : "Add Discount"}</button>` : ""}
-               <p>${l.promotion?.running ? `${promotedTag()} <b>${fmt(l.promotion.impressions - l.promotion.impressionsLeft)} of ${fmt(l.promotion.impressions)}</b> impressions shown. It shows at the top of browse and search for everyone else until they run out.` : "Promote your listing to show it at the top of browse and search, with a Promoted tag, like an ad."}</p>
+               ${l.allowedViewers ? `<p>${privateTag()} Only you and ${l.allowedViewers.map((v) => `<b>${esc(v.displayName)}</b> <span class="muted">(ID ${v.id})</span>`).join(", ")} can see this listing.</p>` : ""}
+               ${l.private ? "" : `<p>${l.promotion?.running ? `${promotedTag()} <b>${fmt(l.promotion.impressions - l.promotion.impressionsLeft)} of ${fmt(l.promotion.impressions)}</b> impressions shown. It shows at the top of browse and search for everyone else until they run out.` : "Promote your listing to show it at the top of browse and search, with a Promoted tag, like an ad."}</p>`}
                <button class="btn" id="tags-btn">${l.tags.some((k) => !state.config.tags[k]?.adminOnly) ? "Edit Tags" : "Add Tags"}</button>
-               ${state.config.promote ? `<button class="btn" id="promote-btn">${l.promotion?.running ? "Add Impressions" : "Promote Listing"}</button>` : ""}
+               ${state.config.promote && !l.private ? `<button class="btn" id="promote-btn">${l.promotion?.running ? "Add Impressions" : "Promote Listing"}</button>` : ""}
                <button class="btn danger" id="cancel-btn" ${l.type === "auction" && l.bidCount > 0 ? "disabled" : ""}>End Listing</button></div>`
             : "";
 
@@ -850,7 +857,7 @@ async function renderListing(id) {
         </div>
         <div>
             <h2>${listingTitle(l)}</h2>
-            <div class="row" style="margin-bottom:14px">${l.promoted ? promotedTag() : ""}<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span>${(l.tags || []).map((k) => tagChip(k, { link: true })).join("")}</div>
+            <div class="row" style="margin-bottom:14px">${l.private ? privateTag() : ""}${l.promoted ? promotedTag() : ""}<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span>${(l.tags || []).map((k) => tagChip(k, { link: true })).join("")}</div>
             ${pricePanel}
             ${sellerTools}
             ${adminTools}
@@ -1388,6 +1395,8 @@ async function renderSell() {
             ${typeFields[s.type]}
             <div class="full"><div class="photos-label">Tags <span class="muted">(up to ${state.config.maxSellerTags}, optional)</span></div>${tagPicker(s.tags || [])}</div>
             <label class="full">Description<textarea class="field" name="description" maxlength="2000" placeholder="Tell buyers about it"></textarea></label>
+            <label class="check full"><input type="checkbox" name="private"${s.private ? " checked" : ""}> Private listing <span class="muted">(only the user IDs you pick can see it)</span></label>
+            <label class="full" id="private-ids"${s.private ? "" : " hidden"}>Who can see it (user IDs, separated by commas, up to ${state.config.maxAllowedViewers})<input class="field" name="allowedIds" placeholder="e.g. 12, 34" value="${esc(s.allowedIds || "")}"></label>
             <div class="full"><div class="photos-label">Pictures <span class="muted">(up to 4 photos from the ${esc(state.config.stockPhotos || "stock")} photo library or symbols and colors, optional; the first one is the cover)</span></div><div class="photo-strip" id="photo-strip"></div></div>
         </form>`;
         s.photos ??= [];
@@ -1429,12 +1438,23 @@ async function renderSell() {
         };
         tagBoxes.forEach((b) => (b.onchange = limitTags));
         limitTags();
+        const privateBox = $("#sell-form [name=private]");
+        const idsField = $("#sell-form [name=allowedIds]");
+        privateBox.onchange = () => {
+            s.private = privateBox.checked;
+            $("#private-ids").hidden = !s.private;
+            if (s.private) idsField.focus();
+        };
+        idsField.oninput = () => (s.allowedIds = idsField.value);
         $("#sell-next").onclick = async () => {
             const f = Object.fromEntries(new FormData($("#sell-form")));
             delete f.tag;
             const tags = [...view.querySelectorAll("#sell-form input[name=tag]:checked")].map((b) => b.value);
             if (tags.length > state.config.maxSellerTags) return errorDialog(`Pick up to ${state.config.maxSellerTags} tags.`);
-            const input = { ...f, tags, type: s.type, itemId: it.id, acceptOffers: Boolean(f.acceptOffers) };
+            const isPrivate = Boolean(f.private);
+            const allowedIds = isPrivate ? (f.allowedIds || "").split(/[\s,]+/).filter(Boolean) : [];
+            if (isPrivate && !allowedIds.length) return errorDialog("Add at least one user ID who can see this private listing.");
+            const input = { ...f, tags, type: s.type, itemId: it.id, acceptOffers: Boolean(f.acceptOffers), private: isPrivate, allowedIds };
             const title = f.title || (Number(f.quantity) > 1 ? `${it.name} x${f.quantity}` : it.name);
             const terms =
                 s.type === "sale"
@@ -1445,6 +1465,7 @@ async function renderSell() {
             const result = await secureAction({
                 confirmTitle: "List this item?",
                 confirmBody: `${art(s.photos.length ? { ...it, image: s.photos[0].thumb, gif: s.photos[0].gif } : it, { qty: Number(f.quantity) })}<p>List <b>${esc(title)}</b> ${terms}?</p>
+                    ${isPrivate ? `<p>${privateTag()} Only you and user${allowedIds.length === 1 ? "" : "s"} <b>${esc(allowedIds.join(", "))}</b> will be able to see it.</p>` : ""}
                     <p class="muted">The item moves from your Formbar inventory to Fbay, which holds it until it sells. End the listing any time${s.type === "auction" ? " before the first bid" : ""} to get it back.</p>`,
                 pinText: "Send your item to Fbay.",
                 waitTitle: "Sending your item to Fbay...",
