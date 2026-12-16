@@ -1,7 +1,7 @@
 // Fbay single-page app. Hash routes, Wii Shop look, sounds from sfx.js.
 import * as sfx from "./sfx.js";
 import { getSettings, updateSettings } from "./settings.js";
-import { esc, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, toast, dialog, confirm, errorDialog, pinPad, progress, payloadText } from "./ui.js";
+import { esc, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -816,9 +816,10 @@ async function renderListing(id) {
             : "";
 
     const feedbackPanel = l.canLeaveFeedback
-        ? `<div class="panel"><h3>Leave feedback for ${esc(l.isSeller ? l.winner.displayName : l.seller.displayName)}</h3>
-            <div class="row"><button class="btn" data-rate="1">Positive</button><button class="btn" data-rate="0">Neutral</button><button class="btn danger" data-rate="-1">Negative</button></div>
-            <input class="field" id="fb-comment" placeholder="Say something about the deal (optional)" style="width:100%;margin-top:10px" maxlength="200"></div>`
+        ? `<div class="panel review-form" data-review="${l.id}"><h3>Rate ${esc(l.isSeller ? l.winner.displayName : l.seller.displayName)}</h3>
+            ${starPicker()}
+            <input class="field" data-review-comment placeholder="Say something about the deal (optional)" style="width:100%;margin-top:10px" maxlength="200">
+            <div style="margin-top:10px"><button class="btn primary" data-submit-review disabled>Submit rating</button></div></div>`
         : "";
 
     view.innerHTML = `<div class="detail">
@@ -990,11 +991,7 @@ async function renderListing(id) {
     );
     view.querySelectorAll("[data-reject]").forEach((b) => (b.onclick = () => run(() => api("POST", `/offers/${b.dataset.reject}/reject`), "Offer declined. It is being returned to the buyer.")));
     view.querySelectorAll("[data-withdraw]").forEach((b) => (b.onclick = () => run(() => api("POST", `/offers/${b.dataset.withdraw}/withdraw`), "Offer withdrawn. Your stuff is on its way back.")));
-    view.querySelectorAll("[data-rate]").forEach(
-        (b) =>
-            (b.onclick = () =>
-                run(() => api("POST", `/listings/${l.id}/feedback`, { rating: Number(b.dataset.rate), comment: $("#fb-comment").value }), "Thanks for your feedback!", "reverb"))
-    );
+    bindReviewForms(view, () => renderListing(l.id));
     async function run(fn, okText, sound = "reverb") {
         try {
             await fn();
@@ -1460,7 +1457,7 @@ async function renderSell() {
 async function renderMy(tab = "selling", params = new URLSearchParams()) {
     if (!requireLogin()) return;
     const data = await api("GET", "/my");
-    const tabs = { selling: "Selling", buying: `Buying${data.toPay.length ? ` (${data.toPay.length} to pay)` : ""}`, review: `Awaiting Review${data.awaitingReview.length ? ` (${data.awaitingReview.length})` : ""}`, ads: "Ads", offers: `Offers${data.offersReceived.length ? ` (${data.offersReceived.length})` : ""}`, watching: "Watching", deliveries: "Deliveries", feedback: "Feedback" };
+    const tabs = { selling: "Selling", buying: `Buying${data.toPay.length ? ` (${data.toPay.length} to pay)` : ""}`, review: `Awaiting Review${data.awaitingReview.length ? ` (${data.awaitingReview.length})` : ""}`, ads: "Ads", offers: `Offers${data.offersReceived.length ? ` (${data.offersReceived.length})` : ""}`, watching: "Watching", deliveries: "Deliveries", feedback: "Ratings" };
     chrome({ title: "My Fbay", back: null });
     const cards = (list, empty) => (list.length ? `<div class="listing-list">${list.map(listingCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
     let body = "";
@@ -1502,12 +1499,9 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
                 ${listingCard(l)}
                 <div class="review-form" data-review="${l.id}">
                     <div><b>Review ${esc(l.seller.displayName)}</b> <span class="muted">· bought ${ago(l.updatedAt)}</span></div>
-                    <div class="row">
-                        <button class="btn small" data-rate="1">${icon("star", { size: 18 })} Positive</button>
-                        <button class="btn small" data-rate="0">Neutral</button>
-                        <button class="btn small danger" data-rate="-1">Negative</button>
-                    </div>
+                    ${starPicker()}
                     <input class="field" data-review-comment placeholder="Say something about the deal (optional)" maxlength="200">
+                    <div><button class="btn primary small" data-submit-review disabled>Submit rating</button></div>
                 </div>
             </div>`
                 )
@@ -1541,28 +1535,15 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
     } else if (tab === "feedback") {
         const p = data.profile;
         body = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
-            <div class="muted">${p.summary.positive} positive · ${p.summary.neutral} neutral · ${p.summary.negative} negative · ${p.itemsSold} sold</div></div></div></div>
-            ${data.feedbackToLeave.length ? `<div class="section-title">Leave feedback</div><div class="row">${data.feedbackToLeave.map((f) => `<a class="chip clickable" href="#/listing/${f.id}">${esc(f.title)}</a>`).join("")}</div>` : ""}
-            <div class="section-title">Feedback about you</div>${feedbackList(p.feedback)}`;
+            <div class="muted">${p.itemsSold} sold</div></div></div>${ratingBreakdown(p.summary)}</div>
+            ${data.feedbackToLeave.length ? `<div class="section-title">Still to rate</div><div class="row">${data.feedbackToLeave.map((f) => `<a class="chip clickable" href="#/listing/${f.id}">${esc(f.title)}</a>`).join("")}</div>` : ""}
+            <div class="section-title">Ratings about you</div>${feedbackList(p.feedback)}`;
     }
     view.innerHTML = `<div class="filters"><div class="tabs">${Object.entries(tabs)
         .map(([k, v]) => `<button class="tab${k === tab ? " active" : ""}" data-tab="${k}">${v}</button>`)
         .join("")}</div></div>${body}`;
     view.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => (location.hash = `#/my/${b.dataset.tab}`)));
-    view.querySelectorAll("[data-review] [data-rate]").forEach(
-        (b) =>
-            (b.onclick = async () => {
-                const form = b.closest("[data-review]");
-                try {
-                    await api("POST", `/listings/${form.dataset.review}/feedback`, { rating: Number(b.dataset.rate), comment: form.querySelector("[data-review-comment]").value });
-                    sfx.play("reverb");
-                    toast("Thanks for your review!", "", { sound: false });
-                    renderMy("review");
-                } catch (err) {
-                    errorDialog(err.message);
-                }
-            })
-    );
+    bindReviewForms(view, () => renderMy("review"));
     $("#make-ad") && ($("#make-ad").onclick = () => makeAdFlow(() => renderMy("ads")));
     // "Your ad here" links open the ad maker straight away, for that space.
     if (tab === "ads" && state.config.ads.slots[params.get("make")]) {
@@ -1632,10 +1613,9 @@ function offerRow(o, asSeller) {
  * @returns {string}
  */
 function feedbackList(list) {
-    if (!list.length) return `<div class="empty">No feedback yet.</div>`;
-    const mark = { 1: '<span class="fb-mark pos">+</span>', 0: '<span class="fb-mark neu">=</span>', "-1": '<span class="fb-mark neg">-</span>' };
+    if (!list.length) return `<div class="empty">No ratings yet.</div>`;
     return `<table class="simple">${list
-        .map((f) => `<tr><td style="width:40px">${mark[f.rating]}</td><td>${f.comment ? esc(f.comment) : `<span class="muted">No comment</span>`}<div class="muted" style="font-size:13px">${esc(f.listingTitle)}</div></td><td class="muted">${esc(f.from.displayName)}<br>${ago(f.createdAt)}</td></tr>`)
+        .map((f) => `<tr><td style="width:96px">${starRating(f.stars, 16)}</td><td>${f.comment ? esc(f.comment) : `<span class="muted">No comment</span>`}<div class="muted" style="font-size:13px">${esc(f.listingTitle)}</div></td><td class="muted">${esc(f.from.displayName)}<br>${ago(f.createdAt)}</td></tr>`)
         .join("")}</table>`;
 }
 
@@ -1643,9 +1623,39 @@ async function renderUser(id) {
     const [p, listings] = await Promise.all([api("GET", `/users/${id}`), api("GET", `/listings?sellerId=${id}&pageSize=50&sort=newest`)]);
     chrome({ title: p.displayName, back: () => history.back() });
     view.innerHTML = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
-        <div class="muted">${p.summary.positive} positive · ${p.summary.neutral} neutral · ${p.summary.negative} negative · ${p.itemsSold} sold · ${p.activeListings} for sale</div></div></div></div>
+        <div class="muted">${p.itemsSold} sold · ${p.activeListings} for sale</div></div></div>${ratingBreakdown(p.summary)}</div>
         <div class="section-title">For sale</div>${listings.listings.length ? `<div class="listing-list">${listings.listings.map(listingCard).join("")}</div>` : `<div class="empty">Nothing for sale right now.</div>`}
-        <div class="section-title">Feedback</div>${feedbackList(p.feedback)}`;
+        <div class="section-title">Ratings</div>${feedbackList(p.feedback)}`;
+}
+
+/**
+ * Wire up star-rating review forms ([data-review] with a star picker, comment and submit button).
+ * @param {ParentNode} root
+ * @param {() => void} after - Called once a review is saved.
+ */
+function bindReviewForms(root, after) {
+    bindStarPickers(root, (stars, picker) => {
+        const btn = picker.closest("[data-review]")?.querySelector("[data-submit-review]");
+        if (btn) btn.disabled = false;
+    });
+    root.querySelectorAll("[data-review] [data-submit-review]").forEach(
+        (b) =>
+            (b.onclick = async () => {
+                const form = b.closest("[data-review]");
+                const stars = Number(form.querySelector(".star-picker").dataset.stars);
+                if (!stars) return errorDialog("Pick from 1 to 5 stars first.");
+                b.disabled = true;
+                try {
+                    await api("POST", `/listings/${form.dataset.review}/feedback`, { rating: stars, comment: form.querySelector("[data-review-comment]").value });
+                    sfx.play("reverb");
+                    toast("Thanks for your rating!", "", { sound: false });
+                    after();
+                } catch (err) {
+                    b.disabled = false;
+                    errorDialog(err.message);
+                }
+            })
+    );
 }
 
 async function renderSettings() {
@@ -3226,7 +3236,7 @@ const LOADING_TIPS = [
     "Listed items are held safely by Fbay until they sell.",
     "Sellers can accept or decline your offers, and you can withdraw one while it is waiting.",
     "Auction winners have a day to pay for what they won.",
-    "Leave feedback after a sale so others know who to trust.",
+    "Rate the other side after a sale so others know who to trust.",
     "Trade offers can include items and digipogs together.",
     "My Fbay, Deliveries shows everything Fbay has sent you.",
     "Sellers who take offers show \"or Best Offer\" on their listings.",
