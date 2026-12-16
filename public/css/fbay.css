@@ -955,6 +955,12 @@ textarea.field {
     color: var(--wii-text-light);
 }
 
+/* The real item's name after a listing title, e.g. "(Blade Chest)". */
+.item-name {
+    color: var(--wii-text-light);
+    font-weight: 500;
+}
+
 .row {
     display: flex;
     gap: 12px;
