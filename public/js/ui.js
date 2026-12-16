@@ -78,6 +78,8 @@ function hash(str) {
 }
 
 const ICONS = {
+    check: '<path d="M4.5 12.5l5 5 10-11"/>',
+    pog: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>',
     cart: '<path d="M2.5 4h2.6l2.3 10.5h10.3l2.1-7.5H6.4"/><circle cx="9.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/>',
     gavel: '<path d="M13.5 3.5l6.5 6.5-2.8 2.8-6.5-6.5z"/><path d="M9.6 7.4l6.5 6.5"/><path d="M12.2 10.6L4 18.8"/><path d="M3 21.2h8.5"/>',
     swap: '<path d="M4 8h14"/><path d="M14 4l4 4-4 4"/><path d="M20 16H6"/><path d="M10 12l-4 4 4 4"/>',

@@ -21,4 +21,8 @@ module.exports = {
     // someone finds the code the hunt is over. Admins can start it over from the admin panel;
     // changing this number (and restarting Fbay) also starts it over.
     codeTriesReset: 2,
+    // Promo codes shoppers can enter on the checkout page. Each takes `percent` off the price of
+    // every item in the order. The seller and the Fbay sales tax are both worked out from the
+    // discounted price. Codes are not case sensitive. Restart Fbay after changing this list.
+    promoCodes: [{ code: "CHRISTMAS10", percent: 10, label: "Christmas sale: 10% off" }],
 };

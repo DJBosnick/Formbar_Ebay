@@ -88,6 +88,7 @@ async function main() {
         taxPercent: process.env.FBAY_TAX_PERCENT ?? 10,
         taxPoolId: appConfig.poolId,
         paymentHours: process.env.FBAY_PAYMENT_HOURS ?? 24,
+        promoCodes: appConfig.promoCodes,
     });
     if (escrow) market.rememberUser(escrow.id, escrow.displayName);
     if (market.taxPercent && market.taxPoolId) {
