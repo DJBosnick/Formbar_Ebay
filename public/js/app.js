@@ -1158,7 +1158,7 @@ function drawCheckout(target, q, promoError = "") {
                         <div>
                             <a class="title" href="#/listing/${i.id}">${listingTitle(i)}</a>
                             <div class="muted">${target.mode === "pay" ? (i.type === "auction" ? "Auction you won" : "Offer accepted") : i.type === "auction" ? "Auction Buy It Now" : "Buy It Now"}${i.quantity > 1 ? ` · Qty ${i.quantity}` : ""}</div>
-                            ${i.discount ? `<span class="type-chip promo">${esc(q.promo.code)} −${fmt(i.discount)}</span>` : ""}
+                            ${i.discount ? `<span class="type-chip sale">${q.promo.percent}% off with ${esc(q.promo.code)}</span>` : ""}
                         </div>
                         <div class="co-price">${priceCell(i)} <small class="muted">Digipogs</small></div>
                     </div>`
@@ -1170,12 +1170,12 @@ function drawCheckout(target, q, promoError = "") {
 
     const promoBox = q.promo
         ? `<div class="co-promo applied">
-                <span class="co-promo-tag">${icon("check", { size: 18 })} <b>${esc(q.promo.code)}</b></span>
+                <span class="co-promo-check">${icon("check", { size: 18 })}</span>
+                <span class="co-promo-text"><b>${esc(q.promo.code)}</b><span class="muted">${esc(q.promo.label)}</span></span>
                 <button class="btn small" id="co-promo-remove" data-sfx="close">Remove</button>
-                <span class="muted co-promo-label">${esc(q.promo.label)}</span>
             </div>`
         : `<form class="co-promo" id="co-promo-form" autocomplete="off">
-                <input class="field" id="co-promo-input" name="code" maxlength="32" placeholder="Enter code" spellcheck="false" aria-label="Promo code">
+                <input class="field" id="co-promo-input" name="code" maxlength="32" placeholder="Enter a promo code" spellcheck="false" aria-label="Promo code">
                 <button class="btn" type="submit">Apply</button>
             </form>
             ${promoError ? `<p class="co-promo-error">${esc(promoError)}</p>` : ""}`;
