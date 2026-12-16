@@ -126,6 +126,56 @@ test("ban: listings removed, offers withdrawn, bids dropped; admins can't be ban
     assert.equal(admin.banOf(3), null);
 });
 
+test("auction winner who doesn't pay in time loses the item and is banned for a day", async () => {
+    const { market, formbar, admin, users } = await setup();
+    const listing = await market.createListing(users[3], { type: "auction", itemId: 5, quantity: 2, startPrice: 10, durationMinutes: 5, pin: "1234" });
+    const other = await market.createListing(users[6], { type: "sale", itemId: 8, quantity: 1, price: 30, pin: "1234" });
+    await market.placeBid(users[2], listing.id, 10, "1234");
+    const past = () => new Date(Date.now() - 1000).toISOString();
+    market.db.prepare("UPDATE listings SET ends_at = ? WHERE id = ?").run(past(), listing.id);
+    await market.closeExpiredAuctions();
+    assert.equal(market.detail(listing.id).status, "awaiting_payment");
+
+    assert.equal(await admin.banUnpaidWinners(), 0, "nothing happens while they still have time");
+    assert.equal(admin.banOf(2), null);
+
+    market.db.prepare("UPDATE listings SET pay_by = ? WHERE id = ?").run(past(), listing.id);
+    assert.equal(await admin.banUnpaidWinners(), 1);
+    await flush(market);
+    assert.equal(market.detail(listing.id).status, "unpaid");
+    assert.equal(qty(formbar, 3, 5), 6, "the seller got the item back");
+    assert.equal(market.detail(other.id).status, "active", "other people's listings are untouched");
+
+    const ban = admin.banOf(2);
+    assert.match(ban.reason, /shill bidding/i);
+    const hours = (new Date(ban.expiresAt).getTime() - Date.now()) / 3600000;
+    assert.ok(hours > 23.9 && hours <= 24, `ban lasts a day (${hours}h)`);
+    assert.equal(admin.users({}).banned[0].ban.by.displayName, "Fbay");
+    assert.equal(await admin.banUnpaidWinners(), 0, "only banned once");
+
+    // An admin can make it permanent.
+    await admin.ban(users[6], 2, "Repeat offender");
+    assert.equal(admin.banOf(2).expiresAt, null);
+    admin.unban(users[6], 2);
+
+    // Once the day is over the ban lifts by itself.
+    market.db.prepare("INSERT INTO bans (user_id, reason, banned_by, created_at, expires_at) VALUES (2, 'x', 0, ?, ?)").run(past(), past());
+    assert.equal(admin.banOf(2), null);
+    assert.equal(admin.users({}).banned.length, 0);
+});
+
+test("unpaid auction by a teacher: the sale is canceled but they aren't banned", async () => {
+    const { market, admin, users } = await setup();
+    const listing = await market.createListing(users[3], { type: "auction", itemId: 5, quantity: 1, startPrice: 10, durationMinutes: 5, pin: "1234" });
+    await market.placeBid(users[5], listing.id, 10, "1234");
+    market.db.prepare("UPDATE listings SET ends_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), listing.id);
+    await market.closeExpiredAuctions();
+    market.db.prepare("UPDATE listings SET pay_by = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), listing.id);
+    assert.equal(await admin.banUnpaidWinners(), 0);
+    assert.equal(market.detail(listing.id).status, "unpaid");
+    assert.equal(admin.banOf(5), null);
+});
+
 test("ban checks Formbar for teachers who have never signed in to Fbay", async () => {
     const { admin, formbar, users } = await setup();
     formbar.permissions[4] = 4;

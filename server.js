@@ -142,6 +142,8 @@ async function main() {
 
     // Close finished auctions and retry stuck deliveries in the background.
     setInterval(() => market.closeExpiredAuctions().catch((err) => console.error("[fbay] auction close failed", err)), 2000);
+    // Auction winners who don't pay in time lose the item and are banned for a day.
+    setInterval(() => admin.banUnpaidWinners().catch((err) => console.error("[fbay] unpaid winner check failed", err)), 10_000);
     setInterval(() => market.processPayouts().catch((err) => console.error("[fbay] payouts failed", err)), 5000);
     market.processPayouts();
     setInterval(() => uploads.cleanUp(), 60 * 60 * 1000);
