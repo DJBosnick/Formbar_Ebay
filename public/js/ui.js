@@ -136,7 +136,7 @@ export function art(item, opts = {}) {
 /**
  * Round profile picture, or coloured initials when the user hasn't chosen one.
  * @param {string} name
- * @param {{small?: boolean, large?: boolean, url?: string|null}} [opts]
+ * @param {{small?: boolean, large?: boolean, url?: string|null, animate?: boolean}} [opts]
  * @returns {string}
  */
 /**
@@ -180,10 +180,15 @@ export function freezeGifs() {
 
 export function avatar(name, opts = {}) {
     const size = opts.small ? " sm" : opts.large ? " lg" : "";
-    // Profile pictures are symbol-and-color designs the server draws as SVG data URLs, or photos
-    // from the stock photo library.
+    // Profile pictures are symbol-and-color designs the server draws as SVG data URLs, photos
+    // from the stock photo library, or GIFs from Tenor or GIPHY.
     if (opts.url && /^(data:image\/svg\+xml,|https:\/\/(api\.openverse\.org|images\.unsplash\.com|plus\.unsplash\.com)\/)/.test(opts.url)) {
         return `<span class="avatar${size}"><img src="${esc(opts.url)}" alt="${esc(name)}"></span>`;
+    }
+    if (opts.url && isGifAvatar(opts.url)) {
+        // A GIF plays on its owner's profile and settings (opts.animate); elsewhere it stays still
+        // until hovered, like GIFs on listing cards.
+        return `<span class="avatar${size}"><img src="${esc(opts.url)}" alt="${esc(name)}"${opts.animate ? "" : " data-still"}></span>`;
     }
     const initials = String(name || "?")
         .split(/\s+/)
@@ -193,6 +198,15 @@ export function avatar(name, opts = {}) {
         .toUpperCase();
     const hue = hash(name) % 360;
     return `<span class="avatar${size}" style="background:hsl(${hue} 70% 55%)">${esc(initials)}</span>`;
+}
+
+/**
+ * Whether a profile picture URL is a GIF on Tenor's or GIPHY's GIF servers.
+ * @param {string} url
+ * @returns {boolean}
+ */
+function isGifAvatar(url) {
+    return /^https:\/\/(media[0-4]?\.giphy\.com|i\.giphy\.com|media1?\.tenor\.com|c\.tenor\.com)\/[^?#]*\.gif$/i.test(url);
 }
 
 /**

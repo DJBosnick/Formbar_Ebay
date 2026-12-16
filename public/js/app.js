@@ -307,24 +307,20 @@ async function pickListingImage(query, takenIds, opts = {}) {
         left: true,
         body: `<div class="tabs picker-tabs"><button type="button" class="tab active" data-pane="photos">${icon("picture", { size: 18 })} Photos</button>
                 <button type="button" class="tab" data-pane="design">${icon("star", { size: 18 })} Symbols &amp; colors</button>
-                ${opts.round ? "" : `<button type="button" class="tab" data-pane="gif">${icon("picture", { size: 18 })} GIF</button>`}</div>
+                <button type="button" class="tab" data-pane="gif">${icon("picture", { size: 18 })} GIF</button></div>
             <div data-pane-body="photos">
                 <p class="muted" style="margin-top:0">Choose a photo from the ${esc(state.config.stockPhotos || "stock")} photo library.</p>
                 <form class="stock-search" id="stock-form"><input class="field" id="stock-q" maxlength="80" value="${esc(query)}" placeholder="Search for photos" aria-label="Search for photos">
                 <button class="btn primary" type="submit">${icon("search", { size: 20 })} Search</button></form>
                 <div class="stock-results" id="stock-results"></div>
             </div>
-            ${
-                opts.round
-                    ? ""
-                    : `<div data-pane-body="gif" hidden>
-                <p class="muted" style="margin-top:0">Find a GIF on <a href="https://tenor.com/" target="_blank" rel="noopener noreferrer">tenor.com</a> or <a href="https://giphy.com/" target="_blank" rel="noopener noreferrer">giphy.com</a>, then copy its link and paste it here. On Tenor, right-click the GIF and choose <b>Copy Image Address</b> (on a phone, press and hold it). On listing cards it only plays when someone hovers over it.</p>
+            <div data-pane-body="gif" hidden>
+                <p class="muted" style="margin-top:0">Find a GIF on <a href="https://tenor.com/" target="_blank" rel="noopener noreferrer">tenor.com</a> or <a href="https://giphy.com/" target="_blank" rel="noopener noreferrer">giphy.com</a>, then copy its link and paste it here. On Tenor, right-click the GIF and choose <b>Copy Image Address</b> (on a phone, press and hold it). ${opts.round ? "It plays on your profile. Next to your listings it only plays when someone hovers over it." : "On listing cards it only plays when someone hovers over it."}</p>
                 <form class="stock-search" id="gif-form"><input class="field" id="gif-url" maxlength="500" placeholder="https://media.tenor.com/....gif" aria-label="GIF link" autocomplete="off">
                 <button class="btn" type="submit">Preview</button></form>
-                <div id="gif-preview" class="gif-preview"></div>
+                <div id="gif-preview" class="gif-preview${opts.round ? " round" : ""}"></div>
                 <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn primary" id="gif-use" disabled>Use This GIF</button></div>
-            </div>`
-            }
+            </div>
             <div data-pane-body="design" hidden>
                 <p class="muted" style="margin-top:0">No photo? Pick a symbol and a color instead.</p>
                 <div id="design-picker">${designsReady ? "" : `<div class="empty">Symbols and colors couldn't be loaded. Try again in a moment.</div>`}</div>
@@ -383,7 +379,7 @@ async function pickListingImage(query, takenIds, opts = {}) {
                     check();
                 };
                 root.querySelector("#gif-url").addEventListener("paste", () => setTimeout(check, 0));
-                use.onclick = () => gif && close(gif);
+                use.onclick = () => gif && close(opts.round ? { id: gif.id } : gif);
             }
             const results = root.querySelector("#stock-results");
             let photos = [];
@@ -1540,7 +1536,7 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
         state.myAds = ads;
     } else if (tab === "feedback") {
         const p = data.profile;
-        body = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
+        body = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
             <div class="muted">${p.summary.positive} positive · ${p.summary.neutral} neutral · ${p.summary.negative} negative · ${p.itemsSold} sold</div></div></div></div>
             ${data.feedbackToLeave.length ? `<div class="section-title">Leave feedback</div><div class="row">${data.feedbackToLeave.map((f) => `<a class="chip clickable" href="#/listing/${f.id}">${esc(f.title)}</a>`).join("")}</div>` : ""}
             <div class="section-title">Feedback about you</div>${feedbackList(p.feedback)}`;
@@ -1642,7 +1638,7 @@ function feedbackList(list) {
 async function renderUser(id) {
     const [p, listings] = await Promise.all([api("GET", `/users/${id}`), api("GET", `/listings?sellerId=${id}&pageSize=50&sort=newest`)]);
     chrome({ title: p.displayName, back: () => history.back() });
-    view.innerHTML = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
+    view.innerHTML = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
         <div class="muted">${p.summary.positive} positive · ${p.summary.neutral} neutral · ${p.summary.negative} negative · ${p.itemsSold} sold · ${p.activeListings} for sale</div></div></div></div>
         <div class="section-title">For sale</div>${listings.listings.length ? `<div class="listing-list">${listings.listings.map(listingCard).join("")}</div>` : `<div class="empty">Nothing for sale right now.</div>`}
         <div class="section-title">Feedback</div>${feedbackList(p.feedback)}`;
@@ -1686,8 +1682,8 @@ async function renderSettings() {
             state.user
                 ? `<div class="panel"><h3>Account</h3>
                     <div class="setting-row">
-                        <div class="row">${avatar(state.user.displayName, { large: true, url: state.user.avatar })}
-                            <div><b>Profile picture</b><div class="muted">Pick a photo from the ${esc(state.config.stockPhotos || "stock")} library, or a symbol and a color. It shows next to your name on listings and offers.</div></div></div>
+                        <div class="row">${avatar(state.user.displayName, { large: true, url: state.user.avatar, animate: true })}
+                            <div><b>Profile picture</b><div class="muted">Pick a photo from the ${esc(state.config.stockPhotos || "stock")} library, a symbol and a color, or a GIF from Tenor or GIPHY. It shows next to your name on listings and offers.</div></div></div>
                         <div class="row">
                             <button class="btn" id="avatar-choose">${icon("star", { size: 20 })} ${state.user.avatar ? "Change" : "Choose"}</button>
                             ${state.user.avatar ? `<button class="btn danger" id="avatar-remove">Remove</button>` : ""}

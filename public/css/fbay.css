@@ -3493,3 +3493,16 @@ img[data-still]:not(.gif-ready) {
     max-height: 240px;
     border-radius: 10px;
 }
+
+/* A profile picture GIF is shown round, as it will look. */
+.gif-preview.round img {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+/* The "GIF" badge doesn't fit on a round profile picture. */
+.avatar .gif-badge {
+    display: none;
+}
