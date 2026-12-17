@@ -25,6 +25,33 @@ const SOUNDS = {
     keyOk: { src: "/sounds/keyboard/Sample_0020.wav", volume: 0.5 },
     laugh: { src: "/sounds/elux_laugh.mp3", volume: 0.9 },
     textShow: { src: "/sounds/text_show.mp3", volume: 0.9 },
+    // 3DS eShop sounds, used by the React pages for the moments they were made for.
+    addCart: { src: "/sounds/eshop/add-wishlist.wav", volume: 0.55 },
+    removeCart: { src: "/sounds/eshop/sub-wishlist.wav", volume: 0.55 },
+    decide: { src: "/sounds/eshop/decide.wav", volume: 0.55 },
+    ok: { src: "/sounds/eshop/ok.wav", volume: 0.5 },
+    cancel: { src: "/sounds/eshop/cancel.wav", volume: 0.5 },
+    candyDrop: { src: "/sounds/eshop/candy-drop.wav", volume: 0.45 },
+    downloadComplete: { src: "/sounds/eshop/download-complete.wav", volume: 0.6 },
+    charaThanks: { src: "/sounds/eshop/chara-thanks.wav", volume: 0.5 },
+    charaComplete: { src: "/sounds/eshop/chara-complete.wav", volume: 0.5 },
+    charaDeleted: { src: "/sounds/eshop/chara-deleted.wav", volume: 0.5 },
+    charaJump: { src: "/sounds/eshop/chara-jump.wav", volume: 0.45 },
+    charaJumpRoll: { src: "/sounds/eshop/chara-jump-roll.wav", volume: 0.45 },
+    charaBow: { src: "/sounds/eshop/chara-bow.wav", volume: 0.45 },
+    charaDrop: { src: "/sounds/eshop/chara-drop.wav", volume: 0.45 },
+    charaHello: { src: "/sounds/eshop/chara-hello.wav", volume: 0.5 },
+    chargeMoney: { src: "/sounds/eshop/charge-money.wav", volume: 0.55 },
+    slideLeft: { src: "/sounds/eshop/slide-left.wav", volume: 0.45 },
+    slideRight: { src: "/sounds/eshop/slide-right.wav", volume: 0.45 },
+    iconSelect: { src: "/sounds/eshop/icon-select.wav", volume: 0.3 },
+    codeOk: { src: "/sounds/eshop/code-ok.wav", volume: 0.55 },
+    radio: { src: "/sounds/eshop/radio.wav", volume: 0.45 },
+    setStar: { src: "/sounds/eshop/set-star.wav", volume: 0.5 },
+    vote: { src: "/sounds/eshop/vote.wav", volume: 0.55 },
+    waitEnd: { src: "/sounds/eshop/wait-end.wav", volume: 0.45 },
+    numUp: { src: "/sounds/eshop/num-up.wav", volume: 0.4 },
+    numDown: { src: "/sounds/eshop/num-down.wav", volume: 0.4 },
 };
 
 const keyboardSample = (n) => `/sounds/keyboard/Sample_${n}.wav`;
@@ -275,7 +302,11 @@ export function attachGlobalSounds() {
     let lastHoverTarget = null;
     document.addEventListener("mouseover", (e) => {
         const el = e.target.closest("button, a, .card.hoverable, [data-hover]");
-        if (el && el !== lastHoverTarget && !el.disabled) hover();
+        if (el && el !== lastHoverTarget && !el.disabled) {
+            // data-hover-sfx picks another hover sound, like the eShop blip on shelf tiles.
+            if (el.dataset.hoverSfx) play(el.dataset.hoverSfx);
+            else hover();
+        }
         lastHoverTarget = el;
     });
     document.addEventListener(
@@ -288,8 +319,22 @@ export function attachGlobalSounds() {
         },
         true
     );
+    // Number fields tick up or down when stepped with the arrows or the spin buttons.
+    let lastTyped = 0;
+    const numbers = new WeakMap();
+    document.addEventListener("focusin", (e) => e.target instanceof HTMLInputElement && e.target.type === "number" && numbers.set(e.target, Number(e.target.value)));
+    document.addEventListener("input", (e) => {
+        const t = e.target;
+        if (!(t instanceof HTMLInputElement) || t.type !== "number") return;
+        const before = numbers.get(t);
+        const now = Number(t.value);
+        numbers.set(t, now);
+        if (performance.now() - lastTyped < 80 || before === undefined || now === before) return;
+        play(now > before ? "numUp" : "numDown");
+    });
     document.addEventListener("keydown", (e) => {
         const t = e.target;
+        if (e.key.length === 1 || e.key === "Backspace" || e.key === "Delete") lastTyped = performance.now();
         if (!(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement)) return;
         if (e.key === "Backspace") play("keyBack");
         else if (e.key === "Enter") play("keyOk");

@@ -1,0 +1,488 @@
+/* Extra styles for the React version. The look comes from /css/fbay.css; this only makes room
+   for the animations (motion draws them, so the stylesheet's own pop-ins are switched off). */
+
+/* Each screen is one page that slides in and out. */
+.page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.page > main#view {
+    flex: 1;
+}
+
+/* motion animates these, so the stylesheet's CSS animations would play twice. */
+.overlay,
+.dialog,
+.toast,
+.drawer {
+    animation: none;
+}
+
+/* The highlight behind the current menu item and tab slides from one to the next. */
+.navlink,
+.tab {
+    position: relative;
+    isolation: isolate;
+}
+
+.navlink.active,
+.tabs .tab.active {
+    background: transparent;
+    box-shadow: none;
+}
+
+.nav-pill,
+.tab-pill {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 999px;
+    background: var(--wii-pill);
+    box-shadow:
+        inset 0 0 0 2px var(--wii-edge-hover),
+        var(--wii-drop);
+}
+
+:root[data-theme="dark"] .navlink.active,
+:root[data-theme="dark"] .tabs .tab.active {
+    background: transparent;
+}
+
+:root[data-theme="dark"] .nav-pill,
+:root[data-theme="dark"] .tab-pill {
+    background: #3a3150;
+}
+
+.nav-text,
+.tab-text {
+    position: relative;
+}
+
+/* PIN dots pop in one at a time instead of the stylesheet's ● character. */
+.pin-display span.filled::after {
+    content: none;
+}
+
+.pin-dot {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+/* The check mark on "Done!" pop-ups draws itself. */
+.done-mark {
+    display: block;
+    margin: 0 auto 6px;
+}
+
+.done-mark circle {
+    stroke: #8fd17c;
+}
+
+.done-mark path {
+    stroke: #43b02a;
+}
+
+/* Like the Wii Shop: whatever the pointer is on gets a soft glow that breathes in and out. */
+.btn:not(:disabled):hover,
+.icon-btn:hover,
+.wii-tile:hover,
+.wii-wide:hover,
+.wii-pill-btn:hover,
+.wii-foot-btn:hover,
+.card.hoverable:hover,
+.shelf .mini-card:hover {
+    animation: hover-glow 1.2s ease-in-out infinite alternate;
+}
+
+.dt-btn:hover {
+    animation: hover-glow-filled 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes hover-glow {
+    from {
+        box-shadow:
+            var(--wii-bevel),
+            0 0 0 2px rgba(165, 101, 238, 0.22),
+            0 3px 8px rgba(60, 40, 90, 0.14);
+    }
+
+    to {
+        box-shadow:
+            var(--wii-bevel),
+            0 0 0 6px rgba(165, 101, 238, 0.3),
+            0 0 20px 3px rgba(165, 101, 238, 0.28);
+    }
+}
+
+@keyframes hover-glow-filled {
+    from {
+        box-shadow:
+            inset 0 0 0 2px rgba(255, 255, 255, 0.5),
+            0 0 0 2px rgba(165, 101, 238, 0.25);
+    }
+
+    to {
+        box-shadow:
+            inset 0 0 0 2px rgba(255, 255, 255, 0.5),
+            0 0 0 7px rgba(165, 101, 238, 0.3),
+            0 0 22px 4px rgba(165, 101, 238, 0.3);
+    }
+}
+
+/* The last minute of an auction pulses red. */
+.countdown.pulse {
+    display: inline-block;
+    animation: count-pulse 1s ease-in-out infinite;
+}
+
+@keyframes count-pulse {
+    50% {
+        transform: scale(1.12);
+    }
+}
+
+/* The Buy button breathes, like the Wii Shop's highlighted button. */
+.glow-pulse {
+    animation: buy-glow 1.8s ease-in-out infinite;
+}
+
+@keyframes buy-glow {
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(155, 77, 234, 0.35);
+    }
+
+    50% {
+        box-shadow: 0 0 0 10px rgba(155, 77, 234, 0);
+    }
+}
+
+/* The loading screen is drawn by React, so it isn't a direct child of <body>. */
+html:has(.splash:not(.done)),
+html:has(.splash:not(.done)) body {
+    overflow: hidden;
+}
+
+/* Sell wizard: the steps slide sideways, so the page clips them. */
+.sell-steps {
+    position: relative;
+    overflow-x: clip;
+}
+
+.photo-note {
+    margin: 0;
+}
+
+/* "Not moved yet" pages link to the classic version. */
+.classic-note {
+    max-width: 560px;
+    margin: 40px auto;
+    text-align: center;
+}
+
+.classic-note .ico {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--accent);
+}
+
+/* Only one tab strip on My Fbay can scroll sideways on phones. */
+.my-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.my-tabs .tabs {
+    flex-wrap: nowrap;
+}
+
+
+
+/* My Fbay, Bidding: a "Winning" or "Outbid" badge on each auction. */
+.bid-state-row {
+    position: relative;
+}
+
+.bid-state {
+    position: absolute;
+    top: -9px;
+    left: 16px;
+    z-index: 2;
+    padding: 2px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15);
+}
+
+.bid-state.winning {
+    background: var(--good);
+}
+
+.bid-state.outbid {
+    background: var(--bad);
+}
+
+.mascot-sprite {
+    display: block;
+    user-select: none;
+}
+
+/* Pop-ups: the mascot peeks over the top edge from behind. */
+.dialog-wrap {
+    position: relative;
+    display: flex;
+    justify-content: center;
+}
+
+.dialog-wrap > .dialog {
+    position: relative;
+    z-index: 1;
+}
+
+.mascot-peek {
+    position: absolute;
+    top: -50px;
+    right: 34px;
+    z-index: 0;
+}
+
+/* "Your item is on its way": cubes fill the item while the mascot peeks out from behind it. */
+.fill-anim {
+    position: relative;
+    width: 240px;
+    height: 176px;
+    margin: 6px auto 2px;
+}
+
+.fill-peek {
+    position: absolute;
+    left: 70px;
+    top: 34px;
+    z-index: 0;
+}
+
+.fill-box {
+    position: absolute;
+    left: 30px;
+    top: 12px;
+    width: 160px;
+    height: 150px;
+    z-index: 1;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 8px 20px rgba(60, 30, 100, 0.18);
+}
+
+.fill-box > .art {
+    width: 100%;
+    height: 100%;
+    border-radius: 18px;
+}
+
+.fill-cubes {
+    position: absolute;
+    inset: 8px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 4px;
+}
+
+.fill-cubes i {
+    border-radius: 7px;
+    box-shadow:
+        inset 0 -4px 0 rgba(0, 0, 0, 0.14),
+        inset 0 3px 0 rgba(255, 255, 255, 0.45);
+    transform-origin: 50% 100%;
+}
+
+/* Home: the scrolling ticker, the Spotlight banner and the sliding shelves (3DS eShop style). */
+.ticker {
+    position: relative;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--wii-pill);
+    box-shadow: inset 0 0 0 2px var(--wii-edge);
+    padding: 8px 0;
+    font-size: 15px;
+    color: var(--accent-deep);
+    white-space: nowrap;
+    mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+
+.ticker-track {
+    display: inline-flex;
+    gap: 48px;
+    padding-left: 100%;
+}
+
+.ticker-track span b {
+    font-weight: 700;
+}
+
+:root[data-theme="dark"] .ticker {
+    background: #2b2638;
+    color: #e3d2fb;
+}
+
+.spotlight {
+    position: relative;
+    display: grid;
+    grid-template-columns: 220px 1fr auto;
+    align-items: center;
+    gap: 22px;
+    padding: 16px 22px 16px 16px;
+    min-height: 186px;
+    overflow: hidden;
+    text-decoration: none;
+    color: inherit;
+}
+
+.spotlight .art {
+    height: 150px;
+}
+
+.spotlight-label {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.spotlight h2 {
+    margin: 4px 0 6px;
+    font-weight: 500;
+    font-size: 26px;
+}
+
+.spotlight-dots {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.spotlight-dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #d9d0e6;
+}
+
+.spotlight-dots i.on {
+    background: var(--accent);
+}
+
+.spotlight .mascot-sprite {
+    align-self: end;
+}
+
+.shelf {
+    position: relative;
+}
+
+.shelf-viewport {
+    overflow: hidden;
+    padding: 8px 6px 14px;
+    margin: 0 -6px;
+}
+
+.shelf-track {
+    display: flex;
+    gap: 14px;
+    width: max-content;
+    cursor: grab;
+    touch-action: pan-y;
+}
+
+.shelf-track:active {
+    cursor: grabbing;
+}
+
+.shelf-track .mini-card {
+    width: 168px;
+    flex: none;
+}
+
+.shelf-arrow {
+    position: absolute;
+    top: calc(50% - 22px);
+    z-index: 2;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 2px solid var(--wii-edge);
+    background: #fff;
+    color: var(--accent);
+    font-size: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--wii-drop);
+}
+
+.shelf-arrow.left {
+    left: -18px;
+}
+
+.shelf-arrow.right {
+    right: -18px;
+}
+
+:root[data-theme="dark"] .shelf-arrow {
+    background: #2b2638;
+}
+
+@media (max-width: 700px) {
+    .spotlight {
+        grid-template-columns: 110px 1fr;
+    }
+
+    .spotlight .art {
+        height: 90px;
+    }
+
+    .spotlight .mascot-sprite {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn:hover,
+    .icon-btn:hover,
+    .wii-tile:hover,
+    .wii-wide:hover,
+    .wii-pill-btn:hover,
+    .wii-foot-btn:hover,
+    .card.hoverable:hover,
+    .dt-btn:hover,
+    .countdown.pulse,
+    .glow-pulse {
+        animation: none;
+    }
+}
+
+/* Toasts sit below the top bar so they never cover its buttons. */
+#toasts {
+    top: 78px;
+}
+
+.shelf-track a,
+.shelf-track img {
+    -webkit-user-drag: none;
+    user-select: none;
+}
+
+@keyframes ticker {
+    to {
+        transform: translateX(-100%);
+    }
+}

@@ -328,17 +328,18 @@ export function toast(title, text = "", opts = {}) {
  * @param {string} [opts.body] - HTML.
  * @param {{label: string, value: any, primary?: boolean, danger?: boolean}[]} [opts.actions]
  * @param {boolean} [opts.left] - Left-align the content (forms).
+ * @param {string} [opts.className] - Extra class for the dialog box.
  * @param {(root: HTMLElement, close: (v: any) => void) => void} [opts.onMount]
  * @param {boolean} [opts.dismissable]
  * @param {string} [opts.sound]
  * @returns {Promise<any>}
  */
-export function dialog({ title = "", body = "", actions = [{ label: "OK", value: true, primary: true }], left = false, onMount, dismissable = true, sound = "open" }) {
+export function dialog({ title = "", body = "", actions = [{ label: "OK", value: true, primary: true }], left = false, className = "", onMount, dismissable = true, sound = "open" }) {
     return new Promise((resolve) => {
         const overlay = document.createElement("div");
         overlay.className = "overlay";
         overlay.innerHTML = `
-            <div class="dialog${left ? " left" : ""}" role="dialog" aria-modal="true">
+            <div class="dialog${left ? " left" : ""}${className ? ` ${className}` : ""}" role="dialog" aria-modal="true">
                 ${title ? `<h2>${esc(title)}</h2>` : ""}
                 <div class="dialog-body">${body}</div>
                 ${actions.length ? `<div class="actions">${actions.map((a, i) => `<button class="btn${a.primary ? " primary" : ""}${a.danger ? " danger" : ""}" data-i="${i}">${esc(a.label)}</button>`).join("")}</div>` : ""}
@@ -392,14 +393,36 @@ export async function confirm(title, bodyHtml, yes = "Yes", no = "No") {
 }
 
 /**
- * Show an error dialog.
+ * A six-digit error code, like the Wii Shop Channel's: the HTTP status (000 when Fbay couldn't be
+ * reached, 999 for a problem in the page itself) and three digits from the message, so the same
+ * problem always shows the same code and people can tell an admin which one they saw.
+ * @param {number|undefined} status
  * @param {string} message
+ * @returns {string}
+ */
+export function errorCode(status, message) {
+    const s = status === undefined || status === null ? 999 : Math.min(Math.max(Math.trunc(Number(status)) || 0, 0), 999);
+    return String(s).padStart(3, "0") + String(hash(message) % 1000).padStart(3, "0");
+}
+
+/**
+ * Show an error popup in red, like the Wii Shop Channel's. Pass the Error itself (from api())
+ * to show its error code too; a plain message (like "Enter a bid") shows without one.
+ * @param {Error|string} error
  * @param {string} [title]
  * @returns {Promise<void>}
  */
-export async function errorDialog(message, title = "An error has occurred.") {
+export async function errorDialog(error, title = "") {
+    const message = typeof error === "string" ? error : error?.message || "Something went wrong.";
+    const code = typeof error === "string" ? "" : errorCode(error?.status, message);
     play("errorPopup");
-    await dialog({ title, body: `<p>${esc(message)}</p>`, actions: [{ label: "OK", value: true, primary: true }], sound: null });
+    await dialog({
+        title,
+        className: "error-dialog",
+        body: `${code ? `<p class="error-code">Error Code: ${code}</p>` : ""}<p class="error-text">${esc(message)}</p>`,
+        actions: [{ label: "OK", value: true }],
+        sound: null,
+    });
 }
 
 /**

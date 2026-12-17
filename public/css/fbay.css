@@ -5,6 +5,15 @@
     --accent-deep: #5b1aa6;
     --accent-soft: #e5d3fa;
     --accent-glow: rgba(155, 77, 234, 0.4);
+    /* Wii Shop Channel shapes, in Fbay purple: thin soft rims, pale grey-white fills, a white inner edge. */
+    --wii-edge: #c9a9f0;
+    --wii-edge-hover: #a565ee;
+    --wii-fill: linear-gradient(#ffffff 0%, #fbfafd 45%, #eeebf3 100%);
+    --wii-fill-hover: linear-gradient(#ffffff 0%, #f8f3fe 45%, #ebe2f8 100%);
+    --wii-pill: linear-gradient(#f9f5fe 0%, #efe6fb 55%, #e4d6f7 100%);
+    --wii-bevel: inset 0 0 0 2px rgba(255, 255, 255, 0.9), inset 0 -3px 6px rgba(120, 100, 150, 0.08);
+    --wii-drop: 0 2px 5px rgba(60, 40, 90, 0.13);
+    --wii-hover-glow: 0 0 0 3px rgba(165, 101, 238, 0.28), 0 3px 8px rgba(60, 40, 90, 0.15);
     --wii-grey: #8c8c8c;
     --wii-text: #4a4a4a;
     --wii-text-light: #8a8a8a;
@@ -148,20 +157,22 @@ button {
     padding: 8px 16px;
     border-radius: 999px;
     font-size: 17px;
-    font-weight: 700;
-    color: #555;
+    font-weight: 500;
+    color: #666;
     text-decoration: none;
     white-space: nowrap;
 }
 
 .navlink:hover {
-    background: var(--accent-soft);
+    background: var(--wii-pill);
     color: var(--accent-deep);
+    box-shadow: inset 0 0 0 2px var(--wii-edge);
 }
 
 .navlink.active {
-    background: var(--accent);
-    color: #fff;
+    background: var(--wii-pill);
+    color: var(--accent-deep);
+    box-shadow: inset 0 0 0 2px var(--wii-edge-hover), var(--wii-drop);
 }
 
 .navlink.signin {
@@ -186,9 +197,10 @@ button {
 }
 
 .pagehead .page-title {
-    font-size: 28px;
-    font-weight: 600;
-    color: #555;
+    font-size: 30px;
+    font-weight: 400;
+    color: var(--accent);
+    letter-spacing: 0.01em;
     margin: 0;
     flex: 1;
     min-width: 0;
@@ -248,7 +260,7 @@ main#view {
 .points .amount {
     color: var(--accent);
     font-size: 26px;
-    font-weight: 700;
+    font-weight: 400;
 }
 
 .points .label {
@@ -280,17 +292,14 @@ main#view {
 /* Buttons */
 .btn {
     appearance: none;
-    border: 3px solid var(--accent);
-    background: linear-gradient(#ffffff 0%, #ffffff 55%, #f6effe 100%);
+    border: 2px solid var(--wii-edge);
+    background: var(--wii-fill);
     color: var(--wii-text);
     border-radius: var(--radius);
     padding: 12px 26px;
     font-size: 19px;
-    font-weight: 600;
-    box-shadow:
-        0 3px 0 rgba(91, 26, 166, 0.18),
-        0 6px 14px rgba(0, 0, 0, 0.08),
-        inset 0 -4px 8px rgba(155, 77, 234, 0.08);
+    font-weight: 500;
+    box-shadow: var(--wii-bevel), var(--wii-drop);
     transition:
         transform 0.08s ease,
         box-shadow 0.15s ease,
@@ -306,10 +315,9 @@ main#view {
 
 .btn:hover,
 .btn:focus-visible {
-    border-color: var(--accent-dark);
-    box-shadow:
-        0 0 0 5px var(--accent-glow),
-        0 6px 14px rgba(0, 0, 0, 0.1);
+    border-color: var(--wii-edge-hover);
+    background: var(--wii-fill-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
     outline: none;
 }
 
@@ -326,8 +334,9 @@ main#view {
     font-size: 26px;
     padding: 18px 40px;
     min-height: 78px;
-    border-width: 4px;
-    border-radius: 20px;
+    border-width: 2px;
+    border-radius: 18px;
+    font-weight: 400;
 }
 
 .btn.wide {
@@ -335,14 +344,15 @@ main#view {
 }
 
 .btn.primary {
-    background: linear-gradient(#bd8cf6 0%, #9b4dea 50%, #8636dd 51%, #9b4dea 100%);
+    background: linear-gradient(#c79bf7 0%, #a560ee 48%, #9446e6 52%, #a15bec 100%);
     color: #fff;
-    border-color: #7b2fd0;
-    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+    border-color: #8a3fe0;
+    text-shadow: 0 1px 1px rgba(60, 20, 110, 0.3);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35), var(--wii-drop);
 }
 
 .btn.danger {
-    border-color: #f0857d;
+    border-color: #f0a9a3;
     color: #c0392b;
 }
 
@@ -351,7 +361,7 @@ main#view {
     padding: 6px 14px;
     min-height: 38px;
     border-width: 2px;
-    border-radius: 11px;
+    border-radius: 999px;
 }
 
 .btn.back {
@@ -365,13 +375,13 @@ main#view {
     width: 62px;
     height: 62px;
     border-radius: 14px;
-    border: 3px solid var(--accent);
-    background: #fff;
+    border: 2px solid var(--wii-edge);
+    background: var(--wii-fill);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
     transition:
         box-shadow 0.15s,
         transform 0.08s;
@@ -405,9 +415,8 @@ main#view {
 }
 
 .arrow-btn:hover {
-    box-shadow:
-        0 0 0 5px var(--accent-glow),
-        0 4px 10px rgba(0, 0, 0, 0.1);
+    border-color: var(--wii-edge-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
 }
 
 .arrow-btn:active {
@@ -423,8 +432,8 @@ main#view {
     width: 46px;
     height: 46px;
     border-radius: 12px;
-    border: 3px solid var(--accent);
-    background: #fff;
+    border: 2px solid var(--wii-edge);
+    background: var(--wii-fill);
     font-size: 22px;
     font-weight: 800;
     color: var(--accent);
@@ -432,15 +441,14 @@ main#view {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
     transition: box-shadow 0.15s;
     padding: 0;
 }
 
 .icon-btn:hover {
-    box-shadow:
-        0 0 0 5px var(--accent-glow),
-        0 4px 10px rgba(0, 0, 0, 0.1);
+    border-color: var(--wii-edge-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
 }
 
 .icon-btn svg {
@@ -472,9 +480,10 @@ main#view {
     display: grid;
     grid-template-columns: 1fr;
     gap: 14px;
-    border: 3px solid var(--accent-soft);
+    border: 2px solid #ddd3ea;
     border-radius: 18px;
-    background: rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.7);
+    box-shadow: inset 0 2px 6px rgba(60, 40, 90, 0.06);
     padding: 12px;
 }
 
@@ -485,10 +494,10 @@ main#view {
 }
 
 .card {
-    background: #fff;
-    border: 3px solid var(--accent);
+    background: var(--wii-fill);
+    border: 2px solid var(--wii-edge);
     border-radius: var(--radius);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.06);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
     transition:
         box-shadow 0.15s,
         transform 0.15s;
@@ -497,9 +506,8 @@ main#view {
 
 .card.hoverable:hover,
 .card.hoverable:focus-visible {
-    box-shadow:
-        0 0 0 6px var(--accent-glow),
-        0 6px 16px rgba(0, 0, 0, 0.1);
+    border-color: var(--wii-edge-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
     outline: none;
 }
 
@@ -786,7 +794,7 @@ a.type-chip.tag {
     padding: 16px 22px 12px;
 }
 
-/* Home menu */
+/* Home menu, laid out like the Wii Shop Channel's main menu. */
 .home {
     display: flex;
     flex-direction: column;
@@ -795,53 +803,285 @@ a.type-chip.tag {
     padding-top: 6px;
 }
 
-.home .logo {
-    width: min(380px, 70vw);
-    height: auto;
-    filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.08));
+/* The home menu and checkout show your digipogs in their own bottom row, so the page's bottom bar steps aside. */
+body:has(.wii-menu) .bottombar,
+body:has(.co-wii) .bottombar {
+    display: none;
 }
 
-.home .tagline {
-    margin: -8px 0 4px;
+.wii-menu {
+    width: min(900px, 100%);
+    display: grid;
+    gap: 22px;
+}
+
+.wii-menu-head {
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+    padding: 0 6px 12px;
+    border-bottom: 4px dotted #cdc7d6;
+}
+
+.wii-menu-title {
+    margin: 0;
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    font-size: 40px;
+    font-weight: 400;
+    line-height: 1;
+    color: var(--accent);
+}
+
+.wii-menu-logo {
+    height: 54px;
+    width: auto;
+    display: block;
+}
+
+.wii-menu-title span {
+    padding-bottom: 2px;
+}
+
+.wii-menu-hello {
+    flex: 1;
+    text-align: right;
     color: var(--wii-text-light);
-    font-size: 18px;
+    font-size: 16px;
+    padding-bottom: 4px;
 }
 
-.home .start {
-    width: min(560px, 100%);
+.wii-menu-mascot {
+    width: 54px;
+    height: auto;
 }
 
-.home-grid {
+.wii-tiles {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-    width: min(760px, 100%);
+    gap: 28px;
+    padding-top: 14px;
 }
 
-.home-tile {
+.wii-tile,
+.wii-wide,
+.wii-foot-btn {
+    position: relative;
+    display: flex;
     flex-direction: column;
-    min-height: 130px;
-    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    border: 2px solid var(--wii-edge);
+    border-radius: 12px;
+    background: var(--wii-fill);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
+    color: var(--wii-text);
+    font-family: inherit;
+    font-size: 21px;
+    text-decoration: none;
+    transition:
+        box-shadow 0.15s,
+        border-color 0.15s,
+        transform 0.08s;
+}
+
+.wii-tile {
+    min-height: 190px;
+    padding: 22px 12px 18px;
+}
+
+.wii-tile:hover,
+.wii-tile:focus-visible,
+.wii-wide:hover,
+.wii-wide:focus-visible,
+.wii-foot-btn:hover,
+.wii-foot-btn:focus-visible {
+    border-color: var(--wii-edge-hover);
+    background: var(--wii-fill-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
+    outline: none;
+}
+
+.wii-tile:active,
+.wii-wide:active,
+.wii-foot-btn:active,
+.wii-pill-btn:active {
+    transform: scale(0.98);
+}
+
+/* A rounded block of colour behind each tile's picture, like the Wii Shop's controller icons. */
+.wii-tile-icon {
+    display: grid;
+    place-items: center;
+    width: 120px;
+    height: 84px;
+    border-radius: 24px;
+    background: linear-gradient(#b67af3, var(--accent));
+    color: #fff;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.wii-tile-icon .svg-icon {
+    stroke-width: 2.2;
+}
+
+/* The caption bubble that pops up over a tile while it's pointed at. */
+.wii-tip {
+    position: absolute;
+    top: -22px;
+    left: 50%;
+    transform: translate(-50%, 6px);
+    padding: 7px 18px;
+    border-radius: 999px;
+    border: 2px solid var(--wii-edge-hover);
+    background: linear-gradient(#f4ebfe, #e1cdf9);
+    color: var(--wii-text);
+    font-size: 15px;
+    white-space: nowrap;
+    box-shadow: var(--wii-drop);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+        opacity 0.15s,
+        transform 0.15s;
+}
+
+.wii-tile:hover .wii-tip,
+.wii-tile:focus-visible .wii-tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+.wii-wide {
+    justify-self: center;
+    width: min(460px, 100%);
+    min-height: 92px;
+}
+
+.wii-pills {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+}
+
+.wii-pill-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 72px;
+    padding: 8px 20px;
+    border-radius: 999px;
+    border: 2px solid var(--wii-edge);
+    background: var(--wii-pill);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
+    color: var(--wii-text);
+    font-size: 20px;
+    text-align: center;
+    text-decoration: none;
+    transition:
+        box-shadow 0.15s,
+        border-color 0.15s,
+        transform 0.08s;
+}
+
+.wii-pill-btn:hover,
+.wii-pill-btn:focus-visible {
+    border-color: var(--wii-edge-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
+    outline: none;
+}
+
+.wii-menu-foot {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 24px;
+    padding-top: 16px;
+    border-top: 4px dotted #cdc7d6;
+}
+
+.wii-foot-btn {
+    min-height: 64px;
     font-size: 19px;
+    cursor: pointer;
 }
 
-.home-tile .ico {
-    line-height: 1;
+.wii-menu-foot .points {
+    min-width: 140px;
 }
 
-.home-tile small {
-    font-weight: 400;
-    font-size: 13px;
-    color: var(--wii-text-light);
+@media (max-width: 680px) {
+    .wii-tiles,
+    .wii-pills {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .wii-tile {
+        min-height: 0;
+        flex-direction: row;
+        justify-content: flex-start;
+        padding: 12px 16px;
+    }
+
+    .wii-tile-icon {
+        width: 76px;
+        height: 56px;
+        border-radius: 16px;
+    }
+
+    .wii-tip {
+        display: none;
+    }
+
+    .wii-wide {
+        min-height: 64px;
+    }
+
+    .wii-pill-btn {
+        min-height: 54px;
+    }
+
+    .wii-menu-hello,
+    .wii-menu-mascot {
+        display: none;
+    }
+
+    .wii-menu-foot {
+        gap: 10px;
+    }
+}
+
+:root[data-theme="dark"] .wii-tile,
+:root[data-theme="dark"] .wii-wide,
+:root[data-theme="dark"] .wii-foot-btn {
+    background: linear-gradient(#2e2840, #262133);
+    color: #ece8f4;
+}
+
+:root[data-theme="dark"] .wii-pill-btn,
+:root[data-theme="dark"] .wii-tip {
+    color: #ece8f4;
+}
+
+:root[data-theme="dark"] .wii-tip {
+    background: #3e3358;
+}
+
+:root[data-theme="dark"] .wii-menu-head,
+:root[data-theme="dark"] .wii-menu-foot {
+    border-color: #3d3650;
 }
 
 .ending-strip {
-    width: min(760px, 100%);
+    width: min(900px, 100%);
 }
 
 .section-title {
     font-size: 22px;
-    font-weight: 600;
+    font-weight: 400;
     color: #666;
     margin: 6px 0 10px;
     display: flex;
@@ -852,7 +1092,7 @@ a.type-chip.tag {
 .section-title::after {
     content: "";
     flex: 1;
-    border-top: 3px dotted #d0d0d0;
+    border-top: 3px dotted #c9c3d2;
 }
 
 .mini-grid {
@@ -899,27 +1139,27 @@ a.type-chip.tag {
 .tabs {
     display: inline-flex;
     gap: 6px;
-    background: #ececec;
-    padding: 5px;
-    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.7);
+    padding: 4px;
+    border-radius: 999px;
+    border: 2px solid #ddd3ea;
+    box-shadow: inset 0 2px 5px rgba(60, 40, 90, 0.07);
 }
 
 .tab {
     border: none;
     background: transparent;
-    padding: 9px 16px;
-    border-radius: 12px;
+    padding: 9px 18px;
+    border-radius: 999px;
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 500;
     color: #777;
 }
 
 .tab.active {
-    background: #fff;
+    background: var(--wii-pill);
     color: var(--accent-deep);
-    box-shadow:
-        0 0 0 2px var(--accent),
-        0 2px 6px rgba(0, 0, 0, 0.1);
+    box-shadow: inset 0 0 0 2px var(--wii-edge-hover), var(--wii-drop);
 }
 
 .tab:hover:not(.active) {
@@ -929,13 +1169,14 @@ a.type-chip.tag {
 .field,
 select.field,
 textarea.field {
-    border: 3px solid #d3d3d3;
+    border: 2px solid #d6d0de;
     border-radius: 12px;
     padding: 10px 14px;
     font-size: 17px;
     font-family: inherit;
     color: var(--wii-text);
     background: #fff;
+    box-shadow: inset 0 2px 4px rgba(60, 40, 90, 0.07);
     outline: none;
     transition:
         border-color 0.15s,
@@ -944,8 +1185,8 @@ textarea.field {
 }
 
 .field:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 4px var(--accent-glow);
+    border-color: var(--wii-edge-hover);
+    box-shadow: inset 0 2px 4px rgba(60, 40, 90, 0.07), 0 0 0 3px rgba(165, 101, 238, 0.25);
 }
 
 .search-box {
@@ -973,17 +1214,10 @@ textarea.field {
     width: 100%;
 }
 
-/* Listing detail */
-.detail {
-    display: grid;
-    grid-template-columns: minmax(260px, 380px) 1fr;
-    gap: 24px;
-    align-items: start;
-}
-
 .panel {
-    background: #fff;
-    border: 3px solid var(--accent-soft);
+    background: var(--wii-fill);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
+    border: 2px solid var(--wii-edge);
     border-radius: 18px;
     padding: 18px 20px;
 }
@@ -997,26 +1231,6 @@ textarea.field {
     font-size: 19px;
     color: #666;
     font-weight: 600;
-}
-
-.detail h2 {
-    font-size: 30px;
-    margin: 0 0 6px;
-    color: #444;
-    font-weight: 600;
-}
-
-.big-price {
-    font-size: 40px;
-    font-weight: 700;
-    color: #333;
-    line-height: 1.1;
-}
-
-.big-price small {
-    font-size: 19px;
-    color: #777;
-    font-weight: 500;
 }
 
 .muted {
@@ -1348,7 +1562,7 @@ table.simple th {
 
 .dialog {
     background: #fff;
-    border: 4px solid var(--accent);
+    border: 2px solid var(--wii-edge);
     border-radius: 24px;
     padding: 30px 34px 26px;
     width: min(560px, 92vw);
@@ -1422,7 +1636,7 @@ table.simple th {
     width: 40px;
     height: 50px;
     border-radius: 10px;
-    border: 3px solid #d5d5d5;
+    border: 2px solid #d6d0de;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1504,7 +1718,7 @@ table.simple th {
 .progress {
     height: 22px;
     border-radius: 999px;
-    border: 3px solid var(--accent);
+    border: 2px solid var(--wii-edge);
     overflow: hidden;
     background: #fff;
     margin: 18px 10px 4px;
@@ -1531,7 +1745,7 @@ table.simple th {
 
 .toast {
     background: #fff;
-    border: 3px solid var(--accent);
+    border: 2px solid var(--wii-edge);
     border-radius: 16px;
     padding: 12px 16px;
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
@@ -1565,7 +1779,7 @@ table.simple th {
     overflow-y: auto;
     z-index: 40;
     background: #fff;
-    border: 3px solid var(--accent);
+    border: 2px solid var(--wii-edge);
     border-radius: 18px;
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.16);
     padding: 10px;
@@ -1638,7 +1852,6 @@ table.simple th {
     width: 96px;
     margin-bottom: 4px;
 }
-
 
 .splash .wii-spinner {
     margin: 0 auto;
@@ -1802,10 +2015,6 @@ table.simple th {
 }
 
 @media (max-width: 820px) {
-    .detail {
-        grid-template-columns: 1fr;
-    }
-    .home-grid,
     .type-pick {
         grid-template-columns: 1fr 1fr;
     }
@@ -1903,7 +2112,7 @@ table.simple th {
     height: 98px;
     border-radius: 12px;
     overflow: hidden;
-    border: 3px solid var(--accent-soft);
+    border: 2px solid var(--wii-edge);
 }
 
 .photo-slot img {
@@ -2276,6 +2485,11 @@ table.simple th {
     --wii-line: #3d3650;
     --wii-bg: #17141f;
     --wii-panel: #231f2e;
+    --wii-edge: #5a4880;
+    --wii-edge-hover: #a970f0;
+    --wii-pill: linear-gradient(#3e3358 0%, #352b4d 100%);
+    --wii-bevel: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --wii-drop: 0 3px 8px rgba(0, 0, 0, 0.35);
 }
 
 :root[data-theme="dark"] body {
@@ -2293,9 +2507,8 @@ table.simple th {
 :root[data-theme="dark"] .pagehead .page-title,
 :root[data-theme="dark"] .listing-card .title,
 :root[data-theme="dark"] .listing-card .price,
-:root[data-theme="dark"] .detail h2,
 :root[data-theme="dark"] .dialog h2,
-:root[data-theme="dark"] .big-price {
+:root[data-theme="dark"] .dt-price {
     color: #f3effa;
 }
 
@@ -2307,7 +2520,6 @@ table.simple th {
 :root[data-theme="dark"] .mini-card .p,
 :root[data-theme="dark"] .tab,
 :root[data-theme="dark"] .panel h3,
-:root[data-theme="dark"] .big-price small,
 :root[data-theme="dark"] .type-pick .btn small,
 :root[data-theme="dark"] .form-grid label,
 :root[data-theme="dark"] .photos-label,
@@ -2393,6 +2605,15 @@ table.simple th {
 :root[data-theme="dark"] .tab.active {
     background: #3a3150;
     color: #e3d2fb;
+}
+
+:root[data-theme="dark"] .navlink.active,
+:root[data-theme="dark"] .tab.active {
+    color: #ece2fd;
+}
+
+:root[data-theme="dark"] .tabs {
+    border-color: #3d3650;
 }
 
 :root[data-theme="dark"] .field,
@@ -2938,7 +3159,6 @@ table.simple th {
     font-size: 13px;
     text-align: center;
 }
-
 
 :root[data-theme="dark"] .admin-bar-track,
 :root[data-theme="dark"] .admin-estimates div {
@@ -3581,88 +3801,6 @@ img[data-still]:not(.gif-ready) {
     display: none;
 }
 
-/* Checkout page: numbered sections on the left, a sticky order summary on the right. */
-.co-steps {
-    display: flex;
-    justify-content: center;
-    gap: 0;
-    list-style: none;
-    padding: 0;
-    margin: 0 0 22px;
-    counter-reset: co-step;
-}
-
-.co-steps li {
-    counter-increment: co-step;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 700;
-    color: var(--wii-text-light);
-    padding: 0 18px;
-    position: relative;
-}
-
-.co-steps li + li::before {
-    content: "";
-    position: absolute;
-    left: -22px;
-    width: 44px;
-    border-top: 3px dotted var(--wii-line);
-}
-
-.co-steps li::after {
-    content: counter(co-step);
-    order: -1;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: 3px solid var(--wii-line);
-    background: var(--wii-panel);
-    font-size: 15px;
-}
-
-.co-steps li.done,
-.co-steps li.current {
-    color: var(--accent);
-}
-
-.co-steps li.done::after {
-    content: "✓";
-    border-color: var(--accent);
-    background: var(--accent);
-    color: #fff;
-}
-
-.co-steps li.current::after {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 4px var(--accent-glow);
-}
-
-.co-layout {
-    display: grid;
-    grid-template-columns: 1fr minmax(290px, 360px);
-    gap: 24px;
-    align-items: start;
-}
-
-.co-section {
-    display: grid;
-    grid-template-columns: 40px 1fr;
-    gap: 14px;
-}
-
-.co-section p {
-    margin: 4px 0;
-}
-
-.co-section .svg-icon {
-    vertical-align: -4px;
-    color: var(--accent);
-}
-
 .co-trading {
     display: flex;
     flex-wrap: wrap;
@@ -3676,7 +3814,7 @@ img[data-still]:not(.gif-ready) {
     align-items: center;
     gap: 10px;
     padding: 8px 14px 8px 8px;
-    border: 3px solid var(--accent-soft);
+    border: 2px solid var(--wii-edge);
     border-radius: var(--radius);
     background: var(--wii-panel);
 }
@@ -3691,64 +3829,12 @@ img[data-still]:not(.gif-ready) {
     font-size: 13px;
 }
 
-.co-trade-pog {
-    display: grid;
-    place-items: center;
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
-    background: var(--accent-soft);
-}
-
-.co-section .co-trade-pog .svg-icon {
-    vertical-align: 0;
-}
-
-.co-trade-plus {
-    font-size: 26px;
-    font-weight: 800;
-    color: var(--accent);
-}
-
-.co-num {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: #fff;
-    font-weight: 800;
-    font-size: 18px;
-}
-
-.co-seller + .co-seller {
-    margin-top: 14px;
-}
-
-.co-seller-head {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--wii-text-light);
-    padding-bottom: 6px;
-    border-bottom: 2px dotted var(--wii-line);
-}
-
-.co-seller-head a {
-    color: var(--accent);
-    text-decoration: none;
-}
-
 .co-item {
     display: grid;
     grid-template-columns: 96px 1fr auto;
     gap: 14px;
     align-items: center;
-    padding: 10px 0;
-}
-
-.co-item + .co-item {
-    border-top: 2px dotted var(--wii-line);
+    padding: 10px 18px 10px 10px;
 }
 
 .co-item .art {
@@ -3787,25 +3873,6 @@ img[data-still]:not(.gif-ready) {
     font-size: 15px;
 }
 
-.co-summary {
-    position: sticky;
-    top: 0;
-}
-
-.co-summary h3 {
-    margin-top: 18px;
-    font-size: 16px;
-}
-
-.co-place {
-    width: 100%;
-}
-
-.co-fine {
-    font-size: 13px;
-    margin: 8px 0 0;
-}
-
 .co-promo {
     display: flex;
     gap: 8px;
@@ -3821,113 +3888,11 @@ img[data-still]:not(.gif-ready) {
     text-transform: none;
 }
 
-/* An applied code: the site's soft purple, like a selected tab. */
-.co-promo.applied {
-    align-items: center;
-    padding: 10px 12px;
-    border: 3px solid var(--accent);
-    border-radius: var(--radius);
-    background: var(--accent-soft);
-}
-
-.co-promo-check {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: #fff;
-}
-
-.co-promo-text {
-    flex: 1;
-    min-width: 0;
-    line-height: 1.25;
-}
-
-.co-promo-text b {
-    display: block;
-    color: var(--accent-deep);
-    font-size: 17px;
-}
-
-.co-promo-text span {
-    font-size: 13px;
-}
-
 .co-promo-error {
     color: var(--bad);
     font-size: 14px;
     font-weight: 600;
     margin: 6px 0 0;
-}
-
-.co-totals,
-.co-split {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 15px;
-}
-
-.co-totals td,
-.co-split td {
-    padding: 5px 0;
-}
-
-.co-totals td:last-child,
-.co-split td:last-child {
-    text-align: right;
-    font-weight: 700;
-    white-space: nowrap;
-}
-
-.co-discount td {
-    color: var(--accent);
-    font-weight: 600;
-}
-
-.co-total td {
-    border-top: 2px solid var(--wii-line);
-    padding-top: 9px;
-    font-size: 20px;
-    font-weight: 800;
-    color: var(--accent-deep);
-}
-
-.co-total small {
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.co-incl td {
-    font-size: 13px;
-    color: var(--wii-text-light);
-    font-weight: 400 !important;
-}
-
-.co-split td {
-    border-bottom: 2px dotted var(--wii-line);
-}
-
-.co-balance {
-    margin-top: 14px;
-    border-radius: 12px;
-    background: var(--accent-soft);
-    padding: 10px 12px;
-    display: grid;
-    gap: 4px;
-    font-size: 15px;
-}
-
-.co-balance div {
-    display: flex;
-    justify-content: space-between;
-}
-
-.co-balance.short b:last-child {
-    color: var(--bad);
 }
 
 .co-done {
@@ -3967,21 +3932,7 @@ img[data-still]:not(.gif-ready) {
     margin-top: 16px;
 }
 
-:root[data-theme="dark"] .co-promo-text b {
-    color: #e6d4ff;
-}
-
-:root[data-theme="dark"] .co-total td {
-    color: #d9bfff;
-}
-
 @media (max-width: 860px) {
-    .co-layout {
-        grid-template-columns: 1fr;
-    }
-    .co-summary {
-        position: static;
-    }
     .co-item {
         grid-template-columns: 72px 1fr;
     }
@@ -3993,4 +3944,529 @@ img[data-still]:not(.gif-ready) {
         grid-column: 2;
         text-align: left;
     }
+}
+
+/* Checkout, laid out like the Wii Shop Channel's confirm screen: the items in a list, the
+   digipogs needed and what's left, then Back on the left and Buy on the right. */
+.co-wii {
+    width: min(860px, 100%);
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+}
+
+.co-list-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 20px;
+    color: #666;
+}
+
+.co-list-head::after {
+    content: "";
+    flex: 1;
+    border-top: 3px dotted #c9c3d2;
+}
+
+.co-review {
+    display: grid;
+    gap: 12px;
+}
+
+.co-trading {
+    justify-content: center;
+    margin: 0;
+}
+
+/* The promo code sits in the points panel, as one of its rows. */
+.co-points .co-promo {
+    padding: 4px 0 10px;
+    border-bottom: 2px dotted var(--wii-line);
+}
+
+.co-points .co-promo .field {
+    min-height: 42px;
+    padding: 6px 12px;
+    font-size: 16px;
+}
+
+.co-points .co-promo-error {
+    text-align: left;
+}
+
+.co-promo-row > span {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.co-code {
+    color: var(--accent-deep);
+    font-weight: 700;
+    font-size: 18px !important;
+}
+
+.co-promo-row .co-saved {
+    color: var(--good);
+}
+
+.co-small {
+    text-align: center;
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+}
+
+.co-small .co-fine {
+    margin: 0;
+}
+
+.co-where {
+    width: min(520px, 100%);
+    text-align: left;
+}
+
+.co-where summary {
+    text-align: center;
+}
+
+.co-points {
+    justify-self: center;
+    width: min(520px, 100%);
+    display: grid;
+    gap: 6px;
+    text-align: center;
+}
+
+.co-points-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    font-size: 18px;
+    padding: 4px 4px;
+    border-bottom: 2px dotted var(--wii-line);
+}
+
+.co-points-row b {
+    font-size: 24px;
+    font-weight: 400;
+    color: var(--accent);
+}
+
+.co-points-row.co-needed b {
+    font-size: 30px;
+}
+
+.co-points-row.co-after {
+    border-bottom: none;
+}
+
+.co-points.short .co-after b {
+    color: var(--bad);
+}
+
+.co-where summary {
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--accent-deep);
+}
+
+.co-where[open] summary {
+    margin-bottom: 8px;
+}
+
+.co-split {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+}
+
+.co-split td {
+    padding: 5px 0;
+    border-bottom: 2px dotted var(--wii-line);
+}
+
+.co-split td:last-child {
+    text-align: right;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.co-fine {
+    font-size: 13px;
+    margin: 8px 0 0;
+}
+
+.co-foot {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 18px;
+    padding-top: 16px;
+    border-top: 4px dotted #cdc7d6;
+}
+
+.co-foot .points {
+    justify-self: center;
+}
+
+.co-foot .btn {
+    min-width: 180px;
+    min-height: 64px;
+}
+
+@media (max-width: 600px) {
+    .co-foot {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .co-foot .points {
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
+
+    .co-foot .btn {
+        min-width: 0;
+    }
+}
+
+:root[data-theme="dark"] .co-foot,
+:root[data-theme="dark"] .co-list-head::after {
+    border-color: #3d3650;
+}
+
+/* Errors, in red like the Wii Shop Channel's: "Error Code: 404117" and the message. */
+.error-code,
+.error-text {
+    color: #e3342f;
+}
+
+.error-code {
+    font-size: 26px;
+    line-height: 1.2;
+}
+
+.dialog.error-dialog {
+    border-color: #f0b4b0;
+}
+
+.dialog.error-dialog .error-code {
+    margin-top: 0;
+    font-size: 26px;
+}
+
+.dialog.error-dialog .error-text {
+    font-size: 19px;
+}
+
+.dialog.error-dialog .actions .btn {
+    min-width: 200px;
+}
+
+/* The error screen: the logo heading, the error between two dotted lines, one button home. */
+.wii-error {
+    width: min(900px, 100%);
+    margin: 0 auto;
+    display: grid;
+    gap: 8px;
+}
+
+body:has(.wii-error) .bottombar {
+    display: none;
+}
+
+.wii-error-body {
+    min-height: 260px;
+    padding: 24px 6% 30px 9%;
+    color: #e3342f;
+    font-size: 21px;
+    line-height: 1.4;
+}
+
+.wii-error-body p {
+    margin: 0;
+}
+
+.wii-error-body .error-code {
+    font-size: 28px;
+}
+
+.wii-error-body .wii-error-help {
+    margin-top: 26px;
+}
+
+.wii-error-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 18px;
+    padding: 34px 0 40px;
+    border-bottom: 4px dotted #cdc7d6;
+}
+
+.wii-error-foot .wii-wide,
+.wii-error-foot .wii-foot-btn {
+    justify-self: auto;
+    width: min(320px, 100%);
+    min-height: 76px;
+}
+
+:root[data-theme="dark"] .error-code,
+:root[data-theme="dark"] .error-text,
+:root[data-theme="dark"] .wii-error-body {
+    color: #ff7b72;
+}
+
+:root[data-theme="dark"] .wii-error-foot {
+    border-color: #3d3650;
+}
+
+/* Listing page, laid out like the Wii Shop Channel's Details screen: the item in a card with a
+   tab on top, its name underneath, big two-line buttons, then Back / digipogs / More Details. */
+.dt {
+    width: min(900px, 100%);
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+}
+
+body:has(.dt) .bottombar {
+    display: none;
+}
+
+.dt-card {
+    position: relative;
+    margin-top: 16px;
+    padding: 22px 24px 12px;
+    border: 2px solid var(--wii-edge);
+    border-radius: 0 16px 16px 16px;
+    background: var(--wii-panel);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
+}
+
+/* The coloured tab on the card's top-left corner, like the Wii Shop's "WiiWare". */
+.dt-tab {
+    position: absolute;
+    left: -2px;
+    bottom: 100%;
+    padding: 3px 34px 3px 12px;
+    border-radius: 10px 22px 0 0;
+    background: linear-gradient(#b67af3, var(--accent));
+    color: #fff;
+    font-size: 15px;
+}
+
+.dt-top {
+    display: grid;
+    grid-template-columns: minmax(200px, 300px) 1fr;
+    gap: 22px;
+    align-items: start;
+}
+
+.dt-art .art.big .glyph {
+    font-size: 72px;
+}
+
+.dt-chips {
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.dt-facts .kv {
+    font-size: 17px;
+    gap: 8px 18px;
+}
+
+.dt-facts .kv dd {
+    font-weight: 400;
+}
+
+.dt-facts .kv a {
+    color: var(--accent-deep);
+    text-decoration: none;
+}
+
+.dt-title {
+    margin: 16px 0 0;
+    padding-top: 12px;
+    border-top: 2px solid var(--wii-edge);
+    text-align: center;
+    font-size: 24px;
+    font-weight: 400;
+    color: var(--accent);
+    overflow-wrap: anywhere;
+}
+
+.dt-price {
+    text-align: center;
+    font-size: 22px;
+    color: var(--wii-text-light);
+}
+
+.dt-price b {
+    font-size: 34px;
+    font-weight: 400;
+    color: var(--accent);
+}
+
+.dt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: stretch;
+    gap: 18px;
+}
+
+/* Big filled two-line buttons: what it does on top, the price underneath. */
+.dt-btn {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 230px;
+    padding: 6px;
+    border: 2px solid #8a3fe0;
+    border-radius: 12px;
+    background: linear-gradient(#bf8ef6 0%, #a35eed 50%, #9446e6 100%);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35), var(--wii-drop);
+    color: #fff;
+    font-family: inherit;
+    font-size: 23px;
+    text-shadow: 0 1px 1px rgba(60, 20, 110, 0.3);
+    transition:
+        box-shadow 0.15s,
+        transform 0.08s;
+}
+
+.dt-btn:hover,
+.dt-btn:focus-visible {
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5), var(--wii-hover-glow);
+    outline: none;
+}
+
+.dt-btn:active {
+    transform: scale(0.98);
+}
+
+.dt-btn[disabled] {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.dt-btn-top,
+.dt-btn-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 4px 16px;
+}
+
+.dt-btn-top {
+    border-bottom: 2px solid rgba(255, 255, 255, 0.6);
+}
+
+.dt-btn-bottom s {
+    font-size: 17px;
+    opacity: 0.75;
+}
+
+/* The paler style, for a side action like Make Offer. */
+.dt-btn.alt {
+    border-color: var(--wii-edge-hover);
+    background: var(--wii-pill);
+    color: var(--accent-deep);
+    text-shadow: none;
+}
+
+.dt-btn.alt .dt-btn-top {
+    border-bottom-color: var(--wii-edge);
+}
+
+.dt-bid {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+}
+
+.dt-bid .field {
+    width: 150px;
+    font-size: 22px;
+    text-align: center;
+}
+
+.dt-notes {
+    text-align: center;
+}
+
+.dt-notes p {
+    margin: 4px 0;
+}
+
+.dt-notes .check {
+    display: block;
+    max-width: 640px;
+    margin: 6px auto;
+}
+
+.dt-notes .check input {
+    vertical-align: -5px;
+    margin-right: 6px;
+}
+
+.dt-foot {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 24px;
+    padding-top: 16px;
+    border-top: 4px dotted #cdc7d6;
+}
+
+.dt-foot .points {
+    min-width: 140px;
+}
+
+.dt-more .panel + .panel {
+    margin-top: 16px;
+}
+
+@media (max-width: 700px) {
+    .dt-top {
+        grid-template-columns: 1fr;
+    }
+
+    .dt-btn {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .dt-bid {
+        flex: 1 1 100%;
+    }
+
+    .dt-bid .dt-btn {
+        flex: 1;
+    }
+
+    .dt-foot {
+        gap: 10px;
+    }
+}
+
+:root[data-theme="dark"] .dt-card {
+    background: #231f2e;
+}
+
+:root[data-theme="dark"] .dt-btn.alt {
+    color: #ece2fd;
+}
+
+:root[data-theme="dark"] .dt-foot {
+    border-color: #3d3650;
 }
