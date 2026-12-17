@@ -1,7 +1,7 @@
 // Fbay single-page app. Hash routes, Wii Shop look, sounds from sfx.js.
 import * as sfx from "./sfx.js";
 import { getSettings, updateSettings } from "./settings.js";
-import { esc, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress, payloadText } from "./ui.js";
+import { esc, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -36,12 +36,20 @@ const TYPE_LABELS = { sale: "Buy It Now", auction: "Auction", trade: "Trade" };
  * @returns {Promise<any>}
  */
 async function api(method, path, body) {
-    const res = await fetch(`/api${path}`, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : {},
-        body: body ? JSON.stringify(body) : undefined,
-        credentials: "same-origin",
-    });
+    let res;
+    try {
+        res = await fetch(`/api${path}`, {
+            method,
+            headers: body ? { "Content-Type": "application/json" } : {},
+            body: body ? JSON.stringify(body) : undefined,
+            credentials: "same-origin",
+        });
+    } catch {
+        // Status 0 means Fbay couldn't be reached at all (error code 000...).
+        const err = new Error("Fbay couldn't be reached. Check your internet connection.");
+        err.status = 0;
+        throw err;
+    }
     let data = {};
     try {
         data = await res.json();
@@ -179,7 +187,7 @@ async function secureAction({ confirmTitle, confirmBody, pinText, waitTitle, run
         return result;
     } catch (err) {
         wait.close();
-        await errorDialog(err.message);
+        await errorDialog(err);
         return null;
     }
 }
@@ -582,6 +590,35 @@ function miniCard(l) {
 
 /* Screens */
 
+/**
+ * A page that couldn't be shown, laid out like the Wii Shop Channel's error screen: the error
+ * code and message in red between two dotted lines, with a button back to the home menu.
+ * @param {Error & {status?: number}} err
+ */
+function errorScreen(err) {
+    chrome({ title: "Error", back: null, header: false });
+    const message = err?.message || "Something went wrong.";
+    // Fbay unreachable, a server problem, or a bug in the page: worth trying again.
+    const retry = !(err?.status >= 400 && err?.status < 500);
+    view.innerHTML = `<div class="wii-error" role="alert">
+        <div class="wii-menu-head">
+            <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/fbay-logo.svg" alt="fbay"><span>Marketplace</span></h1>
+        </div>
+        <div class="wii-error-body">
+            <p class="error-code">Error Code: ${errorCode(err?.status, message)}</p>
+            <p>${retry ? "An error has occurred that can't be fixed right now." : esc(message)}</p>
+            <p>${retry ? `${esc(message)} Please try again later.` : "Check the address, or go back to the home menu."}</p>
+            <p class="wii-error-help">If this keeps happening, tell an Fbay admin the error code above.</p>
+        </div>
+        <div class="wii-error-foot">
+            ${retry ? `<button class="wii-foot-btn" id="error-retry" type="button">Try Again</button>` : ""}
+            <a class="wii-wide" href="#/" data-sfx="close">Fbay Home</a>
+        </div>
+    </div>`;
+    $("#error-retry") && ($("#error-retry").onclick = () => render());
+    sfx.play("error");
+}
+
 async function renderHome() {
     chrome({ title: "Home", back: null, header: false });
     const user = state.user;
@@ -705,22 +742,26 @@ async function renderListing(id) {
     const l = await api("GET", `/listings/${id}${countView ? "?view=1" : ""}`);
     const me = state.user;
     const active = l.status === "active";
-    const canAct = active && me && !l.isSeller;
+    // Shoppers who aren't signed in see the buttons too; each one asks them to sign in first.
+    const canAct = active && !l.isSeller;
+    const goBack = () => (history.length > 1 ? history.back() : (location.hash = "#/shop"));
 
     chrome({
-        title: TYPE_LABELS[l.type],
-        back: () => (history.length > 1 ? history.back() : (location.hash = "#/shop")),
+        title: "Details",
+        back: null,
         right: me && !l.isSeller ? `<button class="btn" id="watch-btn">${l.watching ? `${icon("star", { size: 20 })} Watching` : `${icon("starOutline", { size: 20 })} Watch`}</button>` : "",
     });
 
+    // Like the Wii Shop's Details screen: big two-line buttons ("Buy It Now / 90 Digipogs") under the
+    // item, or a panel saying how the listing ended.
     let pricePanel = "";
+    let actions = "";
+    let actionNotes = "";
     if (l.status === "awaiting_payment") {
         const due = new Date(l.payBy);
         if (l.isWinner) {
-            pricePanel = `<div class="panel"><h3>You won! Time to pay</h3>
-                <div class="big-price">${fmt(l.finalPrice)} <small>Digipogs</small></div>
-                <p class="muted">Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, the sale is canceled and you're banned from Fbay for a day for shill bidding." : " or the seller can cancel the sale."}</p>
-                <button class="btn primary big" id="pay-btn" data-sfx="select">Pay Now</button></div>`;
+            actions = bigButton("pay-btn", "Pay Now", `${fmt(l.finalPrice)} Digipogs`);
+            actionNotes = `<p class="muted"><b>You won!</b> Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, the sale is canceled and you're banned from Fbay for a day for shill bidding." : " or the seller can cancel the sale."}</p>`;
         } else if (l.isSeller) {
             pricePanel = `<div class="panel"><h3>Waiting for payment</h3>
                 <p style="font-size:18px"><b>${esc(l.winner.displayName)}</b> owes <b>${pogs(l.finalPrice)}</b>. They have until ${due.toLocaleString()}.</p>
@@ -754,52 +795,40 @@ async function renderListing(id) {
               : "";
         pricePanel = `<div class="panel"><h3>This listing has ended</h3><p style="font-size:18px">${outcome}</p>${refundPart}</div>`;
     } else if (l.type === "sale") {
-        pricePanel = `<div class="panel">
-            ${l.discountPercent ? `<p class="muted" style="margin:0"><s>Regular price: ${fmt(l.originalPrice)}</s> · ${l.discountPercent}% off</p>` : ""}
-            <div class="big-price">${fmt(l.price)} <small>Digipogs</small></div>
-            ${l.quantity > 1 ? `<p class="muted">For all ${l.quantity}.</p>` : ""}
-            <div class="row" style="margin-top:14px">
-                ${canAct ? `<button class="btn primary big" id="buy-btn" data-sfx="select">Buy It Now</button>` : ""}
-                ${canAct ? cartButton(l) : ""}
-                ${canAct && l.acceptOffers ? `<button class="btn big" id="offer-btn">Make Offer</button>` : ""}
-            </div>
-            ${l.acceptOffers ? `<p class="muted">The seller is open to offers.${l.pendingOffers ? ` ${l.pendingOffers} offer${l.pendingOffers === 1 ? "" : "s"} waiting.` : ""}</p>` : ""}
-        </div>`;
+        const priceLine = l.discountPercent ? `<s>${fmt(l.originalPrice)}</s> ${fmt(l.price)} Digipogs` : `${fmt(l.price)} Digipogs`;
+        actions = canAct
+            ? `${bigButton("buy-btn", "Buy It Now", priceLine)}${cartButton(l, priceLine)}${l.acceptOffers ? bigButton("offer-btn", "Make Offer", "Name your price", { alt: true, sfx: "open" }) : ""}`
+            : `<div class="dt-price">${salePrice(l)}</div>`;
+        const notes = [
+            l.discountPercent ? `${l.discountPercent}% off the regular price.` : "",
+            l.quantity > 1 ? `For all ${l.quantity}.` : "",
+            l.acceptOffers ? `The seller is open to offers.${l.pendingOffers ? ` ${l.pendingOffers} offer${l.pendingOffers === 1 ? "" : "s"} waiting.` : ""}` : "",
+        ].filter(Boolean);
+        actionNotes = notes.length ? `<p class="muted">${notes.join(" ")}</p>` : "";
     } else if (l.type === "auction") {
-        const ends = new Date(l.endsAt);
         // A plain bid by default; ticking the box makes it a max bid (Fbay bids for you up to it).
         const winning = Boolean(me && l.highBidder?.id === me.id);
         const hasMax = Boolean(l.myMaxBid && l.myMaxBid > (l.currentBid ?? 0));
         const maxNote = winning
-            ? `<p style="margin:10px 0 0"><b style="color:var(--good)">You're winning.</b>${hasMax ? ` Your max bid is <b>${pogs(l.myMaxBid)}</b> (only you can see it).` : ""}</p>`
+            ? `<p><b style="color:var(--good)">You're winning.</b>${hasMax ? ` Your max bid is <b>${pogs(l.myMaxBid)}</b> (only you can see it).` : ""}</p>`
             : l.myMaxBid
-              ? `<p style="margin:10px 0 0"><b style="color:var(--bad)">You've been outbid.</b></p>`
+              ? `<p><b style="color:var(--bad)">You've been outbid.</b></p>`
               : "";
-        pricePanel = `<div class="panel">
-            <dl class="kv">
-                <dt>${l.currentBid != null ? "Current bid" : "Starting bid"}</dt><dd class="big-price">${fmt(l.currentBid ?? l.startPrice)} <small>Digipogs</small></dd>
-                <dt>Time left</dt><dd><span class="countdown" data-ends="${esc(l.endsAt)}">${timeLeft(l.endsAt)}</span> <span class="muted">(${ends.toLocaleString()})</span></dd>
-                <dt>Bids</dt><dd>${l.bidCount}${l.highBidder ? ` · leading: ${esc(l.highBidder.displayName)}${me && l.highBidder.id === me.id ? " (you!)" : ""}` : ""}</dd>
-            </dl>
-            ${
-                canAct
-                    ? `${maxNote}<div class="row" style="margin-top:14px">
-                    <input class="field" id="bid-amount" type="number" min="${l.nextMinBid}" step="1" value="${l.nextMinBid}" style="width:150px" aria-label="Your bid">
-                    <button class="btn primary big" id="bid-btn" data-sfx="select">Place Bid</button>
-                    ${l.price && l.bidCount === 0 ? `<button class="btn big" id="buy-btn">Buy It Now: ${fmt(l.price)}</button>${cartButton(l)}` : ""}
+        actions = canAct
+            ? `<div class="dt-bid">
+                    <input class="field" id="bid-amount" type="number" min="${l.nextMinBid}" step="1" value="${l.nextMinBid}" aria-label="Your bid">
+                    ${bigButton("bid-btn", "Place Bid", `${fmt(l.nextMinBid)} or more`)}
                 </div>
-                <label class="check" style="margin-top:10px"><input type="checkbox" id="bid-max"> Make this my max bid <span class="muted">(Fbay bids for you, only as much as it takes to keep you on top, up to this amount. Nobody else sees it.)</span></label>
+                ${l.price && l.bidCount === 0 ? `${bigButton("buy-btn", "Buy It Now", `${fmt(l.price)} Digipogs`)}${cartButton(l, `${fmt(l.price)} Digipogs`)}` : ""}`
+            : "";
+        actionNotes = canAct
+            ? `${maxNote}
+                <label class="check"><input type="checkbox" id="bid-max"> Make this my max bid <span class="muted">(Fbay bids for you, only as much as it takes to keep you on top, up to this amount. Nobody else sees it.)</span></label>
                 <p class="muted" id="bid-hint">Enter ${fmt(l.nextMinBid)} or more. Nothing is charged now. If you win, you pay when the auction ends.</p>`
-                    : ""
-            }
-        </div>`;
+            : maxNote;
     } else {
-        pricePanel = `<div class="panel">
-            <h3>Looking for</h3>
-            <p style="font-size:20px;margin:0 0 12px">${esc(l.tradeWants)}</p>
-            ${canAct ? `<button class="btn primary big" id="offer-btn" data-sfx="select">Make Trade Offer</button>` : ""}
-            ${l.pendingOffers ? `<p class="muted">${l.pendingOffers} offer${l.pendingOffers === 1 ? "" : "s"} waiting.</p>` : ""}
-        </div>`;
+        actions = canAct ? bigButton("offer-btn", "Make Trade Offer", "Offer items or digipogs", { sfx: "open" }) : "";
+        actionNotes = l.pendingOffers ? `<p class="muted">${l.pendingOffers} offer${l.pendingOffers === 1 ? "" : "s"} waiting.</p>` : "";
     }
 
     const sellerTools =
@@ -858,40 +887,73 @@ async function renderListing(id) {
             <div style="margin-top:10px"><button class="btn primary" data-submit-review disabled>Submit rating</button></div></div>`
         : "";
 
-    view.innerHTML = `<div class="detail">
-        <div class="stack">
-            <div class="gallery">
-                <div id="gallery-main">${art(l.photos.length ? { ...l.item, image: l.photos[0].url } : l.item, { big: true, qty: l.quantity, animate: true })}</div>
-                ${l.photos.length ? `<div class="photo-credit" id="gallery-credit">${photoCredit(l.photos[0])}</div>` : ""}
-                ${
-                    l.photos.length > 1
-                        ? `<div class="gallery-thumbs">${l.photos
-                              .map((p, i) => `<button class="gallery-thumb${i === 0 ? " active" : ""}" data-photo="${i}" aria-label="Photo ${i + 1}"><img src="${esc(p.thumb)}" alt=""${p.gif ? " data-still" : ""}></button>`)
-                              .join("")}</div>`
-                        : ""
-                }
+    const facts = [
+        ["Seller", `<a href="#/user/${l.seller.id}">${esc(l.seller.displayName)}</a> ${feedbackBadge(l.seller.feedback)}`],
+        ["Item", `${esc(l.item.name)}${l.quantity > 1 ? ` <span class="muted">× ${l.quantity}</span>` : ""}`],
+    ];
+    if (l.type === "auction" && active) {
+        facts.push(
+            [l.currentBid != null ? "Current bid" : "Starting bid", `<b>${pogs(l.currentBid ?? l.startPrice)}</b>`],
+            ["Time left", `<span class="countdown" data-ends="${esc(l.endsAt)}">${timeLeft(l.endsAt)}</span>`],
+            ["Bids", `${l.bidCount}${l.highBidder ? ` <span class="muted">· leading: ${esc(l.highBidder.displayName)}${me && l.highBidder.id === me.id ? " (you!)" : ""}</span>` : ""}`]
+        );
+    }
+    if (l.type === "trade") facts.push(["Looking for", esc(l.tradeWants)]);
+    facts.push(["Listed", `${ago(l.createdAt)} <span class="muted">in ${esc(CATEGORY_LABELS[l.category] || l.category)}</span>`]);
+    const chips = [l.private ? privateTag() : "", l.promoted ? promotedTag() : "", ...(l.tags || []).map((k) => tagChip(k, { link: true }))].join("");
+
+    view.innerHTML = `<div class="dt">
+        <div class="dt-card">
+            <span class="dt-tab">${TYPE_LABELS[l.type]}</span>
+            <div class="dt-top">
+                <div class="gallery dt-art">
+                    <div id="gallery-main">${art(l.photos.length ? { ...l.item, image: l.photos[0].url } : l.item, { big: true, qty: l.quantity, animate: true })}</div>
+                    ${l.photos.length ? `<div class="photo-credit" id="gallery-credit">${photoCredit(l.photos[0])}</div>` : ""}
+                    ${
+                        l.photos.length > 1
+                            ? `<div class="gallery-thumbs">${l.photos
+                                  .map((p, i) => `<button class="gallery-thumb${i === 0 ? " active" : ""}" data-photo="${i}" aria-label="Photo ${i + 1}"><img src="${esc(p.thumb)}" alt=""${p.gif ? " data-still" : ""}></button>`)
+                                  .join("")}</div>`
+                            : ""
+                    }
+                </div>
+                <div class="dt-facts">
+                    ${chips ? `<div class="row dt-chips">${chips}</div>` : ""}
+                    <dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+                </div>
             </div>
-            <div class="panel seller-line">
-                <div class="row">${avatar(l.seller.displayName, { url: l.seller.avatar })}<div><div class="muted" style="font-size:13px">Seller</div><a href="#/user/${l.seller.id}">${esc(l.seller.displayName)}</a> ${feedbackBadge(l.seller.feedback)}</div></div>
-            </div>
-            <div class="muted" style="font-size:14px">${l.views} view${l.views === 1 ? "" : "s"} · ${l.watchers} watching · Listed ${ago(l.createdAt)} · ${esc(CATEGORY_LABELS[l.category] || l.category)}</div>
+            <h2 class="dt-title">${listingTitle(l)}</h2>
         </div>
-        <div>
-            <h2>${listingTitle(l)}</h2>
-            <div class="row" style="margin-bottom:14px">${l.private ? privateTag() : ""}${l.promoted ? promotedTag() : ""}<span class="type-chip ${l.type}">${TYPE_LABELS[l.type]}</span>${l.quantity > 1 ? `<span class="chip">Quantity: ${l.quantity}</span>` : ""}<span class="chip">${esc(l.item.name)}</span>${(l.tags || []).map((k) => tagChip(k, { link: true })).join("")}</div>
-            ${pricePanel}
-            ${sellerTools}
-            ${adminTools}
-            ${offersPanel}
+        ${pricePanel}
+        ${actions ? `<div class="dt-actions">${actions}</div>` : ""}
+        ${actionNotes ? `<div class="dt-notes">${actionNotes}</div>` : ""}
+        ${sellerTools}
+        ${adminTools}
+        ${offersPanel}
+        ${feedbackPanel}
+        <div class="dt-foot">
+            <button class="wii-foot-btn" id="dt-back" type="button" data-sfx="close">Back</button>
+            ${me ? `<div class="points"><div class="amount">${fmt(state.digipogs)}</div><div class="label">Digipogs</div></div>` : "<span></span>"}
+            <button class="wii-foot-btn" id="dt-more-btn" type="button" aria-expanded="false" aria-controls="dt-more">More Details</button>
+        </div>
+        <div class="dt-more" id="dt-more" hidden>
             <div class="panel"><h3>About this item</h3>
                 ${l.description ? `<p style="white-space:pre-wrap;font-size:17px">${esc(l.description)}</p>` : ""}
                 <p class="muted" style="margin-bottom:0"><b>${esc(l.item.name)}</b>${l.item.description ? ` — ${esc(l.item.description)}` : ""}</p>
+                <p class="muted" style="font-size:14px;margin-bottom:0">${l.views} view${l.views === 1 ? "" : "s"} · ${l.watchers} watching${l.type === "auction" ? ` · Ends ${new Date(l.endsAt).toLocaleString()}` : ""}</p>
             </div>
             ${bidsPanel}
-            ${feedbackPanel}
         </div>
     </div>`;
 
+    $("#dt-back").onclick = goBack;
+    $("#dt-more-btn").onclick = () => {
+        const more = $("#dt-more");
+        more.hidden = !more.hidden;
+        $("#dt-more-btn").setAttribute("aria-expanded", String(!more.hidden));
+        $("#dt-more-btn").textContent = more.hidden ? "More Details" : "Fewer Details";
+        if (!more.hidden) more.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
     $("#watch-btn") &&
         ($("#watch-btn").onclick = async () => {
             await api("POST", `/listings/${l.id}/watch`, { on: !l.watching });
@@ -910,6 +972,7 @@ async function renderListing(id) {
     $("#buy-btn") && ($("#buy-btn").onclick = () => requireLogin() && (location.hash = `#/checkout/buy/${l.id}`));
     $("#cart-add-btn") &&
         ($("#cart-add-btn").onclick = async () => {
+            if (!requireLogin()) return;
             if (l.inCart) return (location.hash = "#/cart");
             try {
                 const cart = await api("POST", `/cart/${l.id}`);
@@ -919,7 +982,7 @@ async function renderListing(id) {
                 toast("Added to your cart", `${l.title}. ${cart.count} item${cart.count === 1 ? "" : "s"} in your cart.`, { sound: false });
                 renderListing(id);
             } catch (err) {
-                errorDialog(err.message);
+                errorDialog(err);
             }
         });
     $("#pay-btn") && ($("#pay-btn").onclick = () => (location.hash = `#/checkout/pay/${l.id}`));
@@ -940,7 +1003,7 @@ async function renderListing(id) {
             const input = $("#bid-amount");
             input.min = String(min);
             if (Number(input.value) < min) input.value = String(min);
-            $("#bid-btn").textContent = raising ? "Raise Max Bid" : e.target.checked ? "Place Max Bid" : "Place Bid";
+            $("#bid-btn .dt-btn-top").textContent = raising ? "Raise Max Bid" : e.target.checked ? "Place Max Bid" : "Place Bid";
             $("#bid-hint").textContent = `Enter ${fmt(min)} or more. Nothing is charged now. If you win, you pay ${e.target.checked ? "the final bid" : "your bid"} when the auction ends.`;
         });
     $("#offer-btn") && ($("#offer-btn").onclick = () => (l.type === "trade" ? tradeOfferFlow(l) : pogOfferFlow(l)));
@@ -1036,7 +1099,7 @@ async function renderListing(id) {
             refreshMe().catch(() => {});
             renderListing(id);
         } catch (err) {
-            errorDialog(err.message);
+            errorDialog(err);
         }
     }
 }
@@ -1050,14 +1113,28 @@ function offerText(o) {
 }
 
 /**
- * "Add to Cart" button for a listing, or "In Cart" when it is already there.
- * @param {Object} l - Listing detail.
+ * A big two-line button like the Wii Shop's "Download / 500 Wii Points": what it does on top,
+ * the price (or a short note) underneath.
+ * @param {string} id
+ * @param {string} top - HTML.
+ * @param {string} bottom - HTML.
+ * @param {{alt?: boolean, sfx?: string, title?: string}} [opts] - alt: the paler style, for a side action.
  * @returns {string}
  */
-function cartButton(l) {
+function bigButton(id, top, bottom, { alt = false, sfx: sound = "select", title = "" } = {}) {
+    return `<button class="dt-btn${alt ? " alt" : ""}" id="${id}" data-sfx="${sound}"${title ? ` title="${esc(title)}"` : ""}><span class="dt-btn-top">${top}</span><span class="dt-btn-bottom">${bottom}</span></button>`;
+}
+
+/**
+ * "Add to Cart" button for a listing, or "In Cart" when it is already there.
+ * @param {Object} l - Listing detail.
+ * @param {string} priceLine - HTML for the price under "Add to Cart".
+ * @returns {string}
+ */
+function cartButton(l, priceLine) {
     return l.inCart
-        ? `<button class="btn big" id="cart-add-btn" title="Go to your cart">${icon("cart", { size: 22 })} In Cart</button>`
-        : `<button class="btn big" id="cart-add-btn">${icon("cart", { size: 22 })} Add to Cart</button>`;
+        ? bigButton("cart-add-btn", `${icon("cart", { size: 22 })} In Cart`, "Go to your cart", { title: "Go to your cart" })
+        : bigButton("cart-add-btn", `${icon("cart", { size: 22 })} Add to Cart`, priceLine);
 }
 
 async function renderCart() {
@@ -1112,7 +1189,7 @@ async function renderCart() {
                     state.cartCount = updated.count;
                     renderCart();
                 } catch (err) {
-                    errorDialog(err.message);
+                    errorDialog(err);
                 }
             })
     );
@@ -1171,41 +1248,34 @@ function drawCheckout(target, q, promoError = "", backTo = "#/cart") {
     const after = state.digipogs - q.total;
     const short = after < 0;
     const sellerCount = q.sellers.length;
-    const priceCell = (i) =>
-        i.discount
-            ? `<s class="muted">${fmt(i.price)}</s> <b>${fmt(i.charge)}</b>`
-            : `<b>${fmt(i.charge)}</b>`;
-    const groups = q.sellers
+    const kind = (i) =>
+        target.mode === "pay" ? (i.type === "auction" ? "Auction you won" : i.type === "trade" ? "Trade accepted" : "Offer accepted") : i.type === "auction" ? "Auction Buy It Now" : "Buy It Now";
+    // One plain row per item, like the Wii Shop's title list: picture, name, seller, price.
+    const rows = q.items
         .map(
-            (s) => `<div class="co-seller">
-                <div class="co-seller-head">Sold by <a href="#/user/${s.id}">${esc(s.displayName)}</a></div>
-                ${q.items
-                    .filter((i) => i.seller.id === s.id)
-                    .map(
-                        (i) => `<div class="co-item">
-                        <a href="#/listing/${i.id}">${art(cover(i), { qty: i.quantity })}</a>
-                        <div>
-                            <a class="title" href="#/listing/${i.id}">${listingTitle(i)}</a>
-                            <div class="muted">${target.mode === "pay" ? (i.type === "auction" ? "Auction you won" : i.type === "trade" ? "Trade accepted" : "Offer accepted") : i.type === "auction" ? "Auction Buy It Now" : "Buy It Now"}${i.quantity > 1 ? ` · Qty ${i.quantity}` : ""}</div>
-                            ${i.discount ? `<span class="type-chip sale">${q.promo.percent}% off with ${esc(q.promo.code)}</span>` : ""}
-                        </div>
-                        <div class="co-price">${priceCell(i)} <small class="muted">Digipogs</small></div>
-                    </div>`
-                    )
-                    .join("")}
+            (i) => `<div class="card co-item">
+                <a href="#/listing/${i.id}">${art(cover(i), { qty: i.quantity })}</a>
+                <div>
+                    <a class="title" href="#/listing/${i.id}">${listingTitle(i)}</a>
+                    <div class="muted">${esc(i.seller.displayName)} · ${kind(i)}${i.quantity > 1 ? ` · Qty ${i.quantity}` : ""}</div>
+                </div>
+                <div class="co-price">${i.discount ? `<s class="muted">${fmt(i.price)}</s> ` : ""}<b>${fmt(i.charge)}</b> <small class="muted">Digipogs</small></div>
             </div>`
         )
         .join("");
 
-    const promoBox = q.promo
-        ? `<div class="co-promo applied">
-                <span class="co-promo-check">${icon("check", { size: 18 })}</span>
-                <span class="co-promo-text"><b>${esc(q.promo.code)}</b><span class="muted">${esc(q.promo.label)}</span></span>
-                <button class="btn small" id="co-promo-remove" data-sfx="close">Remove</button>
-            </div>`
+    // Paying for an accepted trade: the items the shopper offered go to the seller too.
+    const trading = q.trading?.length
+        ? `<div class="co-trading"><span class="muted">Plus the item${q.trading.length === 1 ? "" : "s"} you offered:</span>${q.trading
+              .map((t) => `<div class="co-trade-item">${art({ name: t.name, image: t.image }, { qty: t.quantity })}<div><b>${esc(t.name)}</b><div class="muted">Qty ${fmt(t.quantity)}</div></div></div>`)
+              .join("")}</div>`
+        : "";
+
+    const promoRow = q.promo
+        ? `<div class="co-points-row co-promo-row"><span>Promo code <b class="co-code">${esc(q.promo.code)}</b> <button class="btn small" id="co-promo-remove" data-sfx="close">Remove</button></span><b class="co-saved">−${fmt(q.discount)}</b></div>`
         : `<form class="co-promo" id="co-promo-form" autocomplete="off">
-                <input class="field" id="co-promo-input" name="code" maxlength="32" placeholder="Enter a promo code" spellcheck="false" aria-label="Promo code">
-                <button class="btn" type="submit">Apply</button>
+                <input class="field" id="co-promo-input" name="code" maxlength="32" placeholder="Promo code" spellcheck="false" aria-label="Promo code">
+                <button class="btn small" type="submit">Apply</button>
             </form>
             ${promoError ? `<p class="co-promo-error">${esc(promoError)}</p>` : ""}`;
 
@@ -1213,64 +1283,41 @@ function drawCheckout(target, q, promoError = "", backTo = "#/cart") {
         .map((s) => `<tr><td>${esc(s.displayName)} <span class="muted">(seller)</span></td><td>${fmt(s.gets)}</td></tr>`)
         .join("");
 
-    // Laid out like the Wii Shop Channel's "confirm your download" screen: the titles in a list,
-    // then the points needed, your balance and what's left, with Back and the buy button below.
+    // Laid out like the Wii Shop Channel's purchase screen: the titles, then the points needed,
+    // your balance and what's left, with Back, your balance and Buy along the bottom.
     view.innerHTML = `<div class="co-wii">
         <div class="co-list-head">
             <span>${target.mode === "pay" ? "Paying for" : "You're buying"} ${count} item${count === 1 ? "" : "s"}${sellerCount > 1 ? ` from ${sellerCount} sellers` : ""}</span>
         </div>
-        <div class="list-shell co-review">${groups}</div>
+        <div class="co-review">${rows}</div>
+        ${trading}
 
         <div class="co-points panel${short ? " short" : ""}">
-            ${q.discount ? `<div class="co-points-row"><span>Price</span><b>${fmt(q.subtotal)}</b></div>
-            <div class="co-points-row co-discount"><span>Promo ${esc(q.promo.code)}</span><b>−${fmt(q.discount)}</b></div>` : ""}
+            ${q.discount ? `<div class="co-points-row"><span>Price</span><b>${fmt(q.subtotal)}</b></div>` : ""}
+            ${promoRow}
             <div class="co-points-row co-needed"><span>Digipogs needed</span><b>${fmt(q.total)}</b></div>
-            <div class="co-points-row"><span>Your current balance</span><b>${fmt(state.digipogs)}</b></div>
             <div class="co-points-row co-after"><span>Balance after purchase</span><b>${short ? "Not enough!" : fmt(after)}</b></div>
-            ${q.tax ? `<p class="muted co-fine">Includes ${fmt(q.tax)} Fbay sales tax (${q.taxPercent}%).</p>` : ""}
         </div>
-
-        <div class="co-extras">
-            <div class="panel co-promo-panel">
-                <h3>Promo code</h3>
-                ${promoBox}
-            </div>
-            <div class="panel co-pay-panel">
-                <h3>Paying with</h3>
-                ${q.trading?.length
-                    ? `<div class="co-trading">
-                        ${q.trading
-                            .map(
-                                (t) => `<div class="co-trade-item">${art({ name: t.name, image: t.image }, { qty: t.quantity })}<div><b>${esc(t.name)}</b><div class="muted">Qty ${fmt(t.quantity)}</div></div></div>`
-                            )
-                            .join("")}
-                        <span class="co-trade-plus" aria-hidden="true">+</span>
-                        <div class="co-trade-item pogs"><span class="co-trade-pog">${icon("pog", { size: 30 })}</span><div><b>${fmt(q.total)} Digipogs</b><div class="muted">balance ${fmt(state.digipogs)}</div></div></div>
-                    </div>
-                    <p class="muted co-fine">Fbay is already holding the item${q.trading.length === 1 ? "" : "s"} you offered. ${q.trading.length === 1 ? "It goes" : "They go"} to ${esc(q.sellers[0].displayName)} as soon as you pay the digipogs.</p>`
-                    : `<p>${icon("pog", { size: 20 })} <b>Digipogs</b> from your Formbar balance</p>`}
-                <p class="muted co-fine">Delivered to <b>${esc(state.user.displayName)}</b>'s Formbar inventory, usually within a minute. You'll confirm with your Formbar PIN. Fbay never keeps your PIN.</p>
-            </div>
-        </div>
-
-        <details class="panel co-where">
-            <summary>Where your digipogs go</summary>
-            <table class="co-split">
-                ${split}
-                ${q.tax ? `<tr><td>Fbay sales tax</td><td>${fmt(q.tax)}</td></tr>` : ""}
-            </table>
-            <p class="muted co-fine">Formbar also keeps 10% of every transfer it delivers, so sellers see a little less than shown here.</p>
-        </details>
 
         <div class="co-foot">
-            <a class="btn co-back" href="${backTo}" data-sfx="close">${target.mode === "cart" ? "Back to Cart" : "Back"}</a>
+            <a class="btn co-back" href="${backTo}" data-sfx="close">Back</a>
             <div class="points"><div class="amount">${fmt(state.digipogs)}</div><div class="label">Digipogs</div></div>
             <button class="btn primary co-place" id="co-place" data-sfx="select" ${short ? "disabled" : ""}>Buy</button>
         </div>
-        <p class="muted co-fine co-agree">By buying you agree to pay ${pogs(q.total)} from your Formbar balance.</p>
+        <div class="co-small">
+            <p class="muted co-fine">You'll confirm with your Formbar PIN, and the item${count === 1 ? " goes" : "s go"} to your Formbar inventory within a minute.${q.tax ? ` The price includes ${fmt(q.tax)} Fbay sales tax (${q.taxPercent}%).` : ""}</p>
+            <details class="co-where">
+                <summary>Where your digipogs go</summary>
+                <table class="co-split">
+                    ${split}
+                    ${q.tax ? `<tr><td>Fbay sales tax</td><td>${fmt(q.tax)}</td></tr>` : ""}
+                </table>
+                <p class="muted co-fine">Formbar also keeps 10% of every transfer it delivers, so sellers see a little less than shown here.</p>
+            </details>
+        </div>
     </div>`;
 
-    const reload = () => renderCheckout(target.mode === "cart" ? [] : [target.mode, String(target.listingId)]).catch((err) => errorDialog(err.message));
+    const reload = () => renderCheckout(target.mode === "cart" ? [] : [target.mode, String(target.listingId)]).catch((err) => errorDialog(err));
     $("#co-promo-form") &&
         ($("#co-promo-form").onsubmit = (e) => {
             e.preventDefault();
@@ -1317,8 +1364,8 @@ async function placeOrder(target, q) {
         drawOrderDone(q, bought, failed);
     } catch (err) {
         wait.close();
-        await errorDialog(err.message);
-        renderCheckout(target.mode === "cart" ? [] : [target.mode, String(target.listingId)]).catch((e) => errorDialog(e.message));
+        await errorDialog(err);
+        renderCheckout(target.mode === "cart" ? [] : [target.mode, String(target.listingId)]).catch((e) => errorDialog(e));
     }
 }
 
@@ -1413,7 +1460,7 @@ async function tradeOfferFlow(l) {
     try {
         inventory = (await api("GET", "/inventory")).items;
     } catch (err) {
-        return errorDialog(err.message);
+        return errorDialog(err);
     }
     const values = await dialog({
         title: "Make a trade offer",
@@ -1755,7 +1802,7 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
                     await api("POST", `/ads/${b.dataset.cancelAd}/cancel`);
                     renderMy("ads");
                 } catch (err) {
-                    errorDialog(err.message);
+                    errorDialog(err);
                 }
             })
     );
@@ -1775,7 +1822,7 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
             refreshMe().catch(() => {});
             renderMy(tab);
         } catch (err) {
-            errorDialog(err.message);
+            errorDialog(err);
         }
     };
     view.querySelectorAll("[data-accept]").forEach((b) => (b.onclick = async () => (await confirm("Accept this offer?", "<p>The deal will complete and all other offers will be returned.</p>")) && act(`/offers/${b.dataset.accept}/accept`, "Deal done!")));
@@ -1845,7 +1892,7 @@ function bindReviewForms(root, after) {
                     after();
                 } catch (err) {
                     b.disabled = false;
-                    errorDialog(err.message);
+                    errorDialog(err);
                 }
             })
     );
@@ -1972,7 +2019,7 @@ async function renderSettings() {
             toast("Profile picture", url ? "Your new picture is saved." : "Your picture was removed.", { sound: false });
             renderSettings();
         } catch (err) {
-            errorDialog(err.message);
+            errorDialog(err);
         }
     };
     $("#avatar-choose") &&
@@ -2068,11 +2115,11 @@ async function loadAdminActivity() {
     target.innerHTML = adminActivityMarkup(data);
     $("#admin-log-prev")?.addEventListener("click", () => {
         state.adminPage = Math.max(1, (state.adminPage || 1) - 1);
-        loadAdminActivity().catch((err) => errorDialog(err.message));
+        loadAdminActivity().catch((err) => errorDialog(err));
     });
     $("#admin-log-next")?.addEventListener("click", () => {
         state.adminPage = (state.adminPage || 1) + 1;
-        loadAdminActivity().catch((err) => errorDialog(err.message));
+        loadAdminActivity().catch((err) => errorDialog(err));
     });
 }
 
@@ -2159,7 +2206,7 @@ async function renderAdminDashboard() {
 
     $("#admin-range").onchange = async (event) => {
         state.adminRange = Number(event.target.value);
-        await renderAdminDashboard().catch((err) => errorDialog(err.message));
+        await renderAdminDashboard().catch((err) => errorDialog(err));
     };
     $("#admin-bar-style").onchange = (event) => {
         state.adminBarStyle = event.target.value;
@@ -2188,14 +2235,14 @@ async function renderAdminDashboard() {
         });
         if (result) {
             $("#admin-pool-amount").value = "";
-            loadAdminActivity().catch((err) => errorDialog(err.message));
+            loadAdminActivity().catch((err) => errorDialog(err));
         }
     };
     $("#admin-log-search").onsubmit = (event) => {
         event.preventDefault();
         state.adminQuery = $("#admin-log-query").value.trim();
         state.adminPage = 1;
-        loadAdminActivity().catch((err) => errorDialog(err.message));
+        loadAdminActivity().catch((err) => errorDialog(err));
     };
     await loadAdminActivity();
 }
@@ -2301,7 +2348,7 @@ async function adminRemoveFlow(l, after) {
         toast("Listing removed", `${l.title} is on its way back to ${l.seller.displayName}.`, { sound: false });
         after?.();
     } catch (err) {
-        errorDialog(err.message);
+        errorDialog(err);
     }
 }
 
@@ -2323,7 +2370,7 @@ async function refundRequestFlow(l, after) {
         toast("Refund request sent", "An Fbay admin will look at it. You'll get a notification when they do.", { sound: false });
         after?.();
     } catch (err) {
-        errorDialog(err.message);
+        errorDialog(err);
     }
 }
 
@@ -2342,7 +2389,7 @@ async function adminDeclineRefundFlow(r, after) {
         toast("Refund request declined", `${r.listing.winner.displayName} has been told.`, { sound: false });
         after?.();
     } catch (err) {
-        errorDialog(err.message);
+        errorDialog(err);
     }
 }
 
@@ -2414,7 +2461,7 @@ async function restartCodeHuntFlow() {
         toast("Code hunt restarted", "It can be found again.", { sound: false });
         render();
     } catch (err) {
-        errorDialog(err.message);
+        errorDialog(err);
     }
 }
 
@@ -2441,7 +2488,7 @@ async function adminBanFlow(user, after) {
         toast("User banned", `${user.displayName} is banned${r.expiresAt ? ` until ${new Date(r.expiresAt).toLocaleString()}` : " until unbanned"}. ${r.removedListings} listing${r.removedListings === 1 ? "" : "s"} removed, ${r.withdrawnOffers} offer${r.withdrawnOffers === 1 ? "" : "s"} withdrawn.`, { sound: false });
         after?.();
     } catch (err) {
-        errorDialog(err.message);
+        errorDialog(err);
     }
 }
 
@@ -2453,7 +2500,7 @@ async function adminUnbanFlow(user, after) {
         toast("User unbanned", user.displayName, { sound: false });
         after?.();
     } catch (err) {
-        errorDialog(err.message);
+        errorDialog(err);
     }
 }
 
@@ -2582,7 +2629,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
                 toast(done, "", { sound: false });
                 reload();
             } catch (err) {
-                errorDialog(err.message);
+                errorDialog(err);
             }
         };
         view.querySelectorAll("[data-approve-ad]").forEach((b) => (b.onclick = () => adAction(`/admin/ads/${b.dataset.approveAd}/approve`, {}, "Ad approved.")));
@@ -2674,7 +2721,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
                 toast("Import finished", "Missing data was added.", { sound: false });
             } catch (err) {
                 wait.close();
-                errorDialog(err.message);
+                errorDialog(err);
             }
         };
     }
@@ -2717,15 +2764,13 @@ async function render() {
         else if (parts[0] === "login") await renderLogin(params);
         else if (parts[0] === "settings") await renderSettings();
         else if (parts[0] === "admin") await renderAdmin(parts[1], params);
-        else location.hash = "#/";
+        else errorScreen(Object.assign(new Error("There's no page at this address."), { status: 404 }));
     } catch (err) {
         if (err.status === 401) {
             state.user = null;
             return requireLogin();
         }
-        chrome({ title: "Error", back: "#/" });
-        view.innerHTML = `<div class="empty"><span class="ico">${icon("warning", { size: 44 })}</span>${esc(err.message)}</div>`;
-        sfx.play("error");
+        errorScreen(err);
     }
     // New ads with each new page (not when the same page refreshes itself with live updates).
     if (location.hash !== lastAdsHash) {
@@ -3011,7 +3056,7 @@ async function makeAdFlow(after, { slot: startSlot = "banner" } = {}) {
             image = (await api("POST", "/ads/picture", { image: drawTextAd(slots[values.slot], title, AD_COLORS[values.color] || AD_COLORS.blue).toDataURL("image/png") })).url;
         }
     } catch (err) {
-        return errorDialog(err.message);
+        return errorDialog(err);
     }
     const total = impressions * pogsPerImpression;
     const result = await secureAction({
@@ -3041,6 +3086,14 @@ async function payForAdFlow(a, after) {
     });
     if (result) after?.();
 }
+
+// A request that failed where nothing else caught it (say, a button's background refresh) still
+// gets the error popup with its code, instead of failing silently.
+window.addEventListener("unhandledrejection", (e) => {
+    if (typeof e.reason?.status !== "number" || e.reason.status === 401) return;
+    e.preventDefault();
+    errorDialog(e.reason);
+});
 
 let lastHash = location.hash;
 window.addEventListener("hashchange", () => {
@@ -3102,13 +3155,13 @@ async function adminAnnounceFlow() {
         await api("POST", "/admin/announcements", { message });
         toast("Announcement sent", "Everyone on Fbay will see it.", { sound: false });
     } catch (err) {
-        errorDialog(err.message);
+        errorDialog(err);
     }
 }
 
 document.addEventListener("click", (e) => {
     if (e.target.closest?.("#admin-announce-btn")) adminAnnounceFlow();
-    if (e.target.closest?.("#admin-run-btn")) api("POST", "/admin/run").catch((err) => errorDialog(err.message));
+    if (e.target.closest?.("#admin-run-btn")) api("POST", "/admin/run").catch((err) => errorDialog(err));
 });
 
 const RUN_FRAMES = ["/img/run/run-1.png", "/img/run/run-2.png"];
@@ -3184,7 +3237,7 @@ async function revealCode() {
         box.addEventListener("click", (e) => e.target === box && box.remove());
         document.body.append(box);
     } catch (err) {
-        errorDialog(err.message);
+        errorDialog(err);
     }
 }
 
