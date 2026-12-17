@@ -125,7 +125,7 @@ const tile = {
 /** Small tile used on the home screen. */
 export function MiniCard({ l, onHover }) {
     return (
-        <motion.a variants={tile} className="card hoverable mini-card" href={`#/listing/${l.id}`} draggable={false} whileHover={{ y: -5, scale: 1.03 }} whileTap={{ scale: 0.96 }} onHoverStart={onHover} onFocus={onHover}>
+        <motion.a variants={tile} className="card hoverable mini-card" href={`#/listing/${l.id}`} draggable={false} data-hover-sfx="iconSelect" whileHover={{ y: -5, scale: 1.03 }} whileTap={{ scale: 0.96 }} onHoverStart={onHover} onFocus={onHover}>
             <Art item={cover(l)} qty={l.quantity} />
             <div className="t">
                 <ListingTitle l={l} />
@@ -166,7 +166,7 @@ export function Shelf({ title, list, onHover }) {
     return (
         <div className="ending-strip shelf">
             <div className="section-title">{title}</div>
-            <motion.button type="button" className="shelf-arrow left" aria-label="Scroll left" data-sfx="pageShort" onClick={() => page(-1)} whileHover={{ x: -3 }} whileTap={{ scale: 0.9 }}>
+            <motion.button type="button" className="shelf-arrow left" aria-label="Scroll left" data-sfx="slideRight" onClick={() => page(-1)} whileHover={{ x: -3 }} whileTap={{ scale: 0.9 }}>
                 ◀
             </motion.button>
             <div className="shelf-viewport" ref={viewport}>
@@ -194,7 +194,7 @@ export function Shelf({ title, list, onHover }) {
                     ))}
                 </motion.div>
             </div>
-            <motion.button type="button" className="shelf-arrow right" aria-label="Scroll right" data-sfx="pageShort" onClick={() => page(1)} whileHover={{ x: 3 }} whileTap={{ scale: 0.9 }}>
+            <motion.button type="button" className="shelf-arrow right" aria-label="Scroll right" data-sfx="slideLeft" onClick={() => page(1)} whileHover={{ x: 3 }} whileTap={{ scale: 0.9 }}>
                 ▶
             </motion.button>
         </div>

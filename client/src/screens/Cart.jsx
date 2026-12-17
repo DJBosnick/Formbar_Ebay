@@ -78,7 +78,7 @@ export default function Cart() {
                                             </span>
                                             <button
                                                 className="btn small"
-                                                data-sfx="close"
+                                                data-sfx="removeCart"
                                                 onClick={async () => {
                                                     try {
                                                         const updated = await api("DELETE", `/cart/${l.id}`);
@@ -128,7 +128,7 @@ export default function Cart() {
                                 You have {pogs(digipogs)}. After this: {after < 0 ? <b style={{ color: "var(--bad)" }}>not enough!</b> : pogs(after)}.
                             </p>
                             {ready.length ? (
-                                <motion.button className="btn primary big" data-sfx="select" onClick={() => go("#/checkout")} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }}>
+                                <motion.button className="btn primary big" data-sfx="decide" onClick={() => go("#/checkout")} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }}>
                                     Proceed to checkout ({ready.length})
                                 </motion.button>
                             ) : (

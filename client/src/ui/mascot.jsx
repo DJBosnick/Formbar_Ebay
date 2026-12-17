@@ -2,6 +2,7 @@
 // and the "your item is on its way" animation.
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { play } from "../lib/sound.js";
 import { Art } from "./bits.jsx";
 
 const SRC = "/img/mascot";
@@ -25,9 +26,15 @@ const MOODS = {
     },
 };
 
-/** The mascot doing one of its moves. */
-export function Mascot({ mood = "idle", size = 80, className = "", style, ...props }) {
+/** The eShop character sound for each move (idle makes none). */
+const MOOD_SOUNDS = { hop: "charaJump", wave: "charaBow", sad: "charaDrop", cheer: "charaJumpRoll" };
+
+/** The mascot doing one of its moves, with its eShop character sound unless `quiet`. */
+export function Mascot({ mood = "idle", size = 80, className = "", style, quiet = false, ...props }) {
     const m = MOODS[mood] || MOODS.idle;
+    useEffect(() => {
+        if (!quiet && MOOD_SOUNDS[mood]) play(MOOD_SOUNDS[mood]);
+    }, [mood, quiet]);
     return (
         <motion.img
             src={SRC}
@@ -44,6 +51,11 @@ export function Mascot({ mood = "idle", size = 80, className = "", style, ...pro
 
 /** The mascot peeking over the top edge of a pop-up, from behind it. */
 export function Peeker({ mood = "idle" }) {
+    // It springs up from behind the pop-up with a hop (or slumps, when sad).
+    useEffect(() => {
+        const t = setTimeout(() => play(mood === "sad" ? "charaDrop" : mood === "cheer" ? "charaJumpRoll" : "charaJump"), 180);
+        return () => clearTimeout(t);
+    }, [mood]);
     return (
         <motion.div
             className="mascot-peek"
@@ -52,7 +64,7 @@ export function Peeker({ mood = "idle" }) {
             exit={{ y: 70, transition: { duration: 0.12 } }}
             transition={{ type: "spring", stiffness: 260, damping: 15, delay: 0.18 }}
         >
-            <Mascot mood={mood === "cheer" ? "cheer" : mood === "sad" ? "sad" : "idle"} size={78} />
+            <Mascot mood={mood === "cheer" ? "cheer" : mood === "sad" ? "sad" : "idle"} size={78} quiet />
         </motion.div>
     );
 }
@@ -67,6 +79,14 @@ const CUBE_COLORS = ["#ff7eb6", "#9b4dea", "#43b02a", "#ffb02e", "#30b6e8", "#f2
 export function FillAnimation({ item, done }) {
     const total = 16;
     const [count, setCount] = useState(0);
+    // The eShop's own sounds: candy dropping in, then "download complete" as the box pops.
+    useEffect(() => play("candyDrop"), []);
+    useEffect(() => {
+        if (!done) return;
+        play("charaJump");
+        const t = setTimeout(() => play("downloadComplete"), 300);
+        return () => clearTimeout(t);
+    }, [done]);
     useEffect(() => {
         const t = setInterval(() => setCount((c) => (done ? Math.min(total, c + 2) : Math.min(total - 2, c + 1))), done ? 45 : 260);
         return () => clearInterval(t);
@@ -74,7 +94,7 @@ export function FillAnimation({ item, done }) {
     return (
         <div className="fill-anim">
             <motion.div className="fill-peek" initial={{ x: -10, rotate: -18, opacity: 0 }} animate={{ x: 96, rotate: done ? 0 : 14, opacity: 1 }} transition={{ type: "spring", stiffness: 160, damping: 12, delay: 0.25 }}>
-                <Mascot mood={done ? "hop" : "idle"} size={86} />
+                <Mascot mood={done ? "hop" : "idle"} size={86} quiet />
             </motion.div>
             <motion.div className="fill-box" animate={done && count >= total ? { scale: [1, 1.12, 1] } : {}} transition={{ duration: 0.35 }}>
                 <Art item={item} />
@@ -96,9 +116,11 @@ export function FillAnimation({ item, done }) {
 
 /** An empty list, with the mascot waving next to the message. */
 export function MascotEmpty({ children, mood = "wave" }) {
+    // The mascot "says" the message, in the eShop character's voice.
+    useEffect(() => play("charaHello"), []);
     return (
         <motion.div className="empty mascot-empty" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}>
-            <Mascot mood={mood} size={84} style={{ margin: "0 auto 8px" }} />
+            <Mascot mood={mood} size={84} style={{ margin: "0 auto 8px" }} quiet />
             <div>{children}</div>
         </motion.div>
     );

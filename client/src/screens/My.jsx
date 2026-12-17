@@ -107,13 +107,14 @@ function AdsTab({ config }) {
             run: (pin) => api("POST", `/ads/${a.id}/pay`, { pin }),
             doneTitle: "Your ad is running!",
             doneText: `${a.title} will be shown ${fmt(a.impressions)} times.`,
-            doneSound: "purchaseComplete",
+            doneSound: "chargeMoney",
             after: reload,
         });
     const cancel = async (a) => {
         if (!(await confirm("Cancel this ad?", <p>It won't be shown. What you already paid isn't refunded.</p>, "Cancel Ad", "Keep It"))) return;
         try {
             await api("POST", `/ads/${a.id}/cancel`);
+            play("charaDeleted");
             reload();
         } catch (err) {
             errorDialog(err);

@@ -23,7 +23,7 @@ export function DoneMark() {
  * Confirm, ask for the PIN, show "Please wait..." while it runs, then show how it went.
  * @returns {Promise<any|null>} The API result, or null if cancelled or it failed.
  */
-export async function secureAction({ confirmTitle, confirmBody, pinText, waitTitle, run, doneTitle, doneText, doneSound = "success", after, item }) {
+export async function secureAction({ confirmTitle, confirmBody, pinText, waitTitle, run, doneTitle, doneText, doneSound = "charaComplete", after, item }) {
     if (confirmTitle && !(await confirm(confirmTitle, confirmBody))) return null;
     const pin = await pinPad(pinText);
     if (!pin) return null;
@@ -93,7 +93,7 @@ export async function bidFlow(l, amount, isMax, user, after) {
                     ? `The bid is ${pogs(r.currentBid)}, and your max is ${pogs(r.myMaxBid ?? amount)}. We'll bid for you up to that.`
                     : `Your bid of ${pogs(amount)} is in. We'll let you know if you're outbid.`
                 : `Another bidder's max bid is higher than ${pogs(amount)}, so the bid is now ${pogs(r.currentBid)}.`,
-        doneSound: "reverb",
+        doneSound: "charaComplete",
         after,
     });
 }
@@ -142,7 +142,7 @@ export async function pogOfferFlow(l, user, after) {
         run: (pin) => api("POST", `/listings/${l.id}/offers`, { ...values, pin }),
         doneTitle: "Offer sent!",
         doneText: `${l.seller.displayName} has been told about your offer.`,
-        doneSound: "reverb",
+        doneSound: "charaComplete",
         after,
     });
 }
@@ -241,7 +241,7 @@ export async function tradeOfferFlow(l, user, after) {
         run: (pin) => api("POST", `/listings/${l.id}/offers`, { ...values, pin }),
         doneTitle: "Trade offer sent!",
         doneText: `${l.seller.displayName} has been told about your offer.`,
-        doneSound: "reverb",
+        doneSound: "charaComplete",
         after,
     });
 }
@@ -348,6 +348,7 @@ export async function promoteFlow(l, config, after) {
         run: (pin) => api("POST", `/listings/${l.id}/promote`, { impressions: n, pin }),
         doneTitle: "Promoted!",
         doneText: "Your listing now shows at the top for everyone else.",
+        doneSound: "chargeMoney",
         after,
     });
 }

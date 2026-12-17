@@ -23,6 +23,7 @@ export function StarPicker({ onPick }) {
                     aria-checked={stars === n}
                     aria-label={`${n} star${n === 1 ? "" : "s"}`}
                     onMouseEnter={() => setHover(n)}
+                    data-sfx="setStar"
                     onClick={() => (setStars(n), onPick(n))}
                     whileHover={{ scale: 1.25, rotate: 12 }}
                     whileTap={{ scale: 0.8 }}
@@ -116,7 +117,7 @@ export function QuickReview({ l, after }) {
                         setBusy(true);
                         try {
                             await api("POST", `/listings/${l.id}/feedback`, { rating: stars, comment });
-                            play("reverb");
+                            play("vote");
                             toast("Thanks for your rating!", "", { sound: false });
                             after();
                         } catch (err) {

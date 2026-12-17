@@ -8,6 +8,8 @@ import { Icon, Spinner } from "./bits.jsx";
 import { FillAnimation, Peeker } from "./mascot.jsx";
 
 let modals = [];
+// A pop-up button plays its own eShop OK or Cancel sound, so closing stays quiet right after.
+let quietUntil = 0;
 let nextId = 1;
 const subs = new Set();
 const emit = () => subs.forEach((fn) => fn());
@@ -24,7 +26,7 @@ export function openModal(opts) {
         const id = nextId++;
         const close = (value) => {
             if (!modals.some((m) => m.id === id)) return;
-            play("close");
+            if (performance.now() > quietUntil) play("close");
             modals = modals.filter((m) => m.id !== id);
             emit();
             resolve(value);
@@ -44,7 +46,11 @@ export function Actions({ actions, close }) {
                     key={i}
                     className={`btn${a.primary ? " primary" : ""}${a.danger ? " danger" : ""}`}
                     disabled={a.disabled}
-                    onClick={() => (a.onClick ? a.onClick() : close(a.value))}
+                    data-sfx={a.primary ? "ok" : "cancel"}
+                    onClick={() => {
+                        quietUntil = performance.now() + 250;
+                        a.onClick ? a.onClick() : close(a.value);
+                    }}
                     whileTap={{ scale: 0.95 }}
                     autoFocus={a.primary}
                 >
@@ -276,6 +282,7 @@ export function progress(title, text = "Please wait...", { item } = {}) {
             // Let the cubes drop for a moment even when Formbar answers right away.
             if (item) await new Promise((r) => setTimeout(r, Math.max(0, 1700 - (Date.now() - opened))));
             setDone?.(true);
+            if (!item) play("waitEnd");
             await new Promise((r) => setTimeout(r, item ? 1150 : 380));
             closeFn?.(null);
         },

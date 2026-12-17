@@ -134,7 +134,7 @@ function Spotlight({ list, focused }) {
                                 </div>
                             )}
                         </div>
-                        <Mascot mood="wave" size={74} />
+                        <Mascot mood="wave" size={74} quiet />
                     </motion.a>
                 </AnimatePresence>
             </div>

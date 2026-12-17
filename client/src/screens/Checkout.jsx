@@ -32,7 +32,9 @@ export default function Checkout({ parts }) {
 
     const load = async (promoCode) => {
         try {
-            setQ(await api("POST", "/checkout/quote", { ...target, promoCode }));
+            const quote = await api("POST", "/checkout/quote", { ...target, promoCode });
+            if (promoCode && promoCode !== savedPromo && quote.promo) play("codeOk");
+            setQ(quote);
             setPromoError("");
             savedPromo = promoCode;
         } catch (err) {
@@ -83,7 +85,7 @@ export default function Checkout({ parts }) {
                 bought = q.items.map((i) => ({ id: i.id, title: i.title, price: i.charge }));
             }
             await wait.finish();
-            play("purchaseComplete");
+            play("charaThanks");
             savedPromo = "";
             refreshMe().catch(() => {});
             setDoneInfo({ q, bought, failed });
@@ -179,7 +181,6 @@ export default function Checkout({ parts }) {
                                     onSubmit={(e) => {
                                         e.preventDefault();
                                         if (!code.trim()) return;
-                                        play("select");
                                         load(code.trim());
                                     }}
                                 >
@@ -213,7 +214,7 @@ export default function Checkout({ parts }) {
                             Back
                         </motion.a>
                         <Points value={digipogs} />
-                        <motion.button className="btn primary co-place" data-sfx="select" disabled={short} onClick={placeOrder} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.94 }} animate={short ? {} : { boxShadow: ["0 0 0 0 rgba(165,101,238,0.45)", "0 0 0 10px rgba(165,101,238,0)"] }} transition={{ boxShadow: { repeat: Infinity, duration: 1.6 }, scale: { type: "spring", stiffness: 400, damping: 17 } }}>
+                        <motion.button className="btn primary co-place" data-sfx="decide" disabled={short} onClick={placeOrder} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.94 }} animate={short ? {} : { boxShadow: ["0 0 0 0 rgba(165,101,238,0.45)", "0 0 0 10px rgba(165,101,238,0)"] }} transition={{ boxShadow: { repeat: Infinity, duration: 1.6 }, scale: { type: "spring", stiffness: 400, damping: 17 } }}>
                             Buy
                         </motion.button>
                     </div>

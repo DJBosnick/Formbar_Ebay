@@ -22,7 +22,7 @@ const btnPop = {
 };
 
 /** A big two-line button like the Wii Shop's "Download / 500 Wii Points". */
-function BigButton({ top, bottom, alt, i, sfx = "select", ...props }) {
+function BigButton({ top, bottom, alt, i, sfx = "decide", ...props }) {
     return (
         <motion.button className={`dt-btn${alt ? " alt" : ""}`} data-sfx={sfx} variants={btnPop} custom={i} initial="hidden" animate="show" whileHover={{ scale: 1.03, y: -1 }} whileTap={{ scale: 0.97 }} {...props}>
             <span className="dt-btn-top">{top}</span>
@@ -83,7 +83,7 @@ function RatingForm({ l, after }) {
                         setBusy(true);
                         try {
                             await api("POST", `/listings/${l.id}/feedback`, { rating: stars, comment });
-                            play("reverb");
+                            play("vote");
                             toast("Thanks for your rating!", "", { sound: false });
                             after();
                         } catch (err) {
@@ -227,7 +227,7 @@ export default function Details({ id }) {
                         try {
                             const cart = await api("POST", `/cart/${l.id}`);
                             setMe((m) => ({ ...m, cartCount: cart.count }));
-                            play("reverb");
+                            play("addCart");
                             toast("Added to your cart", `${l.title}. ${cart.count} item${cart.count === 1 ? "" : "s"} in your cart.`, { sound: false });
                             reload();
                         } catch (err) {
@@ -367,7 +367,7 @@ export default function Details({ id }) {
                         disabled={l.type === "auction" && l.bidCount > 0}
                         onClick={async () => {
                             if (!(await confirm("End this listing?", <p>{l.title} will go back to your Formbar inventory and any offers will be returned.</p>, "End Listing", "Keep It"))) return;
-                            quick(() => api("POST", `/listings/${l.id}/cancel`), "Listing ended. Your item is on its way back.", done);
+                            quick(() => api("POST", `/listings/${l.id}/cancel`), "Listing ended. Your item is on its way back.", done, "charaDeleted");
                         }}
                     >
                         End Listing
@@ -451,7 +451,7 @@ export default function Details({ id }) {
                             whileTap={{ scale: 0.92 }}
                             onClick={async () => {
                                 await api("POST", `/listings/${l.id}/watch`, { on: !l.watching });
-                                play(l.watching ? "close" : "reverb");
+                                play(l.watching ? "removeCart" : "setStar");
                                 reload();
                             }}
                         >

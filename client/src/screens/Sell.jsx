@@ -102,7 +102,7 @@ function PickType({ item, onPick }) {
             </div>
             <motion.div className="type-pick" variants={stagger(0.08)} initial="hidden" animate="show">
                 {TYPES.map(([type, icon, label, text]) => (
-                    <motion.button key={type} className="btn" variants={pop} whileHover="hover" whileTap={{ scale: 0.95 }} onClick={() => onPick(type)}>
+                    <motion.button key={type} className="btn" data-sfx="radio" variants={pop} whileHover="hover" whileTap={{ scale: 0.95 }} onClick={() => onPick(type)}>
                         <motion.span className="ico" variants={{ hover: { rotate: [0, -12, 10, -5, 0], scale: 1.12, transition: { duration: 0.5 } } }}>
                             <Icon name={icon} size={56} />
                         </motion.span>
@@ -242,9 +242,12 @@ export default function Sell() {
             </>
         );
 
-    const next = (changes) => setS((x) => ({ ...x, ...changes, step: x.step + 1, dir: 1 }));
+    const next = (changes) => {
+        play("slideLeft");
+        setS((x) => ({ ...x, ...changes, step: x.step + 1, dir: 1 }));
+    };
     const back = () => {
-        play("pageShort");
+        play("slideRight");
         if (s.step > 1) setS((x) => ({ ...x, step: x.step - 1, dir: -1 }));
         else go("#/");
     };
@@ -325,7 +328,7 @@ export default function Sell() {
                 back={s.step > 1 ? back : undefined}
                 right={
                     s.step === 3 && (
-                            <motion.button className="btn primary glow-pulse" data-sfx="select" onClick={listIt} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 400, damping: 15 }} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.95 }}>
+                            <motion.button className="btn primary glow-pulse" data-sfx="decide" onClick={listIt} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 400, damping: 15 }} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.95 }}>
                                 List Item
                             </motion.button>
                     )

@@ -58,7 +58,7 @@ export default function Settings() {
                             </div>
                             <div className="tabs">
                                 {THEMES.map(([v, label]) => (
-                                    <button key={v} className={`tab${s.theme === v ? " active" : ""}`} onClick={() => set({ theme: v })}>
+                                    <button key={v} className={`tab${s.theme === v ? " active" : ""}`} data-sfx="radio" onClick={() => set({ theme: v })}>
                                         {s.theme === v && <motion.span className="tab-pill" layoutId="theme-tab" transition={{ type: "spring", stiffness: 450, damping: 32 }} />}
                                         <span className="tab-text">{label}</span>
                                     </button>
