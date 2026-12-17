@@ -584,20 +584,41 @@ function miniCard(l) {
 
 async function renderHome() {
     chrome({ title: "Home", back: null, header: false });
+    const user = state.user;
+    // Laid out like the Wii Shop Channel's main menu: three big tiles, one wide button, a row of
+    // pill buttons, then Cart / your digipogs / Shopping Guide along the bottom.
     view.innerHTML = `<div class="home">
-        <div class="hero"><img class="logo" src="/img/fbay-logo.svg" alt="fbay"><img class="mascot" src="/img/mascot" alt=""></div>
-        <p class="tagline">${state.user ? `Welcome back, ${esc(state.user.displayName)}!` : "The marketplace for your Formbar inventory"}</p>
+        <div class="wii-menu">
+            <div class="wii-menu-head">
+                <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/fbay-logo.svg" alt="fbay"><span>Marketplace</span></h1>
+                <span class="wii-menu-hello">${user ? `Welcome back, ${esc(user.displayName)}!` : "The marketplace for your Formbar inventory"}</span>
+                <img class="wii-menu-mascot" src="/img/mascot" alt="">
+            </div>
+            <div class="wii-tiles">
+                <a class="wii-tile" href="#/shop?type=sale" data-sfx="select"><span class="wii-tip">Fixed price items</span><span class="wii-tile-icon">${icon("cart", { size: 54 })}</span>Buy It Now</a>
+                <a class="wii-tile" href="#/shop?type=auction&sort=ending" data-sfx="select"><span class="wii-tip">Bid to win</span><span class="wii-tile-icon">${icon("gavel", { size: 54 })}</span>Auctions</a>
+                <a class="wii-tile" href="#/shop?type=trade" data-sfx="select"><span class="wii-tip">Swap items with others</span><span class="wii-tile-icon">${icon("swap", { size: 54 })}</span>Trades</a>
+            </div>
+            <a class="wii-wide" href="#/shop" data-sfx="select">Start Shopping</a>
+            <div class="wii-pills">
+                <a class="wii-pill-btn" href="#/my">My Fbay</a>
+                <a class="wii-pill-btn" href="#/sell">Sell an Item</a>
+                <a class="wii-pill-btn" href="#/settings">Settings</a>
+            </div>
+            <div class="wii-menu-foot">
+                <a class="wii-foot-btn" href="#/cart">Cart${state.cartCount ? ` (${state.cartCount})` : ""}</a>
+                ${user
+                    ? `<div class="points"><div class="amount">${fmt(state.digipogs)}</div><div class="label">Digipogs</div></div>`
+                    : `<a class="wii-foot-btn" href="#/login">Sign In</a>`}
+                <button class="wii-foot-btn" id="home-guide" type="button">Shopping Guide</button>
+            </div>
+        </div>
         ${state.config.tradingEnabled ? "" : `<div class="panel" style="text-align:center;max-width:560px"><b>Buying and selling are switched off for now.</b><br><span class="muted">Fbay's escrow account on Formbar hasn't been set up yet.</span></div>`}
         ${state.toPay ? `<a class="panel home-alert" href="#/my/buying"><b>${state.toPay} ${state.toPay === 1 ? "item is" : "items are"} waiting for you to pay.</b> Pay now in My Fbay ›</a>` : ""}
-        <a class="btn big primary start" href="#/shop" data-sfx="select">Start Shopping</a>
-        <div class="home-grid">
-            <a class="btn home-tile" href="#/shop?type=sale"><span class="ico">${icon("cart", { size: 44 })}</span>Buy It Now<small>Fixed price items</small></a>
-            <a class="btn home-tile" href="#/shop?type=auction&sort=ending"><span class="ico">${icon("gavel", { size: 44 })}</span>Auctions<small>Bid to win</small></a>
-            <a class="btn home-tile" href="#/shop?type=trade"><span class="ico">${icon("swap", { size: 44 })}</span>Trades<small>Swap items</small></a>
-        </div>
         <div class="ending-strip" id="home-ending"></div>
         <div class="ending-strip" id="home-new"></div>
     </div>`;
+    $("#home-guide").onclick = () => $("#btn-help").click();
     const [ending, fresh] = await Promise.all([
         api("GET", "/listings?type=auction&sort=ending&pageSize=4"),
         api("GET", "/listings?sort=newest&pageSize=4"),
@@ -1135,16 +1156,17 @@ async function renderCheckout(parts) {
         checkoutPromo = "";
         quote = await api("POST", "/checkout/quote", target);
     }
-    chrome({ title: "Checkout", back: backTo, backLabel: target.mode === "cart" ? "Cart" : "Back" });
-    drawCheckout(target, quote, promoError);
+    chrome({ title: "Checkout", back: null });
+    drawCheckout(target, quote, promoError, backTo);
 }
 
 /**
  * @param {{mode: string, listingId?: number}} target
  * @param {Object} q - Quote from /checkout/quote.
  * @param {string} [promoError]
+ * @param {string} [backTo] - Where the Back button goes.
  */
-function drawCheckout(target, q, promoError = "") {
+function drawCheckout(target, q, promoError = "", backTo = "#/cart") {
     const count = q.items.length;
     const after = state.digipogs - q.total;
     const short = after < 0;
@@ -1191,71 +1213,61 @@ function drawCheckout(target, q, promoError = "") {
         .map((s) => `<tr><td>${esc(s.displayName)} <span class="muted">(seller)</span></td><td>${fmt(s.gets)}</td></tr>`)
         .join("");
 
-    view.innerHTML = `<ol class="co-steps" aria-label="Checkout steps">
-            <li class="done">${target.mode === "cart" ? "Cart" : "Item"}</li>
-            <li class="current">Review &amp; pay</li>
-            <li>Done</li>
-        </ol>
-        <div class="co-layout">
-        <div class="co-main">
-            <div class="panel co-section">
-                <span class="co-num">1</span>
-                <div>
-                    <h3>Delivering to</h3>
-                    <p><b>${esc(state.user.displayName)}</b>'s Formbar inventory</p>
-                    <p class="muted">Items are digital. Fbay sends them to your inventory as soon as you pay, usually within a minute.</p>
-                </div>
+    // Laid out like the Wii Shop Channel's "confirm your download" screen: the titles in a list,
+    // then the points needed, your balance and what's left, with Back and the buy button below.
+    view.innerHTML = `<div class="co-wii">
+        <div class="co-list-head">
+            <span>${target.mode === "pay" ? "Paying for" : "You're buying"} ${count} item${count === 1 ? "" : "s"}${sellerCount > 1 ? ` from ${sellerCount} sellers` : ""}</span>
+        </div>
+        <div class="list-shell co-review">${groups}</div>
+
+        <div class="co-points panel${short ? " short" : ""}">
+            ${q.discount ? `<div class="co-points-row"><span>Price</span><b>${fmt(q.subtotal)}</b></div>
+            <div class="co-points-row co-discount"><span>Promo ${esc(q.promo.code)}</span><b>−${fmt(q.discount)}</b></div>` : ""}
+            <div class="co-points-row co-needed"><span>Digipogs needed</span><b>${fmt(q.total)}</b></div>
+            <div class="co-points-row"><span>Your current balance</span><b>${fmt(state.digipogs)}</b></div>
+            <div class="co-points-row co-after"><span>Balance after purchase</span><b>${short ? "Not enough!" : fmt(after)}</b></div>
+            ${q.tax ? `<p class="muted co-fine">Includes ${fmt(q.tax)} Fbay sales tax (${q.taxPercent}%).</p>` : ""}
+        </div>
+
+        <div class="co-extras">
+            <div class="panel co-promo-panel">
+                <h3>Promo code</h3>
+                ${promoBox}
             </div>
-            <div class="panel co-section">
-                <span class="co-num">2</span>
-                <div>
-                    <h3>Paying with</h3>
-                    ${q.trading?.length
-                        ? `<div class="co-trading">
-                            ${q.trading
-                                .map(
-                                    (t) => `<div class="co-trade-item">${art({ name: t.name, image: t.image }, { qty: t.quantity })}<div><b>${esc(t.name)}</b><div class="muted">Qty ${fmt(t.quantity)}</div></div></div>`
-                                )
-                                .join("")}
-                            <span class="co-trade-plus" aria-hidden="true">+</span>
-                            <div class="co-trade-item pogs"><span class="co-trade-pog">${icon("pog", { size: 30 })}</span><div><b>${fmt(q.total)} Digipogs</b><div class="muted">balance ${fmt(state.digipogs)}</div></div></div>
-                        </div>
-                        <p class="muted">Fbay is already holding the item${q.trading.length === 1 ? "" : "s"} you offered. ${q.trading.length === 1 ? "It goes" : "They go"} to ${esc(q.sellers[0].displayName)} as soon as you pay the digipogs. You'll confirm with your Formbar PIN.</p>`
-                        : `<p>${icon("pog", { size: 20 })} <b>Digipogs</b> · balance ${pogs(state.digipogs)}</p>
-                    <p class="muted">You'll confirm with your Formbar PIN. Fbay never keeps your PIN.</p>`}
-                </div>
-            </div>
-            <div class="panel co-section">
-                <span class="co-num">3</span>
-                <div class="co-review">
-                    <h3>Review ${count} item${count === 1 ? "" : "s"}${sellerCount > 1 ? ` from ${sellerCount} sellers` : ""}</h3>
-                    ${groups}
-                </div>
+            <div class="panel co-pay-panel">
+                <h3>Paying with</h3>
+                ${q.trading?.length
+                    ? `<div class="co-trading">
+                        ${q.trading
+                            .map(
+                                (t) => `<div class="co-trade-item">${art({ name: t.name, image: t.image }, { qty: t.quantity })}<div><b>${esc(t.name)}</b><div class="muted">Qty ${fmt(t.quantity)}</div></div></div>`
+                            )
+                            .join("")}
+                        <span class="co-trade-plus" aria-hidden="true">+</span>
+                        <div class="co-trade-item pogs"><span class="co-trade-pog">${icon("pog", { size: 30 })}</span><div><b>${fmt(q.total)} Digipogs</b><div class="muted">balance ${fmt(state.digipogs)}</div></div></div>
+                    </div>
+                    <p class="muted co-fine">Fbay is already holding the item${q.trading.length === 1 ? "" : "s"} you offered. ${q.trading.length === 1 ? "It goes" : "They go"} to ${esc(q.sellers[0].displayName)} as soon as you pay the digipogs.</p>`
+                    : `<p>${icon("pog", { size: 20 })} <b>Digipogs</b> from your Formbar balance</p>`}
+                <p class="muted co-fine">Delivered to <b>${esc(state.user.displayName)}</b>'s Formbar inventory, usually within a minute. You'll confirm with your Formbar PIN. Fbay never keeps your PIN.</p>
             </div>
         </div>
-        <aside class="panel co-summary">
-            <button class="btn primary big co-place" id="co-place" data-sfx="select" ${short ? "disabled" : ""}>Place your order</button>
-            <p class="muted co-fine">By placing your order you agree to pay ${pogs(q.total)} from your Formbar balance.</p>
-            <h3>Promo code</h3>
-            ${promoBox}
-            <h3>Order summary</h3>
-            <table class="co-totals">
-                <tr><td>Items (${count})</td><td>${fmt(q.subtotal)}</td></tr>
-                ${q.discount ? `<tr class="co-discount"><td>Promo: ${esc(q.promo.code)}</td><td>−${fmt(q.discount)}</td></tr>` : ""}
-                <tr class="co-total"><td>Order total</td><td>${fmt(q.total)} <small>Digipogs</small></td></tr>
-                ${q.tax ? `<tr class="co-incl"><td>Includes Fbay sales tax (${q.taxPercent}%)</td><td>${fmt(q.tax)}</td></tr>` : ""}
-            </table>
-            <h3>Where your digipogs go</h3>
+
+        <details class="panel co-where">
+            <summary>Where your digipogs go</summary>
             <table class="co-split">
                 ${split}
                 ${q.tax ? `<tr><td>Fbay sales tax</td><td>${fmt(q.tax)}</td></tr>` : ""}
             </table>
             <p class="muted co-fine">Formbar also keeps 10% of every transfer it delivers, so sellers see a little less than shown here.</p>
-            <div class="co-balance${short ? " short" : ""}">
-                <div><span>Your balance</span><b>${fmt(state.digipogs)}</b></div>
-                <div><span>After this order</span><b>${short ? "Not enough!" : fmt(after)}</b></div>
-            </div>
-        </aside>
+        </details>
+
+        <div class="co-foot">
+            <a class="btn co-back" href="${backTo}" data-sfx="close">${target.mode === "cart" ? "Back to Cart" : "Back"}</a>
+            <div class="points"><div class="amount">${fmt(state.digipogs)}</div><div class="label">Digipogs</div></div>
+            <button class="btn primary co-place" id="co-place" data-sfx="select" ${short ? "disabled" : ""}>Buy</button>
+        </div>
+        <p class="muted co-fine co-agree">By buying you agree to pay ${pogs(q.total)} from your Formbar balance.</p>
     </div>`;
 
     const reload = () => renderCheckout(target.mode === "cart" ? [] : [target.mode, String(target.listingId)]).catch((err) => errorDialog(err.message));
@@ -1320,10 +1332,7 @@ function drawOrderDone(q, bought, failed) {
     chrome({ title: "Thank you!", back: "#/shop", backLabel: "Shop" });
     const paid = bought.reduce((n, b) => n + b.price, 0);
     const saved = q.items.filter((i) => bought.some((b) => b.id === i.id)).reduce((n, i) => n + i.discount, 0);
-    view.innerHTML = `<ol class="co-steps" aria-label="Checkout steps">
-            <li class="done">${q.mode === "cart" ? "Cart" : "Item"}</li><li class="done">Review &amp; pay</li><li class="current">Done</li>
-        </ol>
-        <div class="panel co-done">
+    view.innerHTML = `<div class="panel co-done">
             <img class="mascot small" src="/img/mascot" alt="">
             <h2>${failed.length ? "Part of your order went through" : "Your order is complete!"}</h2>
             <p>You paid <b>${pogs(paid)}</b>${saved ? `, and saved <b>${fmt(saved)}</b> with ${esc(q.promo.code)}` : ""}. ${bought.length === 1 ? "Your item is" : "Your items are"} on the way to your Formbar inventory.</p>
