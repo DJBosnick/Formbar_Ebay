@@ -1,6 +1,6 @@
-// Fbay's mascot, the little shopping bag, all over the place: a buddy in the corner who reacts to
-// what you do, a peek over the top of pop-ups, and the "your item is on its way" animation.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+// Fbay's mascot, the little shopping bag: peeking over the top of pop-ups, waving on empty pages,
+// and the "your item is on its way" animation.
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Art } from "./bits.jsx";
 
@@ -39,75 +39,6 @@ export function Mascot({ mood = "idle", size = 80, className = "", style, ...pro
             transition={m.transition}
             {...props}
         />
-    );
-}
-
-/* The buddy in the corner: anything can make it react or say something. */
-
-let buddy = { mood: "idle", line: "", n: 0 };
-const subs = new Set();
-const emit = () => subs.forEach((fn) => fn());
-let quietTimer;
-
-/**
- * Make the corner mascot react, and maybe say something in a speech bubble.
- * @param {keyof MOODS} mood
- * @param {string} [line]
- * @param {number} [ms] - How long before it goes back to bobbing.
- */
-export function mascotSay(mood, line = "", ms = 2600) {
-    buddy = { mood, line, n: buddy.n + 1 };
-    emit();
-    clearTimeout(quietTimer);
-    quietTimer = setTimeout(() => {
-        buddy = { mood: "idle", line: "", n: buddy.n + 1 };
-        emit();
-    }, ms);
-}
-
-const TIPS = [
-    "Bids cost nothing until you win!",
-    "Your PIN only ever goes to Formbar.",
-    "Add things to your cart and buy them all with one PIN.",
-    "Bids in the last 30 seconds add 30 more seconds.",
-    "Try the promo code box at checkout!",
-    "Rate the other side after a deal.",
-    "Watch a listing to find it in My Fbay.",
-];
-
-/** The mascot in the bottom corner of every page. Click it for a tip. */
-export function MascotBuddy() {
-    const state = useSyncExternalStore((fn) => (subs.add(fn), () => subs.delete(fn)), () => buddy);
-    const tip = useRef(Math.floor(Math.random() * TIPS.length));
-    return (
-        <motion.div className="mascot-buddy" initial={{ y: 140 }} animate={{ y: 0 }} transition={{ type: "spring", stiffness: 200, damping: 16, delay: 0.4 }}>
-            <AnimatePresence>
-                {state.line && (
-                    <motion.div
-                        key={state.n}
-                        className="mascot-bubble"
-                        initial={{ opacity: 0, scale: 0.5, y: 12 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.8, y: 6, transition: { duration: 0.15 } }}
-                        transition={{ type: "spring", stiffness: 500, damping: 22 }}
-                    >
-                        {state.line}
-                    </motion.div>
-                )}
-            </AnimatePresence>
-            <button
-                type="button"
-                className="mascot-button"
-                aria-label="Fbay's mascot: tap for a tip"
-                data-sfx="select"
-                onClick={() => {
-                    tip.current = (tip.current + 1) % TIPS.length;
-                    mascotSay("wave", TIPS[tip.current], 3400);
-                }}
-            >
-                <Mascot key={state.n} mood={state.mood} size={72} whileHover={{ scale: 1.1, rotate: -6 }} />
-            </button>
-        </motion.div>
     );
 }
 

@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { errorCode } from "../lib/format.js";
 import { play, phoneKey } from "../lib/sound.js";
 import { Icon, Spinner } from "./bits.jsx";
-import { FillAnimation, mascotSay, Peeker } from "./mascot.jsx";
+import { FillAnimation, Peeker } from "./mascot.jsx";
 
 let modals = [];
 let nextId = 1;
@@ -91,7 +91,6 @@ export async function errorDialog(error, title = "") {
     const message = typeof error === "string" ? error : error?.message || "Something went wrong.";
     const code = typeof error === "string" ? "" : errorCode(error?.status, message);
     play("errorPopup");
-    mascotSay("sad", "Uh oh...", 2200);
     await dialog({
         title,
         className: "error-dialog",

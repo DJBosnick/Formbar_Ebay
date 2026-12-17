@@ -1,6 +1,6 @@
 // Sell an item in three steps: pick it from your inventory, pick how to sell it, then the details.
 // The steps slide sideways (back slides the other way) and the step bar fills in.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { api } from "../lib/api.js";
 import { CATEGORY_LABELS, fmt, pogs, TYPE_LABELS } from "../lib/format.js";
@@ -12,7 +12,7 @@ import { Art, Icon, Spinner } from "../ui/bits.jsx";
 import { errorDialog } from "../ui/dialogs.jsx";
 import { PrivateTag, stagger } from "../ui/listing.jsx";
 import { PageHead } from "../shell/Shell.jsx";
-import { Mascot, MascotEmpty, mascotSay } from "../ui/mascot.jsx";
+import { Mascot, MascotEmpty } from "../ui/mascot.jsx";
 
 const LENGTHS = [
     [5, "5 minutes"],
@@ -227,9 +227,6 @@ function Details({ item, type, form, setForm }) {
 export default function Sell() {
     const { config } = useApp();
     const [s, setS] = useState({ step: 1, dir: 1, form: {} });
-    useEffect(() => {
-        mascotSay(s.step === 1 ? "wave" : "hop", ["What are we selling today?", "Great pick! How do you want to sell it?", "Almost there!"][s.step - 1], 2800);
-    }, [s.step]);
     if (!config?.tradingEnabled)
         return (
             <>
@@ -309,7 +306,6 @@ export default function Sell() {
             pinText: "Send your item to Fbay.",
             waitTitle: "Sending your item to Fbay...",
             item: it,
-            cheer: "It's on Fbay now!",
             run: (pin) => api("POST", "/listings", { ...input, photos: [], pin }),
             doneTitle: "Your item is listed!",
             doneText: (

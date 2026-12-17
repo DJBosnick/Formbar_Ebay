@@ -8,7 +8,6 @@ import { play } from "./sound.js";
 import { Art } from "../ui/bits.jsx";
 import { Actions, confirm, dialog, errorDialog, openModal, pinPad, progress } from "../ui/dialogs.jsx";
 import { toast } from "../ui/toasts.jsx";
-import { mascotSay } from "../ui/mascot.jsx";
 
 /** A big check mark that draws itself, for "Done!" pop-ups. */
 export function DoneMark() {
@@ -24,7 +23,7 @@ export function DoneMark() {
  * Confirm, ask for the PIN, show "Please wait..." while it runs, then show how it went.
  * @returns {Promise<any|null>} The API result, or null if cancelled or it failed.
  */
-export async function secureAction({ confirmTitle, confirmBody, pinText, waitTitle, run, doneTitle, doneText, doneSound = "success", after, item, cheer = "All done!" }) {
+export async function secureAction({ confirmTitle, confirmBody, pinText, waitTitle, run, doneTitle, doneText, doneSound = "success", after, item }) {
     if (confirmTitle && !(await confirm(confirmTitle, confirmBody))) return null;
     const pin = await pinPad(pinText);
     if (!pin) return null;
@@ -33,7 +32,6 @@ export async function secureAction({ confirmTitle, confirmBody, pinText, waitTit
         const result = await run(pin);
         await wait.finish();
         play(doneSound);
-        mascotSay("cheer", cheer, 3000);
         await dialog({
             mascot: "cheer",
             title: typeof doneTitle === "function" ? doneTitle(result) : doneTitle,
@@ -87,7 +85,6 @@ export async function bidFlow(l, amount, isMax, user, after) {
         pinText: "Confirm your bid with your PIN.",
         waitTitle: "Placing your bid...",
         item: cover(l),
-        cheer: "Good luck!",
         run: (pin) => api("POST", `/listings/${l.id}/bid`, { amount, pin, max: isMax }),
         doneTitle: (r) => (r.highBidder?.id === user.id ? "You're the high bidder!" : "You were outbid right away"),
         doneText: (r) =>
@@ -142,7 +139,6 @@ export async function pogOfferFlow(l, user, after) {
         pinText: `Hold ${pogs(values.pogs)} for your offer.`,
         waitTitle: "Sending your offer...",
         item: cover(l),
-        cheer: "Fingers crossed!",
         run: (pin) => api("POST", `/listings/${l.id}/offers`, { ...values, pin }),
         doneTitle: "Offer sent!",
         doneText: `${l.seller.displayName} has been told about your offer.`,
@@ -242,7 +238,6 @@ export async function tradeOfferFlow(l, user, after) {
         pinText: "Send your offer to Fbay.",
         waitTitle: "Sending your offer...",
         item: cover(l),
-        cheer: "Fingers crossed!",
         run: (pin) => api("POST", `/listings/${l.id}/offers`, { ...values, pin }),
         doneTitle: "Trade offer sent!",
         doneText: `${l.seller.displayName} has been told about your offer.`,

@@ -14,7 +14,6 @@ import { PrivateTag, PromotedTag, SalePrice, TagChip } from "../ui/listing.jsx";
 import { toast } from "../ui/toasts.jsx";
 import { AdBanner, PageHead } from "../shell/Shell.jsx";
 import { StarPicker } from "../ui/ratings.jsx";
-import { mascotSay } from "../ui/mascot.jsx";
 import ErrorScreen from "./ErrorScreen.jsx";
 
 const btnPop = {
@@ -229,7 +228,6 @@ export default function Details({ id }) {
                             const cart = await api("POST", `/cart/${l.id}`);
                             setMe((m) => ({ ...m, cartCount: cart.count }));
                             play("reverb");
-                            mascotSay("hop", "Added to your cart!", 2400);
                             toast("Added to your cart", `${l.title}. ${cart.count} item${cart.count === 1 ? "" : "s"} in your cart.`, { sound: false });
                             reload();
                         } catch (err) {

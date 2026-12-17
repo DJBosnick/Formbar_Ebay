@@ -10,7 +10,6 @@ import { AppProvider, useApp } from "./lib/store.jsx";
 import { DialogHost, dialog, errorDialog } from "./ui/dialogs.jsx";
 import { Toasts, toast } from "./ui/toasts.jsx";
 import { Icon } from "./ui/bits.jsx";
-import { MascotBuddy, mascotSay } from "./ui/mascot.jsx";
 import { ago } from "./lib/format.js";
 import { BottomBar, TopBar } from "./shell/Shell.jsx";
 import Splash from "./shell/Splash.jsx";
@@ -44,28 +43,6 @@ const pageMotion = {
     animate: { opacity: 1, x: 0, transition: { duration: 0.26, ease: [0.22, 1, 0.36, 1] } },
     exit: { opacity: 0, x: -24, transition: { duration: 0.13, ease: "easeIn" } },
 };
-
-/** What the mascot says the first time you open each page. */
-const GREETINGS = {
-    shop: "Happy hunting!",
-    cart: "Ready to check out?",
-    checkout: "Almost yours!",
-    my: "Here's everything you've got going on.",
-    settings: "Make yourself at home.",
-    user: "Say hi!",
-};
-
-/** How the mascot reacts to a live notification. */
-function reactTo(msg) {
-    const kind = msg.kind || "";
-    if (kind === "outbid") mascotSay("sad", "You were outbid!", 3000);
-    else if (kind === "won") mascotSay("cheer", "It's all yours!", 3200);
-    else if (kind === "pay") mascotSay("cheer", "You won! Time to pay.", 3200);
-    else if (["sold", "awaiting_payment"].includes(kind)) mascotSay("cheer", "You made a sale!", 3200);
-    else if (kind === "bid") mascotSay("hop", "Someone bid on your auction!", 3000);
-    else if (kind.startsWith("offer")) mascotSay("hop", "News about an offer!", 3000);
-    else mascotSay("hop", "You've got news!", 2600);
-}
 
 function Screen({ route }) {
     const { parts, params, page } = route;
@@ -132,25 +109,16 @@ function App() {
     useEffect(
         () =>
             app.onLive((msg) => {
-                if (msg.type === "notification") {
-                    toast("Fbay", msg.text);
-                    reactTo(msg);
-                }
+                if (msg.type === "notification") toast("Fbay", msg.text);
                 else if (msg.type === "announcement") showAnnouncement(msg);
             }),
         [app.onLive]
     );
 
-    // Music for the page, and back to the top of a new page. The mascot says hello to each page once.
-    const greeted = useRef(new Set());
+    // Music for the page, and back to the top of a new page.
     useEffect(() => {
         if (!booted) return;
         sfx.setMusicTrack(trackFor(route.page));
-        if (!greeted.current.has(route.page)) {
-            greeted.current.add(route.page);
-            const line = route.page === "" ? (app.user ? `Welcome back, ${app.user.displayName.split(" ")[0]}!` : "Welcome to Fbay!") : GREETINGS[route.page];
-            if (line) setTimeout(() => mascotSay("wave", line, 2800), 450);
-        }
         if (lastHash.current !== null && lastHash.current.split("?")[0] !== route.hash.split("?")[0]) window.scrollTo({ top: 0 });
         lastHash.current = route.hash;
     }, [booted, route.hash, route.page]);
@@ -197,7 +165,6 @@ function App() {
                         </motion.div>
                     </AnimatePresence>
                     {!OWN_POINTS.includes(route.page) && <BottomBar />}
-                    <MascotBuddy />
                 </div>
             ) : null}
             <DialogHost />

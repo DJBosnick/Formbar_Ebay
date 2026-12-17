@@ -10,7 +10,7 @@ import { useApp } from "../lib/store.jsx";
 import { Art, ListingTitle, Points, RollingNumber, Spinner } from "../ui/bits.jsx";
 import { errorDialog, pinPad, progress } from "../ui/dialogs.jsx";
 import { stagger } from "../ui/listing.jsx";
-import { Mascot, mascotSay } from "../ui/mascot.jsx";
+import { DoneMark } from "../lib/flows.jsx";
 import { PageHead } from "../shell/Shell.jsx";
 import ErrorScreen from "./ErrorScreen.jsx";
 
@@ -84,7 +84,6 @@ export default function Checkout({ parts }) {
             }
             await wait.finish();
             play("purchaseComplete");
-            mascotSay("cheer", "Thank you for shopping!", 3600);
             savedPromo = "";
             refreshMe().catch(() => {});
             setDoneInfo({ q, bought, failed });
@@ -252,30 +251,7 @@ export default function Checkout({ parts }) {
     );
 }
 
-/**
- * Like a new download on the 3DS: the present shakes, the lid pops off, and the item springs out
- * while the mascot cheers. Then the check mark draws itself.
- */
-function Present({ item }) {
-    return (
-        <div className="present-stage" aria-hidden="true">
-            <motion.div initial={{ x: -40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 1.3, type: "spring", stiffness: 200, damping: 14 }}>
-                <Mascot mood="cheer" size={92} />
-            </motion.div>
-            <motion.div className="present" initial={{ y: -160, rotate: -8 }} animate={{ y: 0, rotate: [0, 0, -7, 7, -6, 6, -3, 0] }} transition={{ y: { type: "spring", stiffness: 300, damping: 16 }, rotate: { delay: 0.35, duration: 0.7 } }}>
-                <motion.div className="present-item" initial={{ y: 40, scale: 0.6, opacity: 0 }} animate={{ y: -76, scale: 1.08, opacity: 1 }} transition={{ delay: 1.15, type: "spring", stiffness: 260, damping: 11 }}>
-                    <Art item={item} />
-                </motion.div>
-                <div className="present-box" />
-                <motion.div className="present-lid" animate={{ y: [0, 0, -70], x: [0, 0, 60], rotate: [0, 0, 38], opacity: [1, 1, 0] }} transition={{ delay: 1.05, duration: 0.55, times: [0, 0.1, 1], ease: "easeOut" }}>
-                    <div className="present-bow" />
-                </motion.div>
-            </motion.div>
-        </div>
-    );
-}
-
-/** After paying: the present opens, a check mark draws itself and the items drop in. */
+/** After paying: a check mark draws itself and the items drop in, like "Download complete". */
 function OrderDone({ q, bought, failed }) {
     const paid = bought.reduce((n, b) => n + b.price, 0);
     const saved = q.items.filter((i) => bought.some((b) => b.id === i.id)).reduce((n, i) => n + i.discount, 0);
@@ -284,10 +260,8 @@ function OrderDone({ q, bought, failed }) {
             <PageHead title="Thank you!" />
             <main id="view">
                 <motion.div className="panel co-done" initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}>
-                    <Present item={cover(q.items.find((i) => bought.some((b) => b.id === i.id)) || q.items[0])} />
-                    <motion.h2 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.4 }}>
-                        {failed.length ? "Part of your order went through" : "Your order is complete!"}
-                    </motion.h2>
+                    <DoneMark />
+                    <h2>{failed.length ? "Part of your order went through" : "Your order is complete!"}</h2>
                     <p>
                         You paid <b>{pogs(paid)}</b>
                         {saved ? (
@@ -297,7 +271,7 @@ function OrderDone({ q, bought, failed }) {
                         ) : null}
                         . {bought.length === 1 ? "Your item is" : "Your items are"} on the way to your Formbar inventory.
                     </p>
-                    <motion.ul className="co-done-list" variants={stagger(0.12, 1.6)} initial="hidden" animate="show">
+                    <motion.ul className="co-done-list" variants={stagger(0.12, 0.5)} initial="hidden" animate="show">
                         {bought.map((b) => (
                             <motion.li key={b.id} variants={{ hidden: { opacity: 0, y: -20 }, show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 400, damping: 18 } } }}>
                                 <a href={`#/listing/${b.id}`}>{b.title}</a> <b>{fmt(b.price)}</b>

@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { errorCode } from "../lib/format.js";
 import { play } from "../lib/sound.js";
 import { go } from "../lib/router.js";
-import { Mascot, mascotSay } from "../ui/mascot.jsx";
+import { Mascot } from "../ui/mascot.jsx";
 
 const line = {
     hidden: { opacity: 0, x: -14 },
@@ -17,7 +17,6 @@ export default function ErrorScreen({ error, onRetry }) {
     const retry = !(error?.status >= 400 && error?.status < 500);
     useEffect(() => {
         play("error");
-        mascotSay("sad", "Oh no, something went wrong...", 3000);
         document.title = "Error - Fbay";
     }, []);
     const lines = retry ? ["An error has occurred that can't be fixed right now.", `${message} Please try again later.`] : [message, "Check the address, or go back to the home menu."];
