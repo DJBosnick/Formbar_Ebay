@@ -5,6 +5,15 @@
     --accent-deep: #5b1aa6;
     --accent-soft: #e5d3fa;
     --accent-glow: rgba(155, 77, 234, 0.4);
+    /* Wii Shop Channel shapes, in Fbay purple: thin soft rims, pale grey-white fills, a white inner edge. */
+    --wii-edge: #c9a9f0;
+    --wii-edge-hover: #a565ee;
+    --wii-fill: linear-gradient(#ffffff 0%, #fbfafd 45%, #eeebf3 100%);
+    --wii-fill-hover: linear-gradient(#ffffff 0%, #f8f3fe 45%, #ebe2f8 100%);
+    --wii-pill: linear-gradient(#f9f5fe 0%, #efe6fb 55%, #e4d6f7 100%);
+    --wii-bevel: inset 0 0 0 2px rgba(255, 255, 255, 0.9), inset 0 -3px 6px rgba(120, 100, 150, 0.08);
+    --wii-drop: 0 2px 5px rgba(60, 40, 90, 0.13);
+    --wii-hover-glow: 0 0 0 3px rgba(165, 101, 238, 0.28), 0 3px 8px rgba(60, 40, 90, 0.15);
     --wii-grey: #8c8c8c;
     --wii-text: #4a4a4a;
     --wii-text-light: #8a8a8a;
@@ -148,20 +157,22 @@ button {
     padding: 8px 16px;
     border-radius: 999px;
     font-size: 17px;
-    font-weight: 700;
-    color: #555;
+    font-weight: 500;
+    color: #666;
     text-decoration: none;
     white-space: nowrap;
 }
 
 .navlink:hover {
-    background: var(--accent-soft);
+    background: var(--wii-pill);
     color: var(--accent-deep);
+    box-shadow: inset 0 0 0 2px var(--wii-edge);
 }
 
 .navlink.active {
-    background: var(--accent);
-    color: #fff;
+    background: var(--wii-pill);
+    color: var(--accent-deep);
+    box-shadow: inset 0 0 0 2px var(--wii-edge-hover), var(--wii-drop);
 }
 
 .navlink.signin {
@@ -186,9 +197,10 @@ button {
 }
 
 .pagehead .page-title {
-    font-size: 28px;
-    font-weight: 600;
-    color: #555;
+    font-size: 30px;
+    font-weight: 400;
+    color: var(--accent);
+    letter-spacing: 0.01em;
     margin: 0;
     flex: 1;
     min-width: 0;
@@ -248,7 +260,7 @@ main#view {
 .points .amount {
     color: var(--accent);
     font-size: 26px;
-    font-weight: 700;
+    font-weight: 400;
 }
 
 .points .label {
@@ -280,17 +292,14 @@ main#view {
 /* Buttons */
 .btn {
     appearance: none;
-    border: 3px solid var(--accent);
-    background: linear-gradient(#ffffff 0%, #ffffff 55%, #f6effe 100%);
+    border: 2px solid var(--wii-edge);
+    background: var(--wii-fill);
     color: var(--wii-text);
     border-radius: var(--radius);
     padding: 12px 26px;
     font-size: 19px;
-    font-weight: 600;
-    box-shadow:
-        0 3px 0 rgba(91, 26, 166, 0.18),
-        0 6px 14px rgba(0, 0, 0, 0.08),
-        inset 0 -4px 8px rgba(155, 77, 234, 0.08);
+    font-weight: 500;
+    box-shadow: var(--wii-bevel), var(--wii-drop);
     transition:
         transform 0.08s ease,
         box-shadow 0.15s ease,
@@ -306,10 +315,9 @@ main#view {
 
 .btn:hover,
 .btn:focus-visible {
-    border-color: var(--accent-dark);
-    box-shadow:
-        0 0 0 5px var(--accent-glow),
-        0 6px 14px rgba(0, 0, 0, 0.1);
+    border-color: var(--wii-edge-hover);
+    background: var(--wii-fill-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
     outline: none;
 }
 
@@ -326,8 +334,9 @@ main#view {
     font-size: 26px;
     padding: 18px 40px;
     min-height: 78px;
-    border-width: 4px;
-    border-radius: 20px;
+    border-width: 2px;
+    border-radius: 18px;
+    font-weight: 400;
 }
 
 .btn.wide {
@@ -335,14 +344,15 @@ main#view {
 }
 
 .btn.primary {
-    background: linear-gradient(#bd8cf6 0%, #9b4dea 50%, #8636dd 51%, #9b4dea 100%);
+    background: linear-gradient(#c79bf7 0%, #a560ee 48%, #9446e6 52%, #a15bec 100%);
     color: #fff;
-    border-color: #7b2fd0;
-    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+    border-color: #8a3fe0;
+    text-shadow: 0 1px 1px rgba(60, 20, 110, 0.3);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35), var(--wii-drop);
 }
 
 .btn.danger {
-    border-color: #f0857d;
+    border-color: #f0a9a3;
     color: #c0392b;
 }
 
@@ -351,7 +361,7 @@ main#view {
     padding: 6px 14px;
     min-height: 38px;
     border-width: 2px;
-    border-radius: 11px;
+    border-radius: 999px;
 }
 
 .btn.back {
@@ -365,13 +375,13 @@ main#view {
     width: 62px;
     height: 62px;
     border-radius: 14px;
-    border: 3px solid var(--accent);
-    background: #fff;
+    border: 2px solid var(--wii-edge);
+    background: var(--wii-fill);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
     transition:
         box-shadow 0.15s,
         transform 0.08s;
@@ -405,9 +415,8 @@ main#view {
 }
 
 .arrow-btn:hover {
-    box-shadow:
-        0 0 0 5px var(--accent-glow),
-        0 4px 10px rgba(0, 0, 0, 0.1);
+    border-color: var(--wii-edge-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
 }
 
 .arrow-btn:active {
@@ -423,8 +432,8 @@ main#view {
     width: 46px;
     height: 46px;
     border-radius: 12px;
-    border: 3px solid var(--accent);
-    background: #fff;
+    border: 2px solid var(--wii-edge);
+    background: var(--wii-fill);
     font-size: 22px;
     font-weight: 800;
     color: var(--accent);
@@ -432,15 +441,14 @@ main#view {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
     transition: box-shadow 0.15s;
     padding: 0;
 }
 
 .icon-btn:hover {
-    box-shadow:
-        0 0 0 5px var(--accent-glow),
-        0 4px 10px rgba(0, 0, 0, 0.1);
+    border-color: var(--wii-edge-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
 }
 
 .icon-btn svg {
@@ -472,9 +480,10 @@ main#view {
     display: grid;
     grid-template-columns: 1fr;
     gap: 14px;
-    border: 3px solid var(--accent-soft);
+    border: 2px solid #ddd3ea;
     border-radius: 18px;
-    background: rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.7);
+    box-shadow: inset 0 2px 6px rgba(60, 40, 90, 0.06);
     padding: 12px;
 }
 
@@ -485,10 +494,10 @@ main#view {
 }
 
 .card {
-    background: #fff;
-    border: 3px solid var(--accent);
+    background: var(--wii-fill);
+    border: 2px solid var(--wii-edge);
     border-radius: var(--radius);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.06);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
     transition:
         box-shadow 0.15s,
         transform 0.15s;
@@ -497,9 +506,8 @@ main#view {
 
 .card.hoverable:hover,
 .card.hoverable:focus-visible {
-    box-shadow:
-        0 0 0 6px var(--accent-glow),
-        0 6px 16px rgba(0, 0, 0, 0.1);
+    border-color: var(--wii-edge-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
     outline: none;
 }
 
@@ -841,7 +849,7 @@ a.type-chip.tag {
 
 .section-title {
     font-size: 22px;
-    font-weight: 600;
+    font-weight: 400;
     color: #666;
     margin: 6px 0 10px;
     display: flex;
@@ -852,7 +860,7 @@ a.type-chip.tag {
 .section-title::after {
     content: "";
     flex: 1;
-    border-top: 3px dotted #d0d0d0;
+    border-top: 3px dotted #c9c3d2;
 }
 
 .mini-grid {
@@ -899,27 +907,27 @@ a.type-chip.tag {
 .tabs {
     display: inline-flex;
     gap: 6px;
-    background: #ececec;
-    padding: 5px;
-    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.7);
+    padding: 4px;
+    border-radius: 999px;
+    border: 2px solid #ddd3ea;
+    box-shadow: inset 0 2px 5px rgba(60, 40, 90, 0.07);
 }
 
 .tab {
     border: none;
     background: transparent;
-    padding: 9px 16px;
-    border-radius: 12px;
+    padding: 9px 18px;
+    border-radius: 999px;
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 500;
     color: #777;
 }
 
 .tab.active {
-    background: #fff;
+    background: var(--wii-pill);
     color: var(--accent-deep);
-    box-shadow:
-        0 0 0 2px var(--accent),
-        0 2px 6px rgba(0, 0, 0, 0.1);
+    box-shadow: inset 0 0 0 2px var(--wii-edge-hover), var(--wii-drop);
 }
 
 .tab:hover:not(.active) {
@@ -929,13 +937,14 @@ a.type-chip.tag {
 .field,
 select.field,
 textarea.field {
-    border: 3px solid #d3d3d3;
+    border: 2px solid #d6d0de;
     border-radius: 12px;
     padding: 10px 14px;
     font-size: 17px;
     font-family: inherit;
     color: var(--wii-text);
     background: #fff;
+    box-shadow: inset 0 2px 4px rgba(60, 40, 90, 0.07);
     outline: none;
     transition:
         border-color 0.15s,
@@ -944,8 +953,8 @@ textarea.field {
 }
 
 .field:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 4px var(--accent-glow);
+    border-color: var(--wii-edge-hover);
+    box-shadow: inset 0 2px 4px rgba(60, 40, 90, 0.07), 0 0 0 3px rgba(165, 101, 238, 0.25);
 }
 
 .search-box {
@@ -982,8 +991,9 @@ textarea.field {
 }
 
 .panel {
-    background: #fff;
-    border: 3px solid var(--accent-soft);
+    background: var(--wii-fill);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
+    border: 2px solid var(--wii-edge);
     border-radius: 18px;
     padding: 18px 20px;
 }
@@ -1348,7 +1358,7 @@ table.simple th {
 
 .dialog {
     background: #fff;
-    border: 4px solid var(--accent);
+    border: 2px solid var(--wii-edge);
     border-radius: 24px;
     padding: 30px 34px 26px;
     width: min(560px, 92vw);
@@ -1422,7 +1432,7 @@ table.simple th {
     width: 40px;
     height: 50px;
     border-radius: 10px;
-    border: 3px solid #d5d5d5;
+    border: 2px solid #d6d0de;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1504,7 +1514,7 @@ table.simple th {
 .progress {
     height: 22px;
     border-radius: 999px;
-    border: 3px solid var(--accent);
+    border: 2px solid var(--wii-edge);
     overflow: hidden;
     background: #fff;
     margin: 18px 10px 4px;
@@ -1531,7 +1541,7 @@ table.simple th {
 
 .toast {
     background: #fff;
-    border: 3px solid var(--accent);
+    border: 2px solid var(--wii-edge);
     border-radius: 16px;
     padding: 12px 16px;
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
@@ -1565,7 +1575,7 @@ table.simple th {
     overflow-y: auto;
     z-index: 40;
     background: #fff;
-    border: 3px solid var(--accent);
+    border: 2px solid var(--wii-edge);
     border-radius: 18px;
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.16);
     padding: 10px;
@@ -1903,7 +1913,7 @@ table.simple th {
     height: 98px;
     border-radius: 12px;
     overflow: hidden;
-    border: 3px solid var(--accent-soft);
+    border: 2px solid var(--wii-edge);
 }
 
 .photo-slot img {
@@ -2276,6 +2286,11 @@ table.simple th {
     --wii-line: #3d3650;
     --wii-bg: #17141f;
     --wii-panel: #231f2e;
+    --wii-edge: #5a4880;
+    --wii-edge-hover: #a970f0;
+    --wii-pill: linear-gradient(#3e3358 0%, #352b4d 100%);
+    --wii-bevel: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --wii-drop: 0 3px 8px rgba(0, 0, 0, 0.35);
 }
 
 :root[data-theme="dark"] body {
@@ -2393,6 +2408,15 @@ table.simple th {
 :root[data-theme="dark"] .tab.active {
     background: #3a3150;
     color: #e3d2fb;
+}
+
+:root[data-theme="dark"] .navlink.active,
+:root[data-theme="dark"] .tab.active {
+    color: #ece2fd;
+}
+
+:root[data-theme="dark"] .tabs {
+    border-color: #3d3650;
 }
 
 :root[data-theme="dark"] .field,
@@ -3676,7 +3700,7 @@ img[data-still]:not(.gif-ready) {
     align-items: center;
     gap: 10px;
     padding: 8px 14px 8px 8px;
-    border: 3px solid var(--accent-soft);
+    border: 2px solid var(--wii-edge);
     border-radius: var(--radius);
     background: var(--wii-panel);
 }
@@ -3825,7 +3849,7 @@ img[data-still]:not(.gif-ready) {
 .co-promo.applied {
     align-items: center;
     padding: 10px 12px;
-    border: 3px solid var(--accent);
+    border: 2px solid var(--wii-edge);
     border-radius: var(--radius);
     background: var(--accent-soft);
 }
