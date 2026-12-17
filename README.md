@@ -94,6 +94,17 @@ The tests drive the marketplace against a fake Formbar (`test/fake-formbar.js`, 
 | `lib/routes.js` | JSON API and the live-update stream |
 | `lib/uploads.js` | Storage and cleanup for existing uploaded pictures |
 | `public/` | Wii Shop style single-page app, Fbay logo, sound effects |
+| `client/` | The React version with animations (preview), built into `public/next` |
+
+### React preview
+
+The React version of the pages lives in `client/` (React, Vite and the `motion` animation library) and is served at `/next/` next to the classic pages, using the same API, stylesheet and sounds. The admin panel, the ad maker and the picture picker still open the classic pages. After changing anything in `client/`, rebuild it:
+
+```powershell
+npm run build:client
+```
+
+The build in `public/next` is committed, so the server never needs a build step.
 
 ### Sound effects
 

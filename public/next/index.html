@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Fbay - The Formbar Marketplace</title>
+        <link rel="icon" href="/img/mascot" type="image/png" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet" />
+        <link rel="stylesheet" href="/css/fbay.css" />
+        <script>
+            // Apply the saved theme before the page draws, so dark mode never flashes white.
+            try {
+                var saved = JSON.parse(localStorage.getItem("fbay.settings") || "{}");
+                var theme = saved.theme || "light";
+                if (theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) {
+                    document.documentElement.dataset.theme = "dark";
+                }
+            } catch (e) {}
+        </script>
+      <script type="module" crossorigin src="/next/assets/index-BtWKICfs.js"></script>
+      <link rel="stylesheet" crossorigin href="/next/assets/index-BJls_Lx0.css">
+    </head>
+    <body>
+        <div id="root"></div>
+    </body>
+</html>
