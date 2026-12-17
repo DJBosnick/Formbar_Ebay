@@ -341,7 +341,7 @@ export default function My({ tab }) {
                 <motion.div variants={stagger(0.06)} initial="hidden" animate="show">
                     <AnimatePresence>
                         {data.awaitingReview.map((l) => (
-                            <motion.div className="panel review-item" key={l.id} variants={rowIn} exit={{ opacity: 0, x: 80, transition: { duration: 0.25 } }}>
+                            <motion.div className="panel review-item" key={l.id} variants={rowIn} initial="hidden" animate="show" exit={{ opacity: 0, x: 80, transition: { duration: 0.25 } }}>
                                 <ListingRow l={l} />
                                 <QuickReview l={l} after={reload} />
                             </motion.div>

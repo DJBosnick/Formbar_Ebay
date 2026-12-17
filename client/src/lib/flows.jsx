@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { cover, fmt, pogs } from "./format.js";
 import { go } from "./router.js";
 import { play } from "./sound.js";
-import { Art } from "../ui/bits.jsx";
+import { Art, ListingTitle } from "../ui/bits.jsx";
 import { Actions, confirm, dialog, errorDialog, openModal, pinPad, progress } from "../ui/dialogs.jsx";
 import { toast } from "../ui/toasts.jsx";
 
@@ -70,14 +70,18 @@ export async function bidFlow(l, amount, isMax, user, after) {
         confirmBody: isMax ? (
             <>
                 <p>
-                    Your max bid on <b>{l.title}</b>: <b>{pogs(amount)}</b>.
+                    Your max bid on <b>
+                        <ListingTitle l={l} />
+                    </b>: <b>{pogs(amount)}</b>.
                 </p>
                 <p className="muted">Fbay bids for you, only as much as it takes to keep you on top. Nobody else sees your max. Nothing is charged now.</p>
             </>
         ) : (
             <>
                 <p>
-                    Bid <b>{pogs(amount)}</b> on <b>{l.title}</b>?
+                    Bid <b>{pogs(amount)}</b> on <b>
+                        <ListingTitle l={l} />
+                    </b>?
                 </p>
                 <p className="muted">Nothing is charged now. If you win, you'll have time to pay. Your PIN confirms you mean it.</p>
             </>
@@ -133,7 +137,9 @@ export async function pogOfferFlow(l, user, after) {
         confirmTitle: "Send this offer?",
         confirmBody: (
             <p>
-                Offer <b>{pogs(values.pogs)}</b> for <b>{l.title}</b>?
+                Offer <b>{pogs(values.pogs)}</b> for <b>
+                        <ListingTitle l={l} />
+                    </b>?
             </p>
         ),
         pinText: `Hold ${pogs(values.pogs)} for your offer.`,
@@ -232,7 +238,9 @@ export async function tradeOfferFlow(l, user, after) {
         confirmTitle: "Send this trade offer?",
         confirmBody: (
             <p>
-                Offer <b>{summary}</b> for <b>{l.title}</b>?
+                Offer <b>{summary}</b> for <b>
+                        <ListingTitle l={l} />
+                    </b>?
             </p>
         ),
         pinText: "Send your offer to Fbay.",
@@ -340,7 +348,9 @@ export async function promoteFlow(l, config, after) {
         confirmTitle: "Promote this listing?",
         confirmBody: (
             <p>
-                Pay <b>{pogs(n * pogsPerImpression)}</b> for <b>{fmt(n)}</b> impressions of <b>{l.title}</b>.
+                Pay <b>{pogs(n * pogsPerImpression)}</b> for <b>{fmt(n)}</b> impressions of <b>
+                        <ListingTitle l={l} />
+                    </b>.
             </p>
         ),
         pinText: "Enter your Formbar PIN to pay for the promotion.",

@@ -1,6 +1,6 @@
 // Browse and search: filter tabs, search, and the list of listings sliding in.
 import { useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { api } from "../lib/api.js";
 import { CATEGORY_LABELS } from "../lib/format.js";
 import { go } from "../lib/router.js";
@@ -89,11 +89,9 @@ export default function Shop({ params }) {
                         <Spinner />
                     ) : (
                         <motion.div className="listing-list" key={q.toString()} variants={stagger(0.06)} initial="hidden" animate="show">
-                            <AnimatePresence>
-                                {data.listings.map((l) => (
-                                    <ListingRow key={l.id} l={l} />
-                                ))}
-                            </AnimatePresence>
+                            {data.listings.map((l) => (
+                                <ListingRow key={l.id} l={l} />
+                            ))}
                             {!data.listings.length && (
                                 <motion.div className="empty" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}>
                                     <motion.img className="mascot small" src="/img/mascot" alt="" animate={{ rotate: [0, -6, 6, 0] }} transition={{ repeat: Infinity, duration: 2.6 }} />

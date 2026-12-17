@@ -77,12 +77,12 @@ export default function Checkout({ parts }) {
             let failed = [];
             if (target.mode === "cart") {
                 const r = await api("POST", "/cart/checkout", { listingIds: q.items.map((i) => i.id), expectedTotal: q.subtotal, pin, promoCode });
-                bought = r.bought;
+                bought = r.bought.map((b) => ({ ...b, item: b.item || q.items.find((i) => i.id === b.id)?.item }));
                 failed = r.failed;
                 setMe((m) => ({ ...m, cartCount: r.cart.count }));
             } else {
                 await api("POST", `/listings/${target.listingId}/${target.mode}`, { pin, promoCode });
-                bought = q.items.map((i) => ({ id: i.id, title: i.title, price: i.charge }));
+                bought = q.items.map((i) => ({ id: i.id, title: i.title, item: i.item, price: i.charge }));
             }
             await wait.finish();
             play("charaThanks");
@@ -275,7 +275,9 @@ function OrderDone({ q, bought, failed }) {
                     <motion.ul className="co-done-list" variants={stagger(0.12, 0.5)} initial="hidden" animate="show">
                         {bought.map((b) => (
                             <motion.li key={b.id} variants={{ hidden: { opacity: 0, y: -20 }, show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 400, damping: 18 } } }}>
-                                <a href={`#/listing/${b.id}`}>{b.title}</a> <b>{fmt(b.price)}</b>
+                                <a href={`#/listing/${b.id}`}>
+                                    <ListingTitle l={b} />
+                                </a> <b>{fmt(b.price)}</b>
                             </motion.li>
                         ))}
                     </motion.ul>
