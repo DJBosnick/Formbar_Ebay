@@ -3804,7 +3804,7 @@ const LOADING_TIPS = [
 
 /** Music for each page (see sfx.js). Pages not listed play the "other" track. */
 // Formhire's pages and their tracks: a service and its form, orders, and the rest (home, browse).
-const FORMHIRE_MUSIC = { gig: "formhireService", new: "formhireService", orders: "formhireOrders", order: "formhireOrders" };
+const FORMHIRE_MUSIC = { gig: "formhireService", new: "formhireService", orders: "formhireOrders", order: "formhireOrders", requests: "formhireService", request: "formhireService" };
 const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
 
 /**

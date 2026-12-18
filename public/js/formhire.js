@@ -2,6 +2,7 @@
 // digipogs. Its own look (yellow) and its own logo; the switch in the top bar moves between Fbay and
 // Formhire. Money works like Fbay: nothing is charged until the buyer approves the delivery.
 import * as sfx from "./sfx.js";
+import { setupRequests, renderRequests, renderRequestForm, renderRequest, requestCard, myRequestsBody, REQUEST_GUIDE } from "./formhire-requests.js";
 import { esc, dashHeader, groupedTabs, section, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
 
 /** Filled in by setupFormhire() with app.js helpers (api, chrome, state...). */
@@ -24,6 +25,7 @@ const BETA_NOTE = `<div class="beta-note">${BETA_BADGE}<span><b>Formhire is in b
 export const FORMHIRE_NAV = [
     { href: "#/formhire", label: "Home", match: [""] },
     { href: "#/formhire/browse", label: "Browse", match: ["browse", "gig", "user"] },
+    { href: "#/formhire/requests", label: "Requests", match: ["requests", "request"] },
     { href: "#/formhire/new", label: "Offer a Service", match: ["new", "edit"], signedIn: true },
     { href: "#/formhire/orders", label: "My Formhire", match: ["orders", "order"], signedIn: true },
 ];
@@ -34,6 +36,7 @@ export const FORMHIRE_NAV = [
  */
 export function setupFormhire(helpers) {
     app = helpers;
+    setupRequests(helpers, { photoStrip, reportUserFlow, categorySymbols: CATEGORY_SYMBOLS });
     // The beta note sits above every Formhire page (hidden on Fbay by formhire.css).
     app.view.insertAdjacentHTML("beforebegin", BETA_NOTE);
 }
@@ -229,6 +232,7 @@ export function showFormhireGuide() {
             <li><b>Rate the seller</b> when you pay, so others know who to trust.</li>
             <li><b>Keep it friendly.</b> Messages are checked. Anything inappropriate isn't sent, and the sender is banned from Fbay for 2 hours. Phone numbers and email addresses can't be sent either.</li>
             <li>Someone being rude or not doing the work? Use <b>Report</b> on their profile, service or order and the Fbay admins will look at it.</li>
+            ${REQUEST_GUIDE.map((t) => `<li>${t}</li>`).join("")}
             <li>Check <b>My Formhire</b> for everything you're buying and selling, and use <b>Offer a Service</b> to start earning.</li>
         </ul>`,
     });
@@ -275,6 +279,8 @@ async function drawPage(parts, params) {
     if (page === "new") return renderGigForm(null);
     if (page === "orders") return renderOrders(params.get("tab") || "buying");
     if (page === "order") return renderOrder(Number(parts[1]));
+    if (page === "requests") return parts[1] === "new" ? renderRequestForm() : renderRequests(params);
+    if (page === "request") return renderRequest(Number(parts[1]));
     if (page === "user") return renderSeller(Number(parts[1]));
     throw Object.assign(new Error("There's no Formhire page at this address."), { status: 404 });
 }
@@ -297,6 +303,7 @@ async function renderHome() {
                 ${tile("sprites", "Characters, items, tiles")}
             </div>
             <a class="wii-wide" href="#/formhire/browse" data-sfx="select">Browse Services</a>
+            <a class="wii-wide rq-wide" href="#/formhire/requests" data-sfx="select">Request Board<small>Post a task with a reward</small></a>
             <div class="wii-pills">
                 <a class="wii-pill-btn" href="#/formhire/orders">My Formhire</a>
                 <a class="wii-pill-btn" href="#/formhire/new">Offer a Service</a>
@@ -477,6 +484,44 @@ async function orderFlow(g, tier = g.tiers[0]) {
     }
 }
 
+/**
+ * Up to 4 pictures, picked like an Fbay listing's (photo library, symbols and colors, GIFs).
+ * @param {HTMLElement} el - Where the strip goes.
+ * @param {Object[]} [start] - Pictures it already has.
+ * @param {() => string} searchFor - What to search the photo library for first.
+ * @returns {Object[]} The pictures (kept up to date as they change).
+ */
+function photoStrip(el, start, searchFor) {
+    const photos = [...(start || [])];
+    const draw = () => {
+        el.innerHTML =
+            photos
+                .map(
+                    (p, i) => `<div class="photo-slot" title="${esc(p.gif ? `GIF from ${p.source?.name || "the web"}` : p.credit ? `${p.alt || "Photo"} (by ${p.credit.name})` : p.alt || "Symbol and color")}"><img src="${esc(p.thumb)}" alt="Picture ${i + 1}">${i === 0 ? `<span class="cover-tag">Cover</span>` : ""}
+                    <button type="button" class="photo-remove" data-remove="${i}" aria-label="Remove picture ${i + 1}">${icon("close", { size: 16 })}</button></div>`
+                )
+                .join("") + (photos.length < 4 ? `<button type="button" class="btn photo-add" data-photo-add>${icon("picture", { size: 30 })}<span>Add picture</span></button>` : "");
+        const add = el.querySelector("[data-photo-add]");
+        if (add)
+            add.onclick = async () => {
+                const photo = await app.pickListingImage(searchFor(), photos.map((p) => p.id));
+                if (photo && photos.length < 4 && !photos.some((p) => p.id === photo.id)) {
+                    photos.push(photo);
+                    draw();
+                }
+            };
+        el.querySelectorAll("[data-remove]").forEach(
+            (b) =>
+                (b.onclick = () => {
+                    photos.splice(Number(b.dataset.remove), 1);
+                    draw();
+                })
+        );
+    };
+    draw();
+    return photos;
+}
+
 async function renderGigForm(id) {
     if (!app.requireLogin()) return;
     const editing = Boolean(id);
@@ -516,35 +561,7 @@ async function renderGigForm(id) {
         <div class="panel" id="fv-shares-panel"><p class="muted">Checking your Formbar inventory...</p></div>
     </form>`;
     // Pictures work just like an Fbay listing's, with the same picker (photos, symbols, GIFs).
-    const photos = [...(g?.photos || [])];
-    const drawPhotos = () => {
-        $("#fv-photo-strip").innerHTML =
-            photos
-                .map(
-                    (p, i) => `<div class="photo-slot" title="${esc(p.gif ? `GIF from ${p.source?.name || "the web"}` : p.credit ? `${p.alt || "Photo"} (by ${p.credit.name})` : p.alt || "Symbol and color")}"><img src="${esc(p.thumb)}" alt="Picture ${i + 1}">${i === 0 ? `<span class="cover-tag">Cover</span>` : ""}
-                    <button type="button" class="photo-remove" data-remove="${i}" aria-label="Remove picture ${i + 1}">${icon("close", { size: 16 })}</button></div>`
-                )
-                .join("") + (photos.length < 4 ? `<button type="button" class="btn photo-add" id="fv-photo-add">${icon("picture", { size: 30 })}<span>Add picture</span></button>` : "");
-        $("#fv-photo-add") &&
-            ($("#fv-photo-add").onclick = async () => {
-                const typed = $("#fv-form").elements.title.value.replace(/^i will /i, "").trim();
-                const photo = await app.pickListingImage(typed || cats[$("#fv-form").elements.category.value] || "", photos.map((p) => p.id));
-                if (photo && photos.length < 4 && !photos.some((p) => p.id === photo.id)) {
-                    photos.push(photo);
-                    drawPhotos();
-                }
-            });
-        $("#fv-photo-strip")
-            .querySelectorAll("[data-remove]")
-            .forEach(
-                (b) =>
-                    (b.onclick = () => {
-                        photos.splice(Number(b.dataset.remove), 1);
-                        drawPhotos();
-                    })
-            );
-    };
-    drawPhotos();
+    const photos = photoStrip($("#fv-photo-strip"), g?.photos, () => $("#fv-form").elements.title.value.replace(/^i will /i, "").trim() || cats[$("#fv-form").elements.category.value] || "");
     // Standard and Premium switch on and off; the share price boxes show once a pool is picked.
     const form = $("#fv-form");
     const showShares = () => form.classList.toggle("takes-shares", Boolean($("[name=shareItemId]")?.value || (!$("[name=shareItemId]") && g?.shares)));
@@ -614,6 +631,7 @@ async function renderOrders(tab) {
             { n: data.selling.filter(is("requested")).length, label: "new requests", href: "#/formhire/orders?tab=selling", todo: true },
             { n: data.selling.filter(is("active")).length, label: "to deliver", href: "#/formhire/orders?tab=selling", todo: true },
             { n: data.open, label: "orders going", href: `#/formhire/orders?tab=${tab}` },
+            { n: data.requestTodo, label: "winners to pick", href: "#/formhire/orders?tab=requests", todo: true },
             { n: data.gigs.length, label: "services", href: "#/formhire/orders?tab=services" },
             { n: done.length, label: "jobs done", href: "#/formhire/orders?tab=selling" },
         ],
@@ -621,9 +639,12 @@ async function renderOrders(tab) {
     const groups = [
         ["Buying", { buying: ["My Orders", data.todo.buyer] }],
         ["Selling", { selling: ["Orders for Me", data.todo.seller], services: ["My Services"] }],
+        ["Requests", { requests: ["My Requests", data.requestTodo || 0] }],
     ];
     let body;
-    if (tab === "selling") {
+    if (tab === "requests") {
+        body = (await myRequestsBody(section, (list) => (list.length ? `<div class="listing-list">${list.map(requestCard).join("")}</div>` : ""))).html;
+    } else if (tab === "selling") {
         body = data.selling.length
             ? [
                   section("New requests", rows(data.selling.filter(is("requested")))),
