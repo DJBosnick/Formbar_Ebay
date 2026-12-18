@@ -5077,5 +5077,5 @@ a.admin-stat { color: inherit; text-decoration: none; }
 .appeal-meta { font-size: 13px; }
 .appeal-note { padding: 8px 10px; border-radius: 10px; background: var(--accent-soft, rgba(0, 0, 0, 0.04)); }
 .appeal-table .appeal-msg { max-width: 340px; white-space: pre-wrap; }
-.wii-error .appeal-box { color: var(--wii-text); font-size: 16px; line-height: 1.45; margin: 18px 0 0; }
+.wii-error .appeal-box { color: var(--wii-text); font-size: 16px; line-height: 1.45; margin: 22px auto 0; width: 100%; max-width: 560px; }
 .wii-error .appeal-box .muted { font-size: 15px; }

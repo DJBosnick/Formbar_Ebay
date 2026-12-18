@@ -282,7 +282,7 @@ const WHILE_BANNED = ["order", "request", "orders"];
  */
 function renderBanned({ ban, owed }) {
     app.chrome({ title: "Banned", back: null, header: false });
-    app.view.innerHTML = `<div class="wii-error" role="alert">
+    app.view.innerHTML = `<div class="wii-error fv-banned" role="alert">
         <div class="wii-menu-head">
             <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/formhire-logo.svg" alt="formhire"><span>Services</span></h1>
         </div>

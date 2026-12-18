@@ -681,3 +681,7 @@ a.tab {
 :root[data-theme="dark"] .fv-ban-note { background: #3b1414; color: #fecaca; border-color: #7f1d1d; }
 .fv-owed { display: inline-grid; gap: 6px; margin: 0 auto; padding: 0; list-style: none; text-align: left; }
 .fv-owed a { font-weight: 700; color: var(--accent-deep, #166534); }
+
+/* The Formhire ban screen: everything centered, so the appeal box sits in the middle. */
+.fv-banned .wii-error-body { padding-left: 7.5%; padding-right: 7.5%; text-align: center; }
+.fv-banned .wii-error-mascot { margin-left: auto; margin-right: auto; }
