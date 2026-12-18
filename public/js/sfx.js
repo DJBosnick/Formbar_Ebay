@@ -41,6 +41,18 @@ const SOUNDS = {
     charaBow: { src: "/sounds/eshop/chara-bow.wav", volume: 0.45 },
     charaDrop: { src: "/sounds/eshop/chara-drop.wav", volume: 0.45 },
     charaHello: { src: "/sounds/eshop/chara-hello.wav", volume: 0.5 },
+    // The character's own sounds for poking her and for each of her motions. They're a few seconds
+    // long, so they load the first time they play instead of on the loading screen.
+    charaPoke: { src: "/sounds/eshop/chara-poke.wav", volume: 0.8, lazy: true },
+    charaMotion0: { src: "/sounds/eshop/chara-motion-0.wav", volume: 0.9, lazy: true },
+    charaMotion1: { src: "/sounds/eshop/chara-motion-1.wav", volume: 0.9, lazy: true },
+    charaMotion2: { src: "/sounds/eshop/chara-motion-2.wav", volume: 0.9, lazy: true },
+    charaMotion3: { src: "/sounds/eshop/chara-motion-3.wav", volume: 0.9, lazy: true },
+    charaMotion4: { src: "/sounds/eshop/chara-motion-4.wav", volume: 0.9, lazy: true },
+    charaMotion5: { src: "/sounds/eshop/chara-motion-5.wav", volume: 0.9, lazy: true },
+    charaMotion6: { src: "/sounds/eshop/chara-motion-6.wav", volume: 0.9, lazy: true },
+    charaMotion7: { src: "/sounds/eshop/chara-motion-7.wav", volume: 0.9, lazy: true },
+    charaMotion8: { src: "/sounds/eshop/chara-motion-8.wav", volume: 0.9, lazy: true },
     chargeMoney: { src: "/sounds/eshop/charge-money.wav", volume: 0.55 },
     slideLeft: { src: "/sounds/eshop/slide-left.wav", volume: 0.45 },
     slideRight: { src: "/sounds/eshop/slide-right.wav", volume: 0.45 },
@@ -54,6 +66,10 @@ const SOUNDS = {
     numDown: { src: "/sounds/eshop/num-down.wav", volume: 0.4 },
 };
 
+/** How far a sound's pitch may shift each time it plays (playback speed; 1 is unchanged). */
+const PITCH_MIN = 0.94;
+const PITCH_MAX = 1.06;
+
 const keyboardSample = (n) => `/sounds/keyboard/Sample_${n}.wav`;
 
 // The real keyboard clicks; a random one plays for each key press.
@@ -66,10 +82,24 @@ const PHONE_SOUNDS = ["0017", "0018"].map(keyboardSample);
 // Settings volume 50 (the default) gives the original quiet level of 20%.
 const sfxMaster = () => (getSettings().sfx ? (0.4 * getSettings().sfxVolume) / 100 : 0);
 
-// Background music: the login track on the sign-in screen, the listing track while selling an
-// item, and the shopping track everywhere else.
+// Background music, one track per kind of screen (app.js trackForHash picks it):
+//  loading  - the loading screen
+//  shopping - home and the shop
+//  cart     - the cart and checkout
+//  listing  - a listing's page
+//  selling  - putting an item up for sale
+//  rating   - a user's profile, with their ratings
+//  other    - sign-in, settings, My Fbay, admin and everything else
 // Each loops quietly under the sound effects once audio is allowed, and they fade into each other.
-const MUSIC_TRACKS = { login: "/music/login.mp3", shopping: "/music/shopping.mp3", listing: "/music/listing.mp3" };
+const MUSIC_TRACKS = {
+    loading: "/music/loading.mp3",
+    shopping: "/music/shopping.mp3",
+    cart: "/music/cart.mp3",
+    listing: "/music/listing.mp3",
+    selling: "/music/selling.mp3",
+    rating: "/music/rating.mp3",
+    other: "/music/other.mp3",
+};
 // Settings volume 50 (the default) gives a music volume of 0.15.
 const musicVolume = () => (0.3 * getSettings().musicVolume) / 100;
 const musicAllowed = () => !muted && !silenced && unlocked && !document.hidden && getSettings().music;
@@ -78,7 +108,12 @@ const MUSIC_FADE_MS = 700;
 /** @type {Record<string, HTMLAudioElement>} */
 const musicPlayers = {};
 /** @type {keyof MUSIC_TRACKS} */
-let currentTrack = "shopping";
+let currentTrack = "loading";
+// The loading track keeps playing until the loading screen goes away (loadingDone()); the page's
+// own track waits in pendingTrack until then.
+let onLoadingScreen = true;
+/** @type {keyof MUSIC_TRACKS|null} */
+let pendingTrack = null;
 
 const cache = new Map();
 let muted = localStorage.getItem("fbay.muted") === "1";
@@ -119,8 +154,8 @@ function base(src) {
  */
 export function play(name, opts = {}) {
     const def = SOUNDS[name];
-    if (!def || muted || (silenced && !opts.evenWhenSilenced) || !unlocked) return;
-    playSrc(def.src, opts.volume ?? def.volume);
+    if (!def || muted || (silenced && !opts.evenWhenSilenced) || !unlocked) return null;
+    return playSrc(def.src, opts.volume ?? def.volume);
 }
 
 /**
@@ -130,11 +165,16 @@ export function play(name, opts = {}) {
 function playSrc(src, volume) {
     const node = base(src).cloneNode();
     const level = volume * sfxMaster();
-    if (level <= 0) return;
+    if (level <= 0) return null;
     node.volume = Math.max(0, Math.min(1, level));
+    // Each time a sound plays, its pitch shifts a little up or down at random (about a semitone
+    // either way), so hearing the same one over and over doesn't get annoying.
+    node.preservesPitch = false;
+    node.playbackRate = PITCH_MIN + Math.random() * (PITCH_MAX - PITCH_MIN);
     playing.add(node);
     node.addEventListener("ended", () => playing.delete(node), { once: true });
     node.play().catch(() => playing.delete(node));
+    return node;
 }
 
 /** Let sound play again after silenceAll(), and pick the music back up. */
@@ -178,7 +218,7 @@ export function hover() {
  * @returns {string[]}
  */
 export function soundFiles() {
-    return [...new Set([...Object.values(SOUNDS).map((d) => d.src), ...KEY_SOUNDS.map((k) => k.src), ...PHONE_SOUNDS])];
+    return [...new Set([...Object.values(SOUNDS).filter((d) => !d.lazy).map((d) => d.src), ...KEY_SOUNDS.map((k) => k.src), ...PHONE_SOUNDS])];
 }
 
 /**
@@ -255,10 +295,15 @@ function stopMusic() {
 
 /**
  * Switch the background music, fading the old track out and the new one in.
- * @param {keyof MUSIC_TRACKS} name - "login", "shopping" or "listing".
+ * @param {keyof MUSIC_TRACKS} name - One of MUSIC_TRACKS.
  */
 export function setMusicTrack(name) {
-    if (!MUSIC_TRACKS[name] || name === currentTrack) return;
+    if (!MUSIC_TRACKS[name]) return;
+    if (onLoadingScreen && name !== "loading") {
+        pendingTrack = name;
+        return;
+    }
+    if (name === currentTrack) return;
     const previous = musicPlayers[currentTrack];
     currentTrack = name;
     if (previous && !previous.paused) {
@@ -272,6 +317,18 @@ export function setMusicTrack(name) {
     next.volume = 0;
     next.play().catch(() => {});
     fadeTo(next, musicVolume());
+}
+
+/**
+ * The loading screen is gone: fade from the loading track to the page's own.
+ * @param {keyof MUSIC_TRACKS} [name] - The page's track, if setMusicTrack hasn't been told it yet.
+ */
+export function loadingDone(name) {
+    if (!onLoadingScreen) return;
+    onLoadingScreen = false;
+    const next = name || pendingTrack;
+    pendingTrack = null;
+    if (next) setMusicTrack(next);
 }
 
 // Apply music changes from the Settings screen right away.

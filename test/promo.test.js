@@ -72,6 +72,33 @@ test("cart checkout with a promo discounts every item and pays each seller their
     assert.equal(pogs(formbar, 3), 900 + afterFormbarTax(90 - 9));
 });
 
+test("each person can use a promo code once, and a whole cart counts as one use", async () => {
+    const { market, users } = await setup();
+    const a = await market.createListing(users[2], { type: "sale", itemId: 4, quantity: 1, price: 200, pin: "1234" });
+    const b = await market.createListing(users[3], { type: "sale", itemId: 2, quantity: 1, price: 100, pin: "1234" });
+    const c = await market.createListing(users[2], { type: "sale", itemId: 6, quantity: 1, price: 100, pin: "1234" });
+    market.addToCart(users[4], a.id);
+    market.addToCart(users[4], b.id);
+    const result = await market.checkout(users[4], { listingIds: [a.id, b.id], expectedTotal: 300, pin: "1234", promoCode: "CHRISTMAS10" });
+    assert.equal(result.discount, 30, "both cart items got the discount");
+
+    assert.throws(() => market.quote(users[4], { mode: "buy", listingId: c.id, promoCode: "christmas10" }), /already used CHRISTMAS10/);
+    await assert.rejects(market.buyNow(users[4], c.id, "1234", "CHRISTMAS10"), /already used CHRISTMAS10/);
+    assert.equal(market.detail(c.id).status, "active", "nothing was bought");
+
+    await market.buyNow(users[5], c.id, "1234", "CHRISTMAS10");
+    assert.equal(market.detail(c.id).finalPrice, 90, "someone else can still use it");
+});
+
+test("two purchases sent at once can't both use a person's one promo use", async () => {
+    const { market, users } = await setup();
+    const a = await market.createListing(users[2], { type: "sale", itemId: 4, quantity: 1, price: 100, pin: "1234" });
+    const b = await market.createListing(users[3], { type: "sale", itemId: 2, quantity: 1, price: 100, pin: "1234" });
+    const results = await Promise.allSettled([market.buyNow(users[4], a.id, "1234", "CHRISTMAS10"), market.buyNow(users[4], b.id, "1234", "CHRISTMAS10")]);
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    assert.match(results.find((r) => r.status === "rejected").reason.message, /already used/);
+});
+
 test("checkout quote without a promo matches the plain price", async () => {
     const { market, users } = await setup();
     const listing = await market.createListing(users[2], { type: "sale", itemId: 4, quantity: 1, price: 450, pin: "1234" });

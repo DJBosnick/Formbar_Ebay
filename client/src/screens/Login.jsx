@@ -1,6 +1,7 @@
 // Sign in with Formbar. Fbay never sees the password: the button goes to Formbar's own page.
 import { useEffect } from "react";
 import { motion } from "motion/react";
+import { Mascot } from "../ui/mascot.jsx";
 import { go } from "../lib/router.js";
 import { useApp } from "../lib/store.jsx";
 import { PageHead } from "../shell/Shell.jsx";
@@ -24,7 +25,7 @@ export default function Login({ params }) {
                 <div className="login">
                     <div className="hero">
                         <motion.img className="logo" src="/img/fbay-logo.svg" alt="fbay" initial={{ scale: 0.6, rotate: -6, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 220, damping: 12 }} />
-                        <motion.img className="mascot" src="/img/mascot" alt="" initial={{ y: 30, opacity: 0 }} animate={{ y: [0, -10, 0], opacity: 1 }} transition={{ y: { repeat: Infinity, duration: 2.2, ease: "easeInOut" }, opacity: { delay: 0.2 } }} />
+                        <Mascot mood="wave" size={110} quiet />
                     </div>
                     <motion.h2 style={{ fontWeight: 500 }} {...rise(0.15)}>
                         Sign in with Formbar

@@ -2,6 +2,7 @@
 // The steps slide sideways (back slides the other way) and the step bar fills in.
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { mascotReact } from "../../../public/js/mascot.js";
 import { api } from "../lib/api.js";
 import { CATEGORY_LABELS, fmt, pogs, TYPE_LABELS } from "../lib/format.js";
 import { go } from "../lib/router.js";
@@ -317,7 +318,10 @@ export default function Sell() {
                 </>
             ),
         });
-        if (result) go(`#/listing/${result.id}`);
+        if (result) {
+            mascotReact("listed");
+            go(`#/listing/${result.id}`);
+        }
     };
 
     const titles = ["Sell · Step 1 of 3: Choose an item", "Sell · Step 2 of 3: How to sell", `Sell · Step 3 of 3: ${TYPE_LABELS[s.type] || ""} details`];

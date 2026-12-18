@@ -29,7 +29,7 @@ export default function ErrorScreen({ error, onRetry }) {
                         <span>Marketplace</span>
                     </h1>
                     <span style={{ flex: 1 }} />
-                    <Mascot mood="sad" size={64} />
+                    <Mascot mood="dizzy" size={50} />
                 </motion.div>
                 <div className="wii-error-body">
                     <motion.p className="error-code" variants={line} custom={0} initial="hidden" animate="show">

@@ -14,7 +14,7 @@ module.exports = {
     oauthScopes: "app.profile.read app.digipogs.read app.digipogs.transfer",
     // The mascot picture: a file in public/img (SVG, PNG or WebP). Every page loads it from
     // /img/mascot, so swapping the mascot only means changing this name and restarting Fbay.
-    mascotImage: "fbay-mascot.png",
+    mascotImage: "fbay-mascot-new.png",
     // The hidden code box in Settings (it appears after someone catches the runner during Do the
     // Thing) knows its code from lib/secret-code.js, where only the code's hash is kept.
     // Everyone gets five wrong tries in that code box, counted in their own browser, and once
@@ -23,6 +23,7 @@ module.exports = {
     codeTriesReset: 2,
     // Promo codes shoppers can enter on the checkout page. Each takes `percent` off the price of
     // every item in the order. The seller and the Fbay sales tax are both worked out from the
-    // discounted price. Codes are not case sensitive. Restart Fbay after changing this list.
+    // discounted price. Codes are not case sensitive. Each person can use each code once (one
+    // order: a whole cart checkout counts as one use). Restart Fbay after changing this list.
     promoCodes: [{ code: "CHRISTMAS10", percent: 10, label: "Christmas sale: 10% off" }],
 };

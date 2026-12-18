@@ -6,6 +6,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { api, renewSignIn, setLoginEnabled } from "./lib/api.js";
 import { go, useRoute } from "./lib/router.js";
 import * as sfx from "./lib/sound.js";
+import { startBuddy, mascotReact } from "../../public/js/mascot.js";
 import { AppProvider, useApp } from "./lib/store.jsx";
 import { DialogHost, dialog, errorDialog } from "./ui/dialogs.jsx";
 import { Toasts, toast } from "./ui/toasts.jsx";
@@ -32,7 +33,8 @@ const PUBLIC_PAGES = ["", "shop", "listing", "user", "login", "settings"];
 const OWN_POINTS = ["", "checkout", "listing"];
 
 /** Which music goes with a page (the same as the classic pages). */
-const trackFor = (page) => (["login", "settings", "admin"].includes(page) ? "login" : page === "sell" ? "listing" : "shopping");
+const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
+const trackFor = (page) => MUSIC_BY_PAGE[page] || "other";
 
 /** One key per screen: changing tabs or filters inside a screen doesn't swap the whole page. */
 const pageKey = ({ hash, page }) => (["shop", "my", "admin"].includes(page) ? page : hash.split("?")[0]);
@@ -98,19 +100,47 @@ function showAnnouncement(a) {
     });
 }
 
+/**
+ * The scrolling banner an admin put up: a thin strip above the top bar (same look as the classic
+ * pages). It hides itself when its time is up.
+ * @param {{banner: {message: string, endsAt: string}|null, onEnd: () => void}} props
+ */
+function Ticker({ banner, onEnd }) {
+    useEffect(() => {
+        if (!banner) return;
+        const left = new Date(banner.endsAt).getTime() - Date.now();
+        if (left <= 0) return onEnd();
+        // setTimeout can't wait more than about 24.8 days.
+        if (left > 2 ** 31 - 1) return;
+        const t = setTimeout(onEnd, left);
+        return () => clearTimeout(t);
+    }, [banner]);
+    if (!banner) return null;
+    return (
+        <div className="ticker" role="marquee" title={banner.message} style={{ "--ticker-seconds": `${Math.max(12, Math.round(banner.message.length * 0.28))}s` }}>
+            <div className="ticker-track">
+                <span>{banner.message}</span>
+                <span aria-hidden="true">{banner.message}</span>
+            </div>
+        </div>
+    );
+}
+
 function App() {
     const app = useApp();
     const route = useRoute();
     const [booted, setBooted] = useState(false);
     const [bootError, setBootError] = useState(null);
+    const [banner, setBanner] = useState(null);
     const lastHash = useRef(null);
 
-    // Live events that show something: notifications and announcements.
+    // Live events that show something: notifications, announcements and the scrolling banner.
     useEffect(
         () =>
             app.onLive((msg) => {
                 if (msg.type === "notification") toast("Fbay", msg.text);
                 else if (msg.type === "announcement") showAnnouncement(msg);
+                else if (msg.type === "banner") setBanner(msg.banner);
             }),
         [app.onLive]
     );
@@ -119,6 +149,8 @@ function App() {
     useEffect(() => {
         if (!booted) return;
         sfx.setMusicTrack(trackFor(route.page));
+        startBuddy();
+        if (lastHash.current !== route.hash) mascotReact("page");
         if (lastHash.current !== null && lastHash.current.split("?")[0] !== route.hash.split("?")[0]) window.scrollTo({ top: 0 });
         lastHash.current = route.hash;
     }, [booted, route.hash, route.page]);
@@ -135,17 +167,20 @@ function App() {
         document.addEventListener("pointerdown", unlock, { once: true, capture: true });
         document.addEventListener("keydown", unlock, { once: true, capture: true });
         try {
-            const config = await loader.step("Connecting to Fbay...", () => api("GET", "/config"), 4);
+            const config = await loader.step("Connecting to Fbay...", () => api("GET", "/config"), 5);
             setLoginEnabled(config.formbarLoginEnabled);
             app.setConfig(config);
-            const me = await loader.step("Checking your sign-in...", () => app.refreshMe().catch(() => ({})), 4);
+            const me = await loader.step("Checking your sign-in...", () => app.refreshMe().catch(() => ({})), 5);
             if (!me.user && renewSignIn()) return;
             const hash = location.hash || "#/";
             if (!me.user && !["#/login", "#/shop", "#/listing", "#/settings"].some((p) => hash.startsWith(p))) location.hash = "#/login";
-            await loader.files("Loading sounds...", sfx.soundFiles());
-            await loader.step("Loading music...", () => fetch(sfx.musicFile(trackFor((location.hash || "#/").slice(2).split(/[/?]/)[0]))).then((r) => r.blob()).catch(() => null), 8);
+            const page = (location.hash || "#/").slice(2).split(/[/?]/)[0];
+            await loader.files("Loading sounds and music...", [...sfx.soundFiles(), sfx.musicFile(trackFor(page))], 90);
             api("GET", "/announcements")
                 .then(({ announcements }) => announcements?.[0] && showAnnouncement(announcements[0]))
+                .catch(() => {});
+            api("GET", "/banner")
+                .then((r) => setBanner(r.banner))
                 .catch(() => {});
         } catch (err) {
             setBootError(err);
@@ -155,7 +190,11 @@ function App() {
     const showChrome = booted && !bootError;
     return (
         <>
-            <AnimatePresence>{!booted && <Splash key="splash" boot={boot} onDone={() => setBooted(true)} />}</AnimatePresence>
+            <AnimatePresence>{!booted && <Splash key="splash" boot={boot} onDone={() => {
+                sfx.loadingDone(trackFor(route.page));
+                setBooted(true);
+            }} />}</AnimatePresence>
+            {showChrome && <Ticker banner={banner} onEnd={() => setBanner(null)} />}
             {showChrome || bootError ? (
                 <div id="app">
                     {app.config && <TopBar />}

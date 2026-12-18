@@ -1,54 +1,39 @@
 // Fbay's mascot, the little shopping bag: peeking over the top of pop-ups, waving on empty pages,
 // and the "your item is on its way" animation.
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import { play } from "../lib/sound.js";
+import { MascotRig } from "../../../public/js/mascot.js";
 import { Art } from "./bits.jsx";
 
-const SRC = "/img/mascot";
-
 /**
- * Moves the mascot can do. Each is a motion animation of the same picture.
- * idle: bobs gently. hop: jumps with a squash on landing. wave: rocks side to side.
- * sad: droops and sways slowly. cheer: keeps hopping and spinning a little.
+ * The mascot, made from her own picture cut into body and feet (public/js/mascot.js), each piece
+ * only moved and turned. Moves: idle, squish, walk, hop, cheer, bow, wave, sad, dizzy, sleep.
+ * Plays the move's character sound unless `quiet`. She never shows text; clicking her makes her
+ * hop and say hello in her voice only. `size` is how wide she is, in pixels.
  */
-const MOODS = {
-    idle: { animate: { y: [0, -5, 0], rotate: 0, scaleY: 1, scaleX: 1 }, transition: { y: { repeat: Infinity, duration: 2.4, ease: "easeInOut" } } },
-    hop: {
-        animate: { y: [0, 4, -30, 0, -8, 0], scaleY: [1, 0.82, 1.1, 0.88, 1.04, 1], scaleX: [1, 1.12, 0.94, 1.1, 0.98, 1], rotate: 0 },
-        transition: { duration: 0.75, times: [0, 0.12, 0.42, 0.68, 0.84, 1], ease: "easeOut" },
-    },
-    wave: { animate: { rotate: [0, -12, 10, -8, 6, 0], y: [0, -6, 0, -4, 0, 0] }, transition: { duration: 1.1, ease: "easeInOut" } },
-    sad: { animate: { rotate: [-6, -10, -6], y: 6, scaleY: 0.92, scaleX: 1.04 }, transition: { rotate: { repeat: Infinity, duration: 2.6, ease: "easeInOut" }, default: { duration: 0.4 } } },
-    cheer: {
-        animate: { y: [0, -34, 0, -22, 0], rotate: [0, -10, 0, 10, 0], scaleY: [1, 1.08, 0.86, 1.05, 1] },
-        transition: { duration: 1, repeat: Infinity, repeatDelay: 0.35, ease: "easeOut" },
-    },
-};
-
-/** The eShop character sound for each move (idle makes none). */
-const MOOD_SOUNDS = { hop: "charaJump", wave: "charaBow", sad: "charaDrop", cheer: "charaJumpRoll" };
-
-/** The mascot doing one of its moves, with its eShop character sound unless `quiet`. */
-export function Mascot({ mood = "idle", size = 80, className = "", style, quiet = false, ...props }) {
-    const m = MOODS[mood] || MOODS.idle;
+export function Mascot({ mood = "idle", size = 80, className = "", style, quiet = false }) {
+    const holder = useRef(null);
+    const rig = useRef(null);
     useEffect(() => {
-        if (!quiet && MOOD_SOUNDS[mood]) play(MOOD_SOUNDS[mood]);
+        rig.current = new MascotRig({ size, move: mood, quiet: true });
+        holder.current.appendChild(rig.current.el);
+        rig.current.el.addEventListener("click", () => {
+            rig.current?.move("hop", { quiet: true });
+            rig.current?.talk();
+        });
+        return () => rig.current?.destroy();
+        // The rig is made once; mood and size changes are applied below.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    useEffect(() => {
+        rig.current?.move(mood, { quiet });
     }, [mood, quiet]);
-    return (
-        <motion.img
-            src={SRC}
-            alt=""
-            draggable={false}
-            className={`mascot-sprite ${className}`}
-            style={{ width: size, height: size, transformOrigin: "50% 92%", ...style }}
-            animate={m.animate}
-            transition={m.transition}
-            {...props}
-        />
-    );
+    useEffect(() => {
+        rig.current?.setSize(size);
+    }, [size]);
+    return <span ref={holder} className={`mascot-sprite ${className}`} style={{ display: "inline-block", lineHeight: 0, ...style }} />;
 }
-
 /** The mascot peeking over the top edge of a pop-up, from behind it. */
 export function Peeker({ mood = "idle" }) {
     // It springs up from behind the pop-up with a hop (or slumps, when sad).
@@ -72,8 +57,8 @@ export function Peeker({ mood = "idle" }) {
 const CUBE_COLORS = ["#ff7eb6", "#9b4dea", "#43b02a", "#ffb02e", "#30b6e8", "#f25c54"];
 
 /**
- * "Your item is on its way": coloured cubes drop into the item one at a time and stack up, while
- * the mascot peeks out from behind it. When `done`, the rest fall in and the mascot jumps.
+ * "Your item is on its way": a row of coloured cubes keeps dropping into the item while the
+ * mascot peeks out from behind it. When `done`, the box fills up and the mascot jumps.
  * @param {{item: Object, done: boolean}} props
  */
 export function FillAnimation({ item, done }) {
@@ -87,8 +72,10 @@ export function FillAnimation({ item, done }) {
         const t = setTimeout(() => play("downloadComplete"), 300);
         return () => clearTimeout(t);
     }, [done]);
+    // While waiting, one row of cubes drops in over and over: Formbar doesn't say how far along it
+    // is, so the box doesn't fill up as if it knew. It fills only once the transfer has really finished.
     useEffect(() => {
-        const t = setInterval(() => setCount((c) => (done ? Math.min(total, c + 2) : Math.min(total - 2, c + 1))), done ? 45 : 260);
+        const t = setInterval(() => setCount((c) => (done ? Math.min(total, c + 2) : (c % 4) + 1)), done ? 45 : 260);
         return () => clearInterval(t);
     }, [done]);
     return (

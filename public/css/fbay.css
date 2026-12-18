@@ -1731,6 +1731,358 @@ table.simple th {
     transition: width 0.4s ease;
 }
 
+/* Working, but there's no way to know how far along: a full bar of moving stripes, not a made-up percentage. */
+.progress.waiting div {
+    width: 100%;
+    transition: none;
+    animation: progress-stripes 0.9s linear infinite;
+}
+
+@keyframes progress-stripes {
+    from { background-position: 0 0; }
+    /* One stripe pair (28px across the 45-degree stripes) is 39.6px along the bar. */
+    to { background-position: 39.6px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .progress.waiting div {
+        animation: none;
+        opacity: 0.6;
+    }
+}
+
+/* Scrolling banner: a thin strip above the top bar that admins put up for a set time. It scrolls
+   away with the page, so it stays out of the way. Hover to pause it. */
+.ticker {
+    position: relative;
+    z-index: 31;
+    overflow: hidden;
+    white-space: nowrap;
+    height: 26px;
+    line-height: 26px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent-deep);
+    background: linear-gradient(var(--accent-soft), #f1e7fd);
+    border-bottom: 1px solid var(--wii-edge);
+    mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+}
+
+.ticker-track {
+    display: inline-flex;
+    animation: ticker-scroll var(--ticker-seconds, 20s) linear infinite;
+}
+
+.ticker-track span {
+    padding-right: 120px;
+}
+
+.ticker:hover .ticker-track {
+    animation-play-state: paused;
+}
+
+@keyframes ticker-scroll {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ticker-track {
+        animation: none;
+        padding-left: 24px;
+    }
+
+    .ticker-track span[aria-hidden] {
+        display: none;
+    }
+}
+
+:root[data-theme="dark"] .ticker {
+    color: #e3d2fb;
+    background: linear-gradient(#2e2840, #262133);
+    border-bottom-color: #3d3650;
+}
+
+.banner-now {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+}
+
+.banner-duration {
+    display: flex;
+    gap: 8px;
+}
+
+.admin-form .banner-duration .field {
+    width: auto;
+    flex: 1;
+}
+
+.admin-form .banner-duration input.field {
+    width: 90px;
+    flex: none;
+}
+
+/* Mascot rig (public/js/mascot.js): her own picture cut into body and two feet, each only moved
+   and turned, never stretched or squashed. The whole mascot is scaled evenly (--m-k). Never any text. */
+.mascot-rig {
+    --m-k: 1;
+    display: inline-block;
+    position: relative;
+    width: calc(91px * var(--m-k));
+    height: calc(120px * var(--m-k));
+    line-height: 0;
+    vertical-align: bottom;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mascot-slot {
+    display: inline-block;
+    line-height: 0;
+}
+
+.mascot-rig .m-stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 91px;
+    height: 120px;
+    transform: scale(var(--m-k));
+    transform-origin: 0 0;
+}
+
+.mascot-rig img {
+    display: block;
+    max-width: none;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.mascot-rig .m-part {
+    position: absolute;
+    transform-origin: 50% 100%;
+}
+
+/* Her body holds her blank bag and the eyes and mouth on top of it, which move with her. */
+.mascot-rig .m-body {
+    width: 83px;
+    height: 87px;
+}
+
+.mascot-rig .m-body img {
+    position: absolute;
+}
+
+.mascot-rig .m-eyes,
+.mascot-rig .m-mouth {
+    display: none !important;
+}
+
+.mascot-rig[data-eyes="open"] .m-eyes[data-eyes="open"],
+.mascot-rig[data-eyes="closed"] .m-eyes[data-eyes="closed"],
+.mascot-rig[data-eyes="x"] .m-eyes[data-eyes="x"],
+.mascot-rig[data-mouth="w"] .m-mouth[data-mouth="w"],
+.mascot-rig[data-mouth="o"] .m-mouth[data-mouth="o"],
+.mascot-rig[data-mouth="smile"] .m-mouth[data-mouth="smile"] {
+    display: block !important;
+}
+
+.mascot-rig .m-shadow {
+    position: absolute;
+    left: 18px;
+    top: 112px;
+    width: 70px;
+    height: 9px;
+    border-radius: 50%;
+    background: #2e1065;
+    opacity: 0.16;
+}
+
+/* talking: a little bounce in time with her voice (no text, ever). */
+.mascot-rig.talking .m-stage { animation: m-talk 0.7s ease-out; }
+@keyframes m-talk {
+    0%, 100% { translate: 0 0; }
+    20% { translate: 0 -4px; }
+    40% { translate: 0 0; }
+    60% { translate: 0 -2px; }
+}
+
+/* idle: stands on her feet and gently rocks from side to side. */
+.mascot-rig[data-move="idle"] .m-body { animation: m-idle 3.2s ease-in-out infinite; }
+@keyframes m-idle {
+    0%, 100% { transform: translateY(0) rotate(-3deg); }
+    25% { transform: translateY(-2px) rotate(0); }
+    50% { transform: translateY(0) rotate(3deg); }
+    75% { transform: translateY(-2px) rotate(0); }
+}
+
+/* squish: sinks down onto her feet, holds a moment, and pops back up. */
+.mascot-rig[data-move="squish"] .m-body { animation: m-squish 1.5s ease-in-out both; }
+.mascot-rig[data-move="squish"] .m-foot-l { animation: m-squish-foot-l 1.5s ease-in-out both; }
+.mascot-rig[data-move="squish"] .m-foot-r { animation: m-squish-foot-r 1.5s ease-in-out both; }
+@keyframes m-squish {
+    0% { transform: translateY(0); }
+    18%, 62% { transform: translateY(10px); }
+    76% { transform: translateY(-7px); }
+    88% { transform: translateY(2px); }
+    100% { transform: translateY(0); }
+}
+@keyframes m-squish-foot-l {
+    0%, 100% { transform: translateX(0); }
+    18%, 62% { transform: translateX(-3px); }
+}
+@keyframes m-squish-foot-r {
+    0%, 100% { transform: translateX(0); }
+    18%, 62% { transform: translateX(3px); }
+}
+
+/* walk: the body bounces and rocks with each step while the feet take turns lifting. */
+.mascot-rig[data-move="walk"] .m-body { animation: m-walk-body 0.42s ease-in-out infinite; }
+.mascot-rig[data-move="walk"] .m-foot-l { animation: m-walk-foot 0.84s ease-in-out infinite; }
+.mascot-rig[data-move="walk"] .m-foot-r { animation: m-walk-foot 0.84s ease-in-out -0.42s infinite; }
+@keyframes m-walk-body {
+    0%, 100% { transform: translateY(0) rotate(-3deg); }
+    50% { transform: translateY(-7px) rotate(3deg); }
+}
+@keyframes m-walk-foot {
+    0%, 50%, 100% { transform: translate(0, 0) rotate(0); }
+    20% { transform: translate(-5px, -12px) rotate(-14deg); }
+    35% { transform: translate(-2px, -5px) rotate(-6deg); }
+}
+
+/* hop: dips, springs up with the feet following, lands with a little bounce. */
+.mascot-rig[data-move="hop"] .m-body { animation: m-hop-body 0.75s ease-out both; }
+.mascot-rig[data-move="hop"] .m-foot { animation: m-hop-foot 0.75s ease-out both; }
+.mascot-rig[data-move="hop"] .m-shadow { animation: m-hop-shadow 0.75s ease-out both; }
+@keyframes m-hop-body {
+    0% { transform: translateY(0); }
+    14% { transform: translateY(6px); }
+    42% { transform: translateY(-46px); }
+    70% { transform: translateY(3px); }
+    85% { transform: translateY(-5px); }
+    100% { transform: translateY(0); }
+}
+@keyframes m-hop-foot {
+    0%, 14% { transform: translateY(0); }
+    42% { transform: translateY(-40px); }
+    70%, 100% { transform: translateY(0); }
+}
+@keyframes m-hop-shadow {
+    0%, 14%, 70%, 100% { opacity: 0.16; }
+    42% { opacity: 0.06; }
+}
+
+/* cheer: keeps hopping with a happy little spin. */
+.mascot-rig[data-move="cheer"] .m-body { animation: m-cheer-body 0.9s ease-out infinite; }
+.mascot-rig[data-move="cheer"] .m-foot { animation: m-hop-foot 0.9s ease-out infinite; }
+.mascot-rig[data-move="cheer"] .m-shadow { animation: m-hop-shadow 0.9s ease-out infinite; }
+@keyframes m-cheer-body {
+    0% { transform: translateY(0) rotate(0); }
+    14% { transform: translateY(6px) rotate(0); }
+    42% { transform: translateY(-48px) rotate(-14deg); }
+    56% { transform: translateY(-40px) rotate(12deg); }
+    72% { transform: translateY(3px) rotate(0); }
+    100% { transform: translateY(0) rotate(0); }
+}
+
+/* bow: tips forward on her feet, holds, and straightens up. */
+.mascot-rig[data-move="bow"] .m-body { animation: m-bow 1.1s ease-in-out both; }
+@keyframes m-bow {
+    0%, 100% { transform: translateY(0) rotate(0); }
+    30%, 62% { transform: translateY(5px) rotate(16deg); }
+}
+
+/* wave: rocks side to side on her feet. */
+.mascot-rig[data-move="wave"] .m-body { animation: m-wave 1.2s ease-in-out both; }
+@keyframes m-wave {
+    0%, 100% { transform: rotate(0); }
+    20% { transform: translateY(-5px) rotate(-12deg); }
+    45% { transform: rotate(10deg); }
+    70% { transform: translateY(-2px) rotate(-7deg); }
+}
+
+/* sad: slumps over and sways slowly. */
+.mascot-rig[data-move="sad"] .m-body { animation: m-sad 2.6s ease-in-out infinite; }
+@keyframes m-sad {
+    0%, 100% { transform: translateY(5px) rotate(-5deg); }
+    50% { transform: translateY(5px) rotate(-9deg); }
+}
+
+/* dizzy (errors): wobbles around while the feet shuffle to keep up. */
+.mascot-rig[data-move="dizzy"] .m-body { animation: m-dizzy 0.7s ease-in-out infinite; }
+.mascot-rig[data-move="dizzy"] .m-foot-l { animation: m-shuffle 0.7s ease-in-out infinite; }
+.mascot-rig[data-move="dizzy"] .m-foot-r { animation: m-shuffle 0.7s ease-in-out -0.35s infinite; }
+@keyframes m-dizzy {
+    0%, 100% { transform: translateX(0) rotate(0); }
+    25% { transform: translateX(-5px) rotate(-9deg); }
+    75% { transform: translateX(5px) rotate(9deg); }
+}
+@keyframes m-shuffle {
+    0%, 100% { transform: translate(0, 0); }
+    50% { transform: translate(-4px, -4px); }
+}
+
+/* sleep: dozes, leaning over and slowly rocking. */
+.mascot-rig[data-move="sleep"] .m-body { animation: m-sleep 4s ease-in-out infinite; }
+@keyframes m-sleep {
+    0%, 100% { transform: translateY(2px) rotate(5deg); }
+    50% { transform: translateY(0) rotate(7deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mascot-rig .m-part,
+    .mascot-rig .m-shadow,
+    .mascot-rig .m-stage {
+        animation: none !important;
+    }
+}
+
+/* The buddy: keeps you company in the bottom corner while you browse. */
+.mascot-buddy {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 25;
+    pointer-events: none;
+    will-change: transform;
+}
+
+/* Grab her and fling her around (mascot.js). */
+.mascot-buddy .mascot-rig {
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+}
+
+.mascot-buddy.held .mascot-rig {
+    cursor: grabbing;
+}
+
+.mascot-buddy.enter .mascot-rig {
+    animation: m-enter 0.65s cubic-bezier(0.3, 1.5, 0.6, 1) both;
+}
+
+@keyframes m-enter {
+    from { transform: translateY(120%); }
+    to { transform: translateY(0); }
+}
+
+@media (max-width: 600px) {
+    .mascot-buddy {
+        display: none;
+    }
+}
+
+/* Error screens: the mascot, wobbling dizzily, above the message. */
+.wii-error-mascot {
+    display: flex;
+    justify-content: center;
+    margin: 4px 0 -6px;
+}
+
 /* Toasts */
 #toasts {
     position: fixed;

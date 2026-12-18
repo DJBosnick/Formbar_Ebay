@@ -227,11 +227,6 @@ export function pinPad(subtitle = "Enter your Formbar PIN to confirm.") {
 }
 
 function Progress({ title, text, done, item }) {
-    const [pct, setPct] = useState(4);
-    useEffect(() => {
-        const t = setInterval(() => setPct((p) => Math.min(92, p + (95 - p) * 0.18)), 180);
-        return () => clearInterval(t);
-    }, []);
     if (item)
         return (
             <div className="dialog-body">
@@ -243,8 +238,9 @@ function Progress({ title, text, done, item }) {
         <div className="dialog-body">
             <p className="muted">{text}</p>
             <Spinner />
-            <div className="progress">
-                <motion.div animate={{ width: `${done ? 100 : pct}%` }} transition={{ duration: done ? 0.3 : 0.18 }} />
+            {/* Formbar doesn't say how far along it is: moving stripes until it's really done, no made-up percentage. */}
+            <div className={done ? "progress" : "progress waiting"}>
+                <div style={{ width: "100%" }} />
             </div>
         </div>
     );
@@ -259,7 +255,6 @@ function Progress({ title, text, done, item }) {
  * @returns {{finish: () => Promise<void>, close: () => void}}
  */
 export function progress(title, text = "Please wait...", { item } = {}) {
-    const opened = Date.now();
     let closeFn;
     let setDone;
     const Body = () => {
@@ -279,8 +274,6 @@ export function progress(title, text = "Please wait...", { item } = {}) {
     });
     return {
         async finish() {
-            // Let the cubes drop for a moment even when Formbar answers right away.
-            if (item) await new Promise((r) => setTimeout(r, Math.max(0, 1700 - (Date.now() - opened))));
             setDone?.(true);
             if (!item) play("waitEnd");
             await new Promise((r) => setTimeout(r, item ? 1150 : 380));

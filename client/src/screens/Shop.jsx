@@ -1,6 +1,7 @@
 // Browse and search: filter tabs, search, and the list of listings sliding in.
 import { useState } from "react";
 import { motion } from "motion/react";
+import { Mascot } from "../ui/mascot.jsx";
 import { api } from "../lib/api.js";
 import { CATEGORY_LABELS } from "../lib/format.js";
 import { go } from "../lib/router.js";
@@ -94,7 +95,7 @@ export default function Shop({ params }) {
                             ))}
                             {!data.listings.length && (
                                 <motion.div className="empty" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}>
-                                    <motion.img className="mascot small" src="/img/mascot" alt="" animate={{ rotate: [0, -6, 6, 0] }} transition={{ repeat: Infinity, duration: 2.6 }} />
+                                    <Mascot mood="wave" size={76} quiet />
                                     <br />
                                     {search ? `No listings match “${search}”.` : "Nothing here yet."}
                                     <br />

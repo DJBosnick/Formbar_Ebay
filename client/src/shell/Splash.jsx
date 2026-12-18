@@ -1,11 +1,10 @@
 // The loading screen: the logo drops in, the mascot hops, the Wii's ring of dots turns, and the
-// bar follows what has really loaded. Tips change every few seconds. It zooms away when done.
+// bar follows what has really loaded (downloads by their real size in bytes). Tips change every
+// few seconds. There is no minimum time: it zooms away as soon as everything is loaded.
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { soundFiles } from "../lib/sound.js";
+import { preloadFiles } from "../../../public/js/preload.js";
 import { Spinner } from "../ui/bits.jsx";
-
-const LOADING_MIN_MS = 5000;
 
 const TIPS = [
     "Bids cost nothing until you win. If someone outbids you, nothing is charged.",
@@ -30,7 +29,9 @@ export default function Splash({ boot, onDone }) {
     const [status, setStatus] = useState("Starting up...");
     const [shown, setShown] = useState(0);
     const [tip, setTip] = useState(() => Math.floor(Math.random() * TIPS.length));
-    const work = useRef({ total: 4 + 4 + soundFiles().length + 8, done: 0, finished: false, started: 0 });
+    // Shares of the bar (out of 100): main.jsx gives the two quick server steps 5 each and the
+    // downloads 90, since they are nearly all the wait. partial is the running step's progress.
+    const work = useRef({ total: 100, done: 0, partial: 0, finished: false });
     const started = useRef(false);
     // The parent re-renders while loading; keep the latest callbacks without restarting anything.
     const done = useRef(onDone);
@@ -41,7 +42,6 @@ export default function Splash({ boot, onDone }) {
         if (started.current) return;
         started.current = true;
         const w = work.current;
-        w.started = performance.now();
         const loader = {
             async step(text, fn, weight = 1) {
                 setStatus(text);
@@ -51,36 +51,35 @@ export default function Splash({ boot, onDone }) {
                     w.done += weight;
                 }
             },
-            async files(text, urls) {
+            /** Download files into the browser cache; the bar moves with the bytes downloaded. */
+            async files(text, urls, weight) {
                 setStatus(text);
-                await Promise.all(
-                    urls.map((url) =>
-                        fetch(url)
-                            .then((r) => r.blob())
-                            .catch(() => null)
-                            .finally(() => (w.done += 1))
-                    )
-                );
+                await preloadFiles(urls, (fraction) => (w.partial = fraction * weight));
+                w.partial = 0;
+                w.done += weight;
             },
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
         boot(loader).finally(() => {
             setStatus("Ready!");
+            w.partial = 0;
             w.done = w.total;
             w.finished = true;
+            // A hidden or covered window may not run animation frames, so the bar's last stretch can
+            // stall; never keep a finished page waiting on it for more than half a second.
+            setTimeout(() => done.current(), 500);
         });
     }, []);
 
-    // The bar eases toward the real progress, and never finishes before LOADING_MIN_MS.
+    // The bar only eases toward the real progress (so it doesn't jump), and never runs ahead of it.
     useEffect(() => {
         let raf;
         let value = 0;
         const tick = () => {
             const w = work.current;
-            const real = w.total ? w.done / w.total : 0;
-            const timeCap = Math.min(1, (performance.now() - w.started) / LOADING_MIN_MS);
-            const target = w.finished ? timeCap : Math.min(real, timeCap, 0.99);
-            value += (target - value) * 0.12;
+            const real = w.total ? (w.done + w.partial) / w.total : 0;
+            const target = w.finished ? 1 : Math.min(real, 0.99);
+            value += (target - value) * 0.25;
             if (target - value < 0.002) value = target;
             setShown(value);
             if (w.finished && value >= 1) return done.current();

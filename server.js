@@ -101,7 +101,11 @@ async function main() {
 
     const app = express();
     app.disable("x-powered-by");
-    app.set("trust proxy", 1);
+    // Fbay normally sits behind one reverse proxy, which tells it the visitor's real address. With
+    // no proxy in front, set FBAY_TRUST_PROXY=false, or anyone could fake their address in an
+    // X-Forwarded-For header and get around the sign-in and secret-code rate limits.
+    const trustProxy = String(process.env.FBAY_TRUST_PROXY ?? "1").trim().toLowerCase();
+    app.set("trust proxy", trustProxy === "false" || trustProxy === "0" ? false : /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
     // Requests are small, except an admin importing an Fbay data file.
     const smallJson = express.json({ limit: "64kb" });
     const importJson = express.json({ limit: "20mb" });
@@ -116,8 +120,11 @@ async function main() {
             secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex"),
             resave: false,
             saveUninitialized: false,
-            proxy: isProduction,
-            cookie: { httpOnly: true, secure: isProduction, sameSite: "lax", maxAge: 1000 * 60 * 60 * 24 * 30 },
+            // Unset outside production, so it follows the "trust proxy" setting above.
+            proxy: isProduction ? true : undefined,
+            // "auto" still marks the cookie Secure whenever the site is reached over HTTPS, even
+            // when NODE_ENV isn't set to production.
+            cookie: { httpOnly: true, secure: isProduction ? true : "auto", sameSite: "lax", maxAge: 1000 * 60 * 60 * 24 * 30 },
         })
     );
     const uploads = new Uploads({ db, dir: path.join(path.dirname(path.resolve(dbPath)), "uploads") });
@@ -146,8 +153,14 @@ async function main() {
     // Auction winners who don't pay in time lose the item and are banned for a day.
     setInterval(() => admin.banUnpaidWinners().catch((err) => console.error("[fbay] unpaid winner check failed", err)), 10_000);
     setInterval(() => market.processPayouts().catch((err) => console.error("[fbay] payouts failed", err)), 5000);
-    market.processPayouts();
-    setInterval(() => uploads.cleanUp(), 60 * 60 * 1000);
+    market.processPayouts().catch((err) => console.error("[fbay] payouts failed", err));
+    setInterval(() => {
+        try {
+            uploads.cleanUp();
+        } catch (err) {
+            console.error("[fbay] upload clean-up failed", err);
+        }
+    }, 60 * 60 * 1000);
 
     app.listen(port, () => console.log(`[fbay] open http://localhost:${port}`));
 }

@@ -1,7 +1,9 @@
 // Fbay single-page app. Hash routes, Wii Shop look, sounds from sfx.js.
 import * as sfx from "./sfx.js";
 import { getSettings, updateSettings } from "./settings.js";
-import { esc, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
+import { preloadFiles } from "./preload.js";
+import { mascotHTML, mountMascots, startBuddy, mascotReact } from "./mascot.js";
+import { esc, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -225,9 +227,9 @@ function cover(l) {
  * @returns {string} HTML
  */
 function photoCredit(p) {
-    if (p?.gif) return `GIF from ${p.source?.url ? `<a href="${esc(p.source.url)}" target="_blank" rel="noopener noreferrer">${esc(p.source.name)}</a>` : esc(p.source?.name || "the web")}`;
+    if (p?.gif) return `GIF from ${p.source?.url ? `<a href="${safeHref(p.source.url)}" target="_blank" rel="noopener noreferrer">${esc(p.source.name)}</a>` : esc(p.source?.name || "the web")}`;
     if (!p?.credit) return "";
-    const link = (text, url) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text));
+    const link = (text, url) => (url ? `<a href="${safeHref(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text));
     const license = p.license && p.license !== "Unsplash License" ? ` · ${esc(p.license)}` : "";
     return `Photo by ${link(p.credit.name, p.credit.url)} on ${link(p.source.name, p.source.url)}${license}`;
 }
@@ -605,6 +607,7 @@ function errorScreen(err) {
             <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/fbay-logo.svg" alt="fbay"><span>Marketplace</span></h1>
         </div>
         <div class="wii-error-body">
+            <div class="wii-error-mascot">${mascotHTML({ size: 80, move: "dizzy" })}</div>
             <p class="error-code">Error Code: ${errorCode(err?.status, message)}</p>
             <p>${retry ? "An error has occurred that can't be fixed right now." : esc(message)}</p>
             <p>${retry ? `${esc(message)} Please try again later.` : "Check the address, or go back to the home menu."}</p>
@@ -616,6 +619,8 @@ function errorScreen(err) {
         </div>
     </div>`;
     $("#error-retry") && ($("#error-retry").onclick = () => render());
+    mountMascots(view);
+    mascotReact("error");
     sfx.play("error");
 }
 
@@ -629,7 +634,6 @@ async function renderHome() {
             <div class="wii-menu-head">
                 <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/fbay-logo.svg" alt="fbay"><span>Marketplace</span></h1>
                 <span class="wii-menu-hello">${user ? `Welcome back, ${esc(user.displayName)}!` : "The marketplace for your Formbar inventory"}</span>
-                <img class="wii-menu-mascot" src="/img/mascot" alt="">
             </div>
             <div class="wii-tiles">
                 <a class="wii-tile" href="#/shop?type=sale" data-sfx="select"><span class="wii-tip">Fixed price items</span><span class="wii-tile-icon">${icon("cart", { size: 54 })}</span>Buy It Now</a>
@@ -716,8 +720,8 @@ async function renderShop(params) {
                 data.listings.length
                     ? data.listings.map(listingCard).join("")
                     : search
-                      ? `<div class="empty"><img class="mascot small" src="/img/mascot" alt=""><br>No listings match “${esc(search)}”.<br><button class="btn" style="margin-top:14px" id="clear-search">Clear search</button></div>`
-                      : `<div class="empty"><img class="mascot small" src="/img/mascot" alt=""><br>Nothing here yet.<br><a class="btn" style="margin-top:14px" href="#/sell">Sell something</a></div>`
+                      ? `<div class="empty">${mascotHTML({ size: 76, move: "wave" })}<br>No listings match “${esc(search)}”.<br><button class="btn" style="margin-top:14px" id="clear-search">Clear search</button></div>`
+                      : `<div class="empty">${mascotHTML({ size: 76, move: "wave" })}<br>Nothing here yet.<br><a class="btn" style="margin-top:14px" href="#/sell">Sell something</a></div>`
             }</div>
         </div>
         ${pager}`;
@@ -979,6 +983,7 @@ async function renderListing(id) {
                 state.cartCount = cart.count;
                 renderChromeStatus();
                 sfx.play("reverb");
+                mascotReact("cart");
                 toast("Added to your cart", `${l.title}. ${cart.count} item${cart.count === 1 ? "" : "s"} in your cart.`, { sound: false });
                 renderListing(id);
             } catch (err) {
@@ -1147,7 +1152,7 @@ async function renderCart() {
         right: ready.length ? `<button class="btn primary big" id="cart-buy-top" data-sfx="select">Checkout (${ready.length})</button>` : "",
     });
     if (!cart.items.length) {
-        view.innerHTML = `<div class="empty"><img class="mascot small" src="/img/mascot" alt=""><br>Your cart is empty.<br>Add Buy It Now items to your cart and buy them all at once.<br><a class="btn" style="margin-top:14px" href="#/shop?type=sale">Shop Buy It Now</a></div>`;
+        view.innerHTML = `<div class="empty">${mascotHTML({ size: 76, move: "wave" })}<br>Your cart is empty.<br>Add Buy It Now items to your cart and buy them all at once.<br><a class="btn" style="margin-top:14px" href="#/shop?type=sale">Shop Buy It Now</a></div>`;
         return;
     }
     const sellers = new Set(ready.map((i) => i.seller.id)).size;
@@ -1359,6 +1364,7 @@ async function placeOrder(target, q) {
         }
         await wait.finish();
         sfx.play("purchaseComplete");
+        mascotReact("bought");
         checkoutPromo = "";
         refreshMe().catch(() => {});
         drawOrderDone(q, bought, failed);
@@ -1380,7 +1386,7 @@ function drawOrderDone(q, bought, failed) {
     const paid = bought.reduce((n, b) => n + b.price, 0);
     const saved = q.items.filter((i) => bought.some((b) => b.id === i.id)).reduce((n, i) => n + i.discount, 0);
     view.innerHTML = `<div class="panel co-done">
-            <img class="mascot small" src="/img/mascot" alt="">
+            ${mascotHTML({ size: 76, move: "cheer" })}
             <h2>${failed.length ? "Part of your order went through" : "Your order is complete!"}</h2>
             <p>You paid <b>${pogs(paid)}</b>${saved ? `, and saved <b>${fmt(saved)}</b> with ${esc(q.promo.code)}` : ""}. ${bought.length === 1 ? "Your item is" : "Your items are"} on the way to your Formbar inventory.</p>
             <ul class="co-done-list">${bought.map((b) => `<li><a href="#/listing/${b.id}">${esc(b.title)}</a> <b>${fmt(b.price)}</b></li>`).join("")}</ul>
@@ -1685,6 +1691,7 @@ async function renderSell() {
                 doneText: `<b>${esc(title)}</b> is now on Fbay.`,
             });
             if (result) {
+                mascotReact("listed");
                 state.sell = null;
                 location.hash = `#/listing/${result.id}`;
             }
@@ -1888,6 +1895,7 @@ function bindReviewForms(root, after) {
                 try {
                     await api("POST", `/listings/${form.dataset.review}/feedback`, { rating: stars, comment: form.querySelector("[data-review-comment]").value });
                     sfx.play("reverb");
+                mascotReact("cart");
                     toast("Thanks for your rating!", "", { sound: false });
                     after();
                 } catch (err) {
@@ -2253,7 +2261,7 @@ async function renderLogin(params) {
     const message = params.get("error");
     const enabled = Boolean(state.config?.formbarLoginEnabled);
     view.innerHTML = `<div class="login">
-        <div class="hero"><img class="logo" src="/img/fbay-logo.svg" alt="fbay"><img class="mascot" src="/img/mascot" alt=""></div>
+        <div class="hero"><img class="logo" src="/img/fbay-logo.svg" alt="fbay">${mascotHTML({ size: 110, move: "wave", className: "mascot" })}</div>
         <h2 style="font-weight:500">Sign in with Formbar</h2>
         <p class="muted">Continue to Formbar's official Release Candidate sign-in page. Fbay never asks for or receives your Formbar password.</p>
         ${message ? `<div class="panel login-message" role="alert">${esc(message)}</div>` : ""}
@@ -2282,10 +2290,10 @@ async function signOut() {
 
 /* Admin tools: listings, users, refunds (adminFormbarIds in config.js) */
 
-const ANNOUNCE_BUTTON = `<button class="btn" id="admin-run-btn">Do the Thing</button><button class="btn primary" id="admin-announce-btn">${icon("speaker", { size: 20 })} Send Announcement</button>`;
+const ANNOUNCE_BUTTON = `<button class="btn" id="admin-run-btn">Do the Thing</button><button class="btn" id="admin-banner-btn">Scrolling Banner</button><button class="btn primary" id="admin-announce-btn">${icon("speaker", { size: 20 })} Send Announcement</button>`;
 
 const ADMIN_STATUSES = { "": "Any status", active: "Active", awaiting_payment: "Awaiting payment", sold: "Sold", traded: "Traded", refunded: "Refunded", removed: "Removed", canceled: "Canceled", ended: "Ended", unpaid: "Unpaid" };
-const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", announce: "Announcement", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
+const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", announce: "Announcement", banner: "Put up banner", end_banner: "Took down banner", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
 
 /**
  * Digipogs to send so the recipient gets `amount` after Formbar's 10% transfer tax (same as the server).
@@ -2772,6 +2780,8 @@ async function render() {
         }
         errorScreen(err);
     }
+    mountMascots(view);
+    if (location.hash !== lastAdsHash) mascotReact("page");
     // New ads with each new page (not when the same page refreshes itself with live updates).
     if (location.hash !== lastAdsHash) {
         lastAdsHash = location.hash;
@@ -2857,7 +2867,7 @@ function adRow(a, actions = "") {
         <div class="ad-preview ${a.slot === "banner" ? "wide" : "tall"}"><img src="${esc(a.image)}" alt=""></div>
         <div class="ad-info">
             <h3>${esc(a.title)} <span class="status-pill ${AD_STATUS_PILL[a.status] || ""}">${AD_STATUS_TEXT[a.status] || esc(a.status)}</span></h3>
-            <div class="muted">${esc(slot?.label || a.slot)}${slot ? ` (${adSize(slot)})` : ""} · <a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.url)}</a></div>
+            <div class="muted">${esc(slot?.label || a.slot)}${slot ? ` (${adSize(slot)})` : ""} · <a href="${safeHref(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.url)}</a></div>
             <div>${fmt(a.impressions - a.impressionsLeft)} of ${fmt(a.impressions)} impressions shown · ${fmt(a.clicks)} click${a.clicks === 1 ? "" : "s"} · ${a.due ? `${pogs(a.paid)} of ${pogs(a.price)} paid` : `${pogs(a.price)} paid`}</div>
             ${a.note ? `<div class="muted">Admin note: ${esc(a.note)}</div>` : ""}
             ${actions ? `<div class="row" style="margin-top:8px">${actions}</div>` : ""}
@@ -3159,7 +3169,98 @@ async function adminAnnounceFlow() {
     }
 }
 
+/* Scrolling banner: a thin strip across the top of every page, put up by an admin for a set time. */
+
+const BANNER_UNITS = { minutes: 1, hours: 60, days: 24 * 60 };
+let bannerTimer = 0;
+
+/**
+ * Show the scrolling banner, or take it away (null). It hides itself when its time is up.
+ * @param {{id: number, message: string, endsAt: string}|null} banner
+ */
+function showBanner(banner) {
+    clearTimeout(bannerTimer);
+    let strip = $("#ticker");
+    const left = banner ? new Date(banner.endsAt).getTime() - Date.now() : 0;
+    if (!banner || left <= 0) {
+        strip?.remove();
+        document.body.classList.remove("has-ticker");
+        return;
+    }
+    if (!strip) {
+        strip = document.createElement("div");
+        strip.id = "ticker";
+        strip.className = "ticker";
+        strip.setAttribute("role", "marquee");
+        document.body.prepend(strip);
+    }
+    // The text runs twice in a row so the loop is seamless. Speed stays the same for any length.
+    const text = esc(banner.message);
+    strip.innerHTML = `<div class="ticker-track"><span>${text}</span><span aria-hidden="true">${text}</span></div>`;
+    strip.style.setProperty("--ticker-seconds", `${Math.max(12, Math.round(banner.message.length * 0.28))}s`);
+    strip.title = banner.message;
+    document.body.classList.add("has-ticker");
+    // setTimeout can't wait more than about 24.8 days; check again then.
+    bannerTimer = setTimeout(() => showBanner(left > 2 ** 31 - 1 ? banner : null), Math.min(left, 2 ** 31 - 1));
+}
+
+async function loadBanner() {
+    const { banner } = await api("GET", "/banner");
+    showBanner(banner);
+}
+
+/** Admins: put up, replace or take down the scrolling banner. */
+async function adminBannerFlow() {
+    let current = null;
+    try {
+        ({ banner: current } = await api("GET", "/banner"));
+    } catch {
+        // Still let them put one up.
+    }
+    const values = {};
+    const choice = await dialog({
+        title: "Scrolling banner",
+        left: true,
+        body: `<div class="admin-form">
+            <p class="muted" style="margin-top:0">A thin strip of scrolling text across the top of every Fbay page. Quieter than an announcement: no pop-up. It goes away by itself when its time is up.</p>
+            ${current ? `<div class="banner-now"><b>Up now:</b> ${esc(current.message)}<br><span class="muted">Ends ${esc(new Date(current.endsAt).toLocaleString())}. A new banner replaces it.</span></div>` : ""}
+            <label>Text<input class="field" name="message" maxlength="200" placeholder="e.g. Christmas sale: 10% off with CHRISTMAS10!"></label>
+            <p class="muted" id="banner-count" style="margin:4px 0 0">0 / 200</p>
+            <label>How long it stays up
+                <span class="banner-duration"><input class="field" name="amount" type="number" min="1" step="1" value="1">
+                <select class="field" name="unit"><option value="minutes">minutes</option><option value="hours">hours</option><option value="days" selected>days</option></select></span>
+            </label>
+            <p class="muted" style="margin:4px 0 0">From 1 minute up to 30 days.</p>
+        </div>`,
+        actions: [{ label: "Cancel", value: false }, ...(current ? [{ label: "Take It Down", value: "end", danger: true }] : []), { label: current ? "Replace Banner" : "Put Up Banner", value: "post", primary: true }],
+        onMount(root) {
+            const read = () => {
+                root.querySelectorAll("[name]").forEach((el) => (values[el.name] = el.value));
+                root.querySelector("#banner-count").textContent = `${(values.message || "").length} / 200`;
+            };
+            root.addEventListener("input", read);
+            root.addEventListener("change", read);
+            read();
+        },
+    });
+    try {
+        if (choice === "end") {
+            await api("POST", "/admin/banner/end");
+            toast("Banner taken down", "It's gone from everyone's screen.", { sound: false });
+        } else if (choice === "post") {
+            const message = String(values.message || "").trim();
+            if (!message) return errorDialog("Type the banner's text first.");
+            const minutes = Number(values.amount) * (BANNER_UNITS[values.unit] || 1);
+            await api("POST", "/admin/banner", { message, minutes });
+            toast("Banner is up", "Everyone on Fbay sees it now.", { sound: false });
+        }
+    } catch (err) {
+        errorDialog(err);
+    }
+}
+
 document.addEventListener("click", (e) => {
+    if (e.target.closest?.("#admin-banner-btn")) adminBannerFlow();
     if (e.target.closest?.("#admin-announce-btn")) adminAnnounceFlow();
     if (e.target.closest?.("#admin-run-btn")) api("POST", "/admin/run").catch((err) => errorDialog(err));
 });
@@ -3382,6 +3483,8 @@ function connectStream() {
             toast("Fbay", msg.text);
         } else if (msg.type === "announcement") {
             showAnnouncement(msg);
+        } else if (msg.type === "banner") {
+            showBanner(msg.banner);
         } else if (msg.type === "run") {
             runAcross();
         } else if (msg.type === "hunt-restart") {
@@ -3480,8 +3583,6 @@ $("#btn-help").onclick = () =>
 
 /* Boot */
 
-const LOADING_MIN_MS = 5000;
-
 const LOADING_TIPS = [
     "Bids cost nothing until you win. If someone outbids you, nothing is charged.",
     "Your PIN only goes to Formbar when you approve a payment, and is never saved.",
@@ -3498,25 +3599,30 @@ const LOADING_TIPS = [
     "Sellers who take offers show \"or Best Offer\" on their listings.",
 ];
 
+/** Music for each page (see sfx.js). Pages not listed play the "other" track. */
+const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
+
 /**
  * Which music track belongs to the current screen.
  * @param {string} [hash]
- * @returns {"login"|"listing"|"shopping"}
+ * @returns {"shopping"|"cart"|"listing"|"selling"|"rating"|"other"}
  */
 function trackForHash(hash = location.hash) {
     const page = (hash || "#/").slice(2).split(/[/?]/)[0];
-    return ["login", "settings", "admin"].includes(page) ? "login" : page === "sell" ? "listing" : "shopping";
+    return MUSIC_BY_PAGE[page] || "other";
 }
 
 /**
  * The loading screen: real steps with a status line, a bar and a percentage that follow what has
- * actually loaded, and tips that change every few seconds. It never finishes in under
- * LOADING_MIN_MS, and fades away once everything is loaded.
+ * actually loaded (downloads by their real size in bytes), and tips that change every few
+ * seconds. There is no minimum time: it fades away as soon as everything is loaded.
  */
 const loader = {
     startedAt: 0,
     total: 0,
     done: 0,
+    // How far the step running now has got, in the same units as done.
+    partial: 0,
     shown: 0,
     finished: false,
     tipTimer: 0,
@@ -3531,11 +3637,10 @@ const loader = {
         }, 3500);
         const tick = () => {
             if (!$("#splash")) return;
-            // The bar never runs ahead of the real work, and never finishes before LOADING_MIN_MS.
-            const real = this.total ? this.done / this.total : 0;
-            const timeCap = Math.min(1, (performance.now() - this.startedAt) / LOADING_MIN_MS);
-            const target = this.finished ? Math.min(1, timeCap) : Math.min(real, timeCap, 0.99);
-            this.shown += (target - this.shown) * 0.12;
+            // The bar only eases toward the real progress (so it doesn't jump), and never runs ahead of it.
+            const real = this.total ? (this.done + this.partial) / this.total : 0;
+            const target = this.finished ? 1 : Math.min(real, 0.99);
+            this.shown += (target - this.shown) * 0.25;
             if (target - this.shown < 0.002) this.shown = target;
             $("#splash .loading-bar div").style.width = `${(this.shown * 100).toFixed(1)}%`;
             $("#splash-percent").textContent = `${Math.floor(this.shown * 100)}%`;
@@ -3579,68 +3684,73 @@ const loader = {
     },
 
     /**
-     * Fetch files so they are in the browser cache, counting each one toward the bar.
+     * Download files into the browser cache. The bar moves with the bytes actually downloaded.
      * Failures are ignored: a missing sound should never block the shop.
      * @param {string} text
      * @param {string[]} urls
+     * @param {number} weight - This step's share of the bar.
      * @returns {Promise<void>}
      */
-    async files(text, urls) {
+    async files(text, urls, weight) {
         this.status(text);
-        await Promise.all(
-            urls.map((url) =>
-                fetch(url)
-                    .then((res) => res.blob())
-                    .catch(() => null)
-                    .finally(() => (this.done += 1))
-            )
-        );
+        await preloadFiles(urls, (fraction) => (this.partial = fraction * weight));
+        this.partial = 0;
+        this.done += weight;
     },
 
-    finish() {
-        this.status("Ready!");
+    /** @param {boolean} [ok] - false leaves the error message showing instead of "Ready!". */
+    finish(ok = true) {
+        if (ok) this.status("Ready!");
+        this.partial = 0;
         this.done = this.total;
         this.finished = true;
+        // A hidden or covered window may not run animation frames, so the bar's last stretch can
+        // stall; never keep a finished page waiting on it for more than half a second.
+        setTimeout(() => this.hide(), 500);
     },
 
     hide() {
         clearInterval(this.tipTimer);
+        sfx.loadingDone(trackForHash());
         const splash = $("#splash");
-        if (!splash) return;
+        if (!splash || splash.classList.contains("done")) return;
         splash.classList.add("done");
         setTimeout(() => splash.remove(), 900);
     },
 };
 
 async function boot() {
-    const sounds = sfx.soundFiles();
-    // config + sign-in + shop count 4 each; every sound file 1; the first music track 8.
-    loader.total = 4 + 4 + sounds.length + 8 + 4;
+    // Shares of the bar: the three quick server steps take 5% each, and the downloads (every sound
+    // and this page's music, measured in bytes) the other 85%, since they are nearly all the wait.
+    loader.total = 100;
     loader.start();
     sfx.attachGlobalSounds();
     // Browsers only allow audio after the first click or key press; music starts then.
     const unlockAudio = () => sfx.unlock();
     document.addEventListener("pointerdown", unlockAudio, { once: true, capture: true });
     document.addEventListener("keydown", unlockAudio, { once: true, capture: true });
+    let ok = true;
     try {
-        state.config = await loader.step("Connecting to Fbay...", () => api("GET", "/config"), 4);
+        state.config = await loader.step("Connecting to Fbay...", () => api("GET", "/config"), 5);
         freezeGifs();
-        await loader.step("Checking your sign-in...", () => refreshMe().catch(() => {}), 4);
+        await loader.step("Checking your sign-in...", () => refreshMe().catch(() => {}), 5);
         connectStream();
+        startBuddy();
         // Signed in here before but the Formbar sign-in ran out: renew it instead of showing the login page.
         if (!state.user && renewSignIn()) return;
         if (!state.user && !location.hash.startsWith("#/login") && !location.hash.startsWith("#/shop") && !location.hash.startsWith("#/listing")) {
             location.hash = "#/login";
         }
-        await loader.files("Loading sounds...", sounds);
-        await loader.step("Loading music...", () => fetch(sfx.musicFile(trackForHash())).then((r) => r.blob()).catch(() => null), 8);
-        await loader.step("Loading the shop...", () => render(), 4);
+        await loader.files("Loading sounds and music...", [...sfx.soundFiles(), sfx.musicFile(trackForHash())], 85);
+        await loader.step("Loading the shop...", () => render(), 5);
         catchUpAnnouncements().catch(() => {});
+        loadBanner().catch(() => {});
     } catch (err) {
+        ok = false;
         loader.status("Couldn't reach Fbay.");
         console.error(err);
     } finally {
-        loader.finish();
+        loader.finish(ok);
     }
 }
 

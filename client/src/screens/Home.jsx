@@ -157,7 +157,6 @@ export default function Home() {
                             <span>Marketplace</span>
                         </h1>
                         <span className="wii-menu-hello">{user ? `Welcome back, ${user.displayName}!` : "The marketplace for your Formbar inventory"}</span>
-                        <motion.img className="wii-menu-mascot" src="/img/mascot" alt="" animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 2.4, ease: "easeInOut" }} />
                     </motion.div>
                     <motion.div className="wii-tiles" variants={stagger(0.09)}>
                         <Tile href="#/shop?type=sale" icon="cart" label="Buy It Now" tip="Fixed price items" />

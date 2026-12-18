@@ -1,5 +1,6 @@
 // Your cart: Buy It Now items to buy together with one PIN.
 import { AnimatePresence, motion } from "motion/react";
+import { Mascot } from "../ui/mascot.jsx";
 import { api } from "../lib/api.js";
 import { cover, fmt, pogs } from "../lib/format.js";
 import { go } from "../lib/router.js";
@@ -32,7 +33,7 @@ export default function Cart() {
             <main id="view">
                 {!cart.items.length ? (
                     <motion.div className="empty" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}>
-                        <motion.img className="mascot small" src="/img/mascot" alt="" animate={{ y: [0, -8, 0] }} transition={{ repeat: Infinity, duration: 2 }} />
+                        <Mascot mood="wave" size={76} quiet />
                         <br />
                         Your cart is empty.
                         <br />

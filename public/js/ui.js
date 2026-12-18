@@ -1,5 +1,6 @@
 // Shared UI helpers: escaping, formatting, item art, Wii-style dialogs, PIN pad, toasts.
 import { play, phoneKey } from "./sfx.js";
+import { mascotReact } from "./mascot.js";
 
 /**
  * Escape text for safe use inside HTML.
@@ -13,6 +14,20 @@ export function esc(value) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
+}
+
+/**
+ * Escape a link for an href, keeping only http(s) links so a stored "javascript:" URL can't run.
+ * @param {*} url
+ * @returns {string}
+ */
+export function safeHref(url) {
+    try {
+        const parsed = new URL(String(url ?? ""), location.href);
+        return parsed.protocol === "http:" || parsed.protocol === "https:" ? esc(parsed.href) : "#";
+    } catch {
+        return "#";
+    }
 }
 
 /**
@@ -416,6 +431,7 @@ export async function errorDialog(error, title = "") {
     const message = typeof error === "string" ? error : error?.message || "Something went wrong.";
     const code = typeof error === "string" ? "" : errorCode(error?.status, message);
     play("errorPopup");
+    mascotReact("error");
     await dialog({
         title,
         className: "error-dialog",
@@ -505,34 +521,29 @@ export function pinPad(subtitle = "Enter your Formbar PIN to confirm.") {
 }
 
 /**
- * Wii Shop style "Please wait..." screen with a spinner and a filling bar.
- * Call done(), fail() or close() on the returned handle.
+ * Wii Shop style "Please wait..." screen with a spinner and a bar. Formbar doesn't say how far
+ * along a payment is, so the bar shows moving stripes (working, no fake percentage) until it
+ * really finishes. Call finish() or close() on the returned handle.
  * @param {string} title
  * @param {string} [text]
- * @returns {{close: () => void}}
+ * @returns {{finish: () => Promise<void>, close: () => void}}
  */
 export function progress(title, text = "Please wait...") {
     const overlay = document.createElement("div");
     overlay.className = "overlay";
     const dots = Array.from({ length: 8 }, (_, i) => `<i style="transform:rotate(${i * 45}deg);animation-delay:${(i - 8) * 0.12}s"></i>`).join("");
     overlay.innerHTML = `<div class="dialog"><h2>${esc(title)}</h2><p class="muted">${esc(text)}</p>
-        <div class="wii-spinner">${dots}</div><div class="progress"><div></div></div></div>`;
+        <div class="wii-spinner">${dots}</div><div class="progress waiting"><div></div></div></div>`;
     document.body.appendChild(overlay);
-    const bar = overlay.querySelector(".progress div");
-    let pct = 0;
-    const timer = setInterval(() => {
-        pct = Math.min(92, pct + (95 - pct) * 0.18);
-        bar.style.width = `${pct}%`;
-    }, 180);
     return {
         async finish() {
-            clearInterval(timer);
-            bar.style.width = "100%";
+            overlay.querySelector(".progress").classList.remove("waiting");
+            overlay.querySelector(".progress div").style.width = "100%";
+            // Just long enough to see it finish.
             await new Promise((r) => setTimeout(r, 380));
             overlay.remove();
         },
         close() {
-            clearInterval(timer);
             overlay.remove();
         },
     };
