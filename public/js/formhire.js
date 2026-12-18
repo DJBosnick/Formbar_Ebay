@@ -12,6 +12,8 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const CATEGORY_SYMBOLS = { games: "game", art: "pencil", sprites: "gem", coding: "key", music: "music", other: "gift" };
 
 /** Ideas shown on the empty "Offer a Service" form. */
+const TIER_NAMES = ["Basic", "Standard", "Premium"];
+const TIER_HINTS = ["The simple version. e.g. One character, no background.", "A bit more. e.g. Two characters, colored.", "Everything. e.g. Full scene, background, 2 rounds of changes."];
 const IDEAS = ["I will draw your profile picture", "I will add a level to your Formbar game", "I will fix bugs in your Formbar game", "I will draw sprites for your game", "I will make music for your game", "I will draw your OC"];
 
 /** Formhire is new: it says BETA on its logo and on every page. */
@@ -73,7 +75,7 @@ export function drawSiteSwitch() {
 
 /** A service, drawn like an Fbay listing card. */
 /** "or 5 Robotics Club Share", for a service that also takes pool shares. */
-const sharesLine = (g) => (g.shares ? `<span class="fv-shares-chip" title="Also takes pool shares">${icon("pog", { size: 14 })} or ${fmt(g.shares.price)} × ${esc(g.shares.name)}</span>` : "");
+const sharesLine = (g) => (g.shares ? `<span class="fv-shares-chip" title="Also takes pool shares">${icon("pog", { size: 14 })} or ${g.tiers.length > 1 ? "from " : ""}${fmt(g.shares.price)} × ${esc(g.shares.name)}</span>` : "");
 
 /** What an order costs, in digipogs or pool shares. */
 const orderPrice = (o) => (o.shares ? `<span class="fv-price">${fmt(o.shares.quantity)} <small>× ${esc(o.shares.name)}</small></span>` : `<span class="fv-price">${fmt(o.price)} <small>Digipogs</small></span>`);
@@ -88,14 +90,14 @@ function gigCard(g) {
                 <div class="seller">${esc(g.seller.displayName)} ${rating}</div>
                 <div><span class="type-chip">${esc(g.categoryLabel)}</span>${g.status === "paused" ? ` <span class="type-chip status">paused</span>` : ""} <span class="muted">Delivered in ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}</span></div>
             </div>
-            <div class="bottom-row"><span class="muted">${g.orders ? `${g.orders} done` : ""}</span><span class="price"><b>${fmt(g.price)}</b> Digipogs</span></div>
+            <div class="bottom-row"><span class="muted">${g.orders ? `${g.orders} done` : ""}</span><span class="price">${g.tiers.length > 1 ? `<small>From</small> ` : ""}<b>${fmt(g.price)}</b> Digipogs</span></div>
             ${g.shares ? `<div class="fv-card-shares">${sharesLine(g)}</div>` : ""}
         </div>
     </a>`;
 }
 
 /** Small tile for the home screen, like Fbay's. */
-const miniGig = (g) => `<a class="card hoverable mini-card" href="#/formhire/gig/${g.id}">${art({ name: g.title, image: g.image, gif: g.gif })}<div class="t">${esc(g.title)}</div><div class="p">${fmt(g.price)} Digipogs</div></a>`;
+const miniGig = (g) => `<a class="card hoverable mini-card" href="#/formhire/gig/${g.id}">${art({ name: g.title, image: g.image, gif: g.gif })}<div class="t">${esc(g.title)}</div><div class="p">${g.tiers.length > 1 ? "From " : ""}${fmt(g.price)} Digipogs</div></a>`;
 
 const grid = (gigs, empty) => (gigs.length ? `<div class="listing-list">${gigs.map(gigCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
 
@@ -117,7 +119,7 @@ function orderRow(o) {
     const todo = (o.role === "seller" && ["requested", "active"].includes(o.status)) || (o.role === "buyer" && ["delivered", "unpaid"].includes(o.status));
     return `<a class="card hoverable fv-order${todo ? " todo" : ""}" href="#/formhire/order/${o.id}">
         <img class="fv-order-pic" src="${esc(o.image)}" alt="">
-        <div class="fv-order-info"><div class="fv-order-title">${esc(o.title)}</div><div class="muted">${who} · ${when}</div></div>
+        <div class="fv-order-info"><div class="fv-order-title">${esc(o.title)}${o.tier && o.tier.key !== "basic" ? ` <span class="fv-tier-pill">${esc(o.tier.name)}</span>` : ""}</div><div class="muted">${who} · ${when}</div></div>
         ${statusPill(o)}
         ${orderPrice(o)}
     </a>`;
@@ -317,7 +319,7 @@ async function renderGig(id) {
     } else if (!me) {
         action = `<a class="btn primary big wide" href="#/login?next=${encodeURIComponent(location.hash)}">Sign in to order</a>`;
     } else {
-        action = `<button class="btn primary wide fv-order-btn" id="fv-order">Order for ${fmt(g.price)} Digipogs</button>`;
+        action = `<button class="btn primary wide fv-order-btn" id="fv-order">Order</button>`;
     }
     if (me && !data.mine) action += `<button class="btn small fv-report" id="fv-report">${icon("warning", { size: 16 })} Report seller</button>`;
     app.view.innerHTML = `<div class="fv-gig">
@@ -335,10 +337,9 @@ async function renderGig(id) {
         <aside class="fv-gig-side">
             <div class="panel fv-buybox">
                 ${g.status === "paused" ? `<div class="fv-paused-note">This service is paused. ${data.mine ? "Nobody can order it until you start it again." : ""}</div>` : ""}
-                <div class="fv-buybox-price">${fmt(g.price)} <small>Digipogs</small></div>
-                ${g.shares ? `<div class="fv-buybox-shares">${icon("pog", { size: 18 })} or pay <b>${fmt(g.shares.price)} × ${esc(g.shares.name)}</b></div>` : ""}
+                ${g.tiers.length > 1 ? `<div class="fv-tier-tabs" role="tablist">${g.tiers.map((t, i) => `<button type="button" class="fv-tier-tab${i === 0 ? " active" : ""}" data-tier="${i}" role="tab">${esc(t.name)}</button>`).join("")}</div>` : ""}
+                <div id="fv-tier-body"></div>
                 <ul class="fv-facts">
-                    <li>${icon("box", { size: 18 })} Delivered in ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}</li>
                     <li>${icon("lock", { size: 18 })} Pay only when you approve the work</li>
                     <li>${icon("check", { size: 18 })} ${g.orders} order${g.orders === 1 ? "" : "s"} completed</li>
                 </ul>
@@ -347,7 +348,26 @@ async function renderGig(id) {
         </aside>
         ${data.moreFromSeller.length ? `<div class="fv-more"><div class="section-title">More from ${esc(s.displayName)}</div>${grid(data.moreFromSeller, "")}</div>` : ""}
     </div>`;
-    $("#fv-order") && ($("#fv-order").onclick = () => orderFlow(g));
+    // Tiers: the buy box shows one at a time, like Fiverr's packages.
+    let tier = g.tiers[0];
+    const drawTier = () => {
+        $("#fv-tier-body").innerHTML = `<div class="fv-buybox-price">${fmt(tier.price)} <small>Digipogs</small></div>
+            ${g.shares ? `<div class="fv-buybox-shares">${icon("pog", { size: 18 })} or pay <b>${fmt(tier.sharePrice)} × ${esc(g.shares.name)}</b></div>` : ""}
+            ${tier.details ? `<p class="fv-tier-details">${esc(tier.details)}</p>` : ""}
+            <div class="fv-tier-days">${icon("box", { size: 18 })} Delivered in ${tier.deliveryDays} day${tier.deliveryDays === 1 ? "" : "s"}</div>`;
+        if ($("#fv-order")) $("#fv-order").textContent = g.tiers.length > 1 ? `Order ${tier.name}` : `Order for ${fmt(tier.price)} Digipogs`;
+    };
+    drawTier();
+    app.view.querySelectorAll(".fv-tier-tab").forEach(
+        (b) =>
+            (b.onclick = () => {
+                tier = g.tiers[Number(b.dataset.tier)];
+                app.view.querySelectorAll(".fv-tier-tab").forEach((x) => x.classList.toggle("active", x === b));
+                sfx.play("select");
+                drawTier();
+            })
+    );
+    $("#fv-order") && ($("#fv-order").onclick = () => orderFlow(g, tier));
     app.view.querySelectorAll("[data-photo]").forEach(
         (b) =>
             (b.onclick = () => {
@@ -380,18 +400,18 @@ async function renderGig(id) {
         });
 }
 
-async function orderFlow(g) {
+async function orderFlow(g, tier = g.tiers[0]) {
     let requirements = "";
     let payWith = "digipogs";
-    const cost = () => (payWith === "shares" ? `${fmt(g.shares.price)} × ${esc(g.shares.name)}` : pogs(g.price));
+    const cost = () => (payWith === "shares" ? `${fmt(tier.sharePrice)} × ${esc(g.shares.name)}` : pogs(tier.price));
     const result = await dialog({
-        title: `Order "${g.title}"`,
+        title: g.tiers.length > 1 ? `Order ${tier.name}: "${g.title}"` : `Order "${g.title}"`,
         className: "fv-dialog",
-        body: `<p>Tell ${esc(g.seller.displayName)} what you need. They'll accept the order, do the work and deliver it within ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}.</p>
+        body: `<p>Tell ${esc(g.seller.displayName)} what you need. They'll accept the order, do the work and deliver it within ${tier.deliveryDays} day${tier.deliveryDays === 1 ? "" : "s"}.</p>
             <textarea class="field" id="fv-req" rows="5" maxlength="500" placeholder="Details, ideas, links to examples..."></textarea>
             ${g.shares ? `<div class="fv-paywith"><b>Pay with</b>
-                <label><input type="radio" name="fv-pay" value="digipogs" checked> ${pogs(g.price)}</label>
-                <label><input type="radio" name="fv-pay" value="shares"> <span>${fmt(g.shares.price)} × ${esc(g.shares.name)}<br><small class="muted">Pool shares from your Formbar inventory. Not taxed.</small></span></label></div>` : ""}
+                <label><input type="radio" name="fv-pay" value="digipogs" checked> ${pogs(tier.price)}</label>
+                <label><input type="radio" name="fv-pay" value="shares"> <span>${fmt(tier.sharePrice)} × ${esc(g.shares.name)}<br><small class="muted">Pool shares from your Formbar inventory. Not taxed.</small></span></label></div>` : ""}
             <p class="muted" style="font-size:14px">Nothing is charged now. You pay <b id="fv-cost">${cost()}</b> when you approve the delivery. Your PIN is checked so the seller knows you can pay.</p>`,
         actions: [
             { label: "Cancel", value: null },
@@ -408,7 +428,7 @@ async function orderFlow(g) {
     if (!pin) return;
     const wait = progress("Placing your order...", "Checking with Formbar.");
     try {
-        const { order } = await app.api("POST", `/formhire/gigs/${g.id}/order`, { requirements, pin, payWith });
+        const { order } = await app.api("POST", `/formhire/gigs/${g.id}/order`, { requirements, pin, payWith, tier: tier.key });
         await wait.finish();
         sfx.play("success");
         location.hash = `#/formhire/order/${order.id}`;
@@ -435,12 +455,23 @@ async function renderGigForm(id) {
             <label>Title<input class="field" name="title" maxlength="80" required value="${esc(g?.title || "")}" placeholder="${esc(idea)}"></label>
             <label>Category<select class="field" name="category">${Object.entries(cats).map(([k, l]) => `<option value="${k}"${g?.category === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
             <label>What you'll do<textarea class="field" name="description" rows="6" maxlength="1500" required placeholder="What's included, what you need from the buyer, and anything they should know.">${esc(g?.description || "")}</textarea></label>
-            <div class="fv-form-row">
-                <label>Price (digipogs)<input class="field" name="price" type="number" min="1" max="100000" value="${g?.price ?? 50}" required></label>
-                <label>Delivery time (days)<input class="field" name="deliveryDays" type="number" min="1" max="30" value="${g?.deliveryDays ?? 3}" required></label>
-            </div>
-            <p class="muted" style="font-size:14px;margin:0">Fbay's ${app.state.config.taxPercent ?? 10}% sales tax comes out of the price when the buyer pays, like any sale on Fbay.</p>
         </div>
+        <div class="section-title">Tiers</div>
+        <p class="muted" style="margin:-4px 0 10px">Offer up to 3 tiers at different prices, like a small, medium and large version of your service. Basic is required. Fbay's ${app.state.config.taxPercent ?? 10}% sales tax comes out of the price when the buyer pays, like any sale on Fbay.</p>
+        <div class="fv-tier-edit-grid">${TIER_NAMES.map((name, i) => {
+            const t = g?.tiers?.[i];
+            const on = i === 0 || Boolean(t);
+            const start = t || [{ price: 50, deliveryDays: 3 }, { price: 100, deliveryDays: 4 }, { price: 180, deliveryDays: 6 }][i];
+            return `<div class="panel fv-tier-edit${on ? "" : " off"}" data-tier="${i}">
+                <div class="fv-tier-edit-head"><b>${name}</b>${i ? `<label class="fv-tier-toggle"><input type="checkbox" data-tier-on="${i}"${on ? " checked" : ""}> Offer it</label>` : `<span class="muted">Required</span>`}</div>
+                <label>What's included<textarea class="field" name="t${i}-details" rows="3" maxlength="300" placeholder="${esc(TIER_HINTS[i])}">${esc(t?.details || "")}</textarea></label>
+                <div class="fv-form-row">
+                    <label>Price (digipogs)<input class="field" name="t${i}-price" type="number" min="1" max="100000" value="${start.price}"></label>
+                    <label>Days<input class="field" name="t${i}-days" type="number" min="1" max="30" value="${start.deliveryDays}"></label>
+                </div>
+                <label class="fv-tier-share">Price in shares<input class="field" name="t${i}-shares" type="number" min="1" max="100000" value="${t?.sharePrice ?? i + 1}"></label>
+            </div>`;
+        }).join("")}</div>
         <div class="section-title">Pictures</div>
         <div class="panel"><div class="photos-label">Up to 4 photos from the ${esc(app.state.config.stockPhotos || "stock")} photo library, symbols and colors, or GIFs, like an Fbay listing. The first one is the cover. <span class="muted">(optional)</span></div><div class="photo-strip" id="fv-photo-strip"></div></div>
         <div class="section-title">Pool shares</div>
@@ -476,6 +507,20 @@ async function renderGigForm(id) {
             );
     };
     drawPhotos();
+    // Standard and Premium switch on and off; the share price boxes show once a pool is picked.
+    const form = $("#fv-form");
+    const showShares = () => form.classList.toggle("takes-shares", Boolean($("[name=shareItemId]")?.value || (!$("[name=shareItemId]") && g?.shares)));
+    showShares();
+    form.querySelectorAll("[data-tier-on]").forEach(
+        (box) =>
+            (box.onchange = () => {
+                const i = Number(box.dataset.tierOn);
+                // Premium needs Standard, so turning Standard off turns Premium off, and the other way round.
+                if (i === 1 && !box.checked) form.querySelector("[data-tier-on='2']").checked = false;
+                if (i === 2 && box.checked) form.querySelector("[data-tier-on='1']").checked = true;
+                form.querySelectorAll(".fv-tier-edit").forEach((el) => el.classList.toggle("off", el.dataset.tier !== "0" && !form.querySelector(`[data-tier-on='${el.dataset.tier}']`).checked));
+            })
+    );
     // Buyers can also pay in shares of a pool. The seller picks which pool's shares they take.
     app.api("GET", "/formhire/my-shares")
         .then(({ shares }) => {
@@ -485,20 +530,27 @@ async function renderGigForm(id) {
                 ? `<p style="margin-top:0">Let buyers pay in shares of a Formbar pool instead of digipogs. Pool shares aren't taxed.</p>
                 <div class="fv-form-row">
                     <label>Also take<select class="field" name="shareItemId"><option value="">Digipogs only</option>${shares.map((x) => `<option value="${x.id}"${current?.itemId === x.id ? " selected" : ""}>${esc(x.name)}${x.quantity ? ` (you have ${fmt(x.quantity)})` : ""}</option>`).join("")}</select></label>
-                    <label>Price in shares<input class="field" name="sharePrice" type="number" min="1" max="100000" value="${current?.price ?? 1}"></label>
-                </div>`
+                </div><p class="muted" style="margin:8px 0 0;font-size:14px">Set each tier's price in shares above, once you pick a pool.</p>`
                 : `<p class="muted" style="margin:0">To take pool shares, you need at least one share of that pool in your Formbar inventory. You don't have any right now, so this service takes digipogs only.</p>`;
+            const sel = $("[name=shareItemId]");
+            if (sel) {
+                sel.onchange = showShares;
+                showShares();
+            }
         })
         .catch(() => ($("#fv-shares-panel").innerHTML = `<p class="muted" style="margin:0">Couldn't check your pool shares right now. You can add them later by editing the service.</p>`));
     $("#fv-save").onclick = async () => {
-        const form = $("#fv-form");
         if (!form.reportValidity()) return;
         const f = Object.fromEntries(new FormData(form));
         try {
             // With no pictures, the card shows the category's symbol.
             const picture = g?.picture || `design:${CATEGORY_SYMBOLS[f.category] || "star"}:green`;
-            const body = { ...f, price: Number(f.price), deliveryDays: Number(f.deliveryDays), picture, photos: photos.map((p) => p.id) };
-            if (!$("[name=shareItemId]") && g?.shares) Object.assign(body, { shareItemId: g.shares.itemId, sharePrice: g.shares.price });
+            const takesShares = form.classList.contains("takes-shares");
+            const tiers = TIER_NAMES.map((_, i) => i)
+                .filter((i) => i === 0 || form.querySelector(`[data-tier-on='${i}']`).checked)
+                .map((i) => ({ details: f[`t${i}-details`], price: Number(f[`t${i}-price`]), deliveryDays: Number(f[`t${i}-days`]), sharePrice: takesShares ? Number(f[`t${i}-shares`]) : null }));
+            const body = { title: f.title, category: f.category, description: f.description, tiers, picture, photos: photos.map((p) => p.id), shareItemId: f.shareItemId ?? "" };
+            if (!$("[name=shareItemId]") && g?.shares) body.shareItemId = g.shares.itemId;
             const { gig } = await app.api(editing ? "PUT" : "POST", editing ? `/formhire/gigs/${id}` : "/formhire/gigs", body);
             sfx.play("success");
             toast(editing ? "Saved!" : "Your service is up!", editing ? "" : "People can order it now.");
@@ -612,7 +664,7 @@ async function renderOrder(id) {
         <div class="panel fv-order-head">
             <img class="fv-order-pic big" src="${esc(o.image)}" alt="">
             <div class="fv-order-info">
-                <a class="fv-order-title" href="#/formhire/gig/${o.gigId}">${esc(o.title)}</a>
+                <a class="fv-order-title" href="#/formhire/gig/${o.gigId}">${esc(o.title)}</a>${o.tier ? ` <span class="fv-tier-pill">${esc(o.tier.name)}</span>` : ""}
                 <div class="muted">${seller ? `Buyer: <b>${esc(o.buyer.displayName)}</b>` : `Seller: <a href="#/formhire/user/${o.seller.id}"><b>${esc(o.seller.displayName)}</b></a>`} · ordered ${ago(o.createdAt)}</div>
             </div>
             ${statusPill(o)}

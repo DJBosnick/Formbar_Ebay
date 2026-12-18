@@ -141,3 +141,31 @@ test("services take the same pictures as Fbay listings", async () => {
     await assert.rejects(fv.createGig(users[4], { ...gigInput, photos: ["design:a:b", "design:b:c", "design:c:d", "design:d:e", "design:e:f"] }), /up to/);
     assert.equal((await fv.updateGig(users[4], g.id, { ...gigInput, photos: [] })).photos.length, 0);
 });
+
+test("services can have Basic, Standard and Premium tiers at different prices", async () => {
+    const { formbar, fv, users } = await setup();
+    const tiers = [
+        { details: "One character", price: 50, deliveryDays: 2 },
+        { details: "Two characters, colored", price: 90, deliveryDays: 3 },
+        { details: "Full scene with background", price: 150, deliveryDays: 5 },
+    ];
+    const g = await fv.createGig(users[4], { ...gigInput, tiers });
+    assert.deepEqual(g.tiers.map((t) => [t.key, t.name, t.price]), [["basic", "Basic", 50], ["standard", "Standard", 90], ["premium", "Premium", 150]]);
+    assert.equal(g.price, 50);
+    await assert.rejects(fv.createGig(users[4], { ...gigInput, tiers: [tiers[1], tiers[0]] }), /cost more/);
+    await assert.rejects(fv.createGig(users[4], { ...gigInput, tiers: [tiers[0], { ...tiers[1], details: "" }] }), /each tier includes/);
+    await assert.rejects(fv.createGig(users[4], { ...gigInput, tiers: [...tiers, tiers[2]] }), /up to 3/);
+    await assert.rejects(fv.placeOrder(users[5], g.id, { requirements: "x", pin: "1234", tier: "gold" }), /tiers/);
+    let o = await fv.placeOrder(users[5], g.id, { requirements: "A dragon", pin: "1234", tier: "premium" });
+    assert.deepEqual([o.price, o.deliveryDays, o.tier.name], [150, 5, "Premium"]);
+    fv.respond(users[4], o.id, "accept");
+    await fv.deliver(users[4], o.id, { text: "Done" });
+    const before = pogs(formbar, 5);
+    await fv.approve(users[5], o.id, { pin: "1234" });
+    assert.ok(before - pogs(formbar, 5) >= 150);
+    // Tiers with pool shares need a share price each.
+    await assert.rejects(fv.createGig(users[6], { ...gigInput, shareItemId: 10, tiers: [{ ...tiers[0], sharePrice: 2 }, tiers[1]] }), /Standard a price in shares/);
+    const s = await fv.createGig(users[6], { ...gigInput, shareItemId: 10, tiers: [{ ...tiers[0], sharePrice: 2 }, { ...tiers[1], sharePrice: 4 }] });
+    o = await fv.placeOrder(users[3], s.id, { requirements: "x", pin: "1234", tier: "standard", payWith: "shares" });
+    assert.equal(o.shares.quantity, 4);
+});

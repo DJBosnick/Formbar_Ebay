@@ -605,3 +605,19 @@ a.tab {
 .fv-paywith label { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 2px solid var(--line, #ddd); border-radius: 12px; cursor: pointer; }
 .fv-paywith label:has(input:checked) { border-color: var(--accent); background: color-mix(in oklch, var(--accent) 8%, transparent); }
 .dt-report { margin-top: 10px; }
+
+/* Tiers (Basic, Standard, Premium), like Fiverr's packages. */
+.fv-tier-tabs { display: flex; margin: -6px -6px 14px; border-bottom: 2px solid var(--wii-line, #ddd); }
+.fv-tier-tab { flex: 1; border: none; background: none; padding: 10px 4px; font-size: 16px; font-weight: 600; color: var(--wii-text-light); border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; }
+.fv-tier-tab.active { color: var(--accent-dark); border-bottom-color: var(--accent); }
+.fv-tier-details { margin: 6px 0 8px; font-size: 16px; white-space: pre-wrap; }
+.fv-tier-days { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 6px; }
+.fv-tier-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: color-mix(in oklch, var(--accent) 14%, transparent); color: var(--accent-dark); vertical-align: middle; }
+.fv-tier-edit-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.fv-tier-edit { display: grid; gap: 8px; align-content: start; transition: opacity 0.2s; }
+.fv-tier-edit.off { opacity: 0.45; }
+.fv-tier-edit.off label:not(.fv-tier-toggle) { pointer-events: none; }
+.fv-tier-edit-head { display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+.fv-tier-toggle { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.fv-form:not(.takes-shares) .fv-tier-share { display: none; }
+@media (max-width: 900px) { .fv-tier-edit-grid { grid-template-columns: 1fr; } }
