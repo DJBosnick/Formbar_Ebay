@@ -147,7 +147,7 @@ test("admins can ban for a while, and the ban lifts by itself", async () => {
     assert.equal(admin.banOf(4), null);
 });
 
-test("auction winner who doesn't pay in time loses the item and is banned until their appeal is accepted", async () => {
+test("auction winner who doesn't pay in time is banned, gets a week to pay, then loses the item", async () => {
     const { market, formbar, admin, users } = await setup();
     const listing = await market.createListing(users[3], { type: "auction", itemId: 5, quantity: 2, startPrice: 10, durationMinutes: 5, pin: "1234" });
     const other = await market.createListing(users[6], { type: "sale", itemId: 8, quantity: 1, price: 30, pin: "1234" });
@@ -163,19 +163,35 @@ test("auction winner who doesn't pay in time loses the item and is banned until 
     market.db.prepare("UPDATE listings SET pay_by = ? WHERE id = ?").run(past(), listing.id);
     assert.equal(await admin.banUnpaidWinners(), 1);
     await flush(market);
-    assert.equal(market.detail(listing.id).status, "unpaid");
-    assert.equal(qty(formbar, 3, 5), 6, "the seller got the item back");
+    // Banned, but the item is held for them for a week.
+    assert.equal(market.detail(listing.id).status, "awaiting_payment");
+    const owed = admin.shillOwed(2);
+    assert.equal(owed.length, 1);
+    const days = (new Date(owed[0].payBy).getTime() - Date.now()) / 86400000;
+    assert.ok(days > 6.99 && days <= 7, `a week to pay (${days} days)`);
     assert.equal(market.detail(other.id).status, "active", "other people's listings are untouched");
 
     const ban = admin.banOf(2);
     assert.match(ban.reason, /shill bidding/i);
-    assert.equal(ban.expiresAt, null, "no end date: it lasts until an admin lifts it");
-    admin.liftExpiredBans();
-    assert.ok(admin.banOf(2), "time passing doesn't lift it");
+    assert.equal(ban.expiresAt, null);
+    assert.equal(ban.untilPaid, true);
     assert.equal(admin.users({}).banned[0].ban.by.displayName, "Fbay");
     assert.equal(market.feedbackSummary(2).breakdown[1], 1, "shill bidding gives a 1-star rating");
     assert.match(market.profile(2).feedback[0].comment, /Shill bidding/);
     assert.equal(await admin.banUnpaidWinners(), 0, "only banned once");
+
+    // The week runs out: the sale is called off and only an appeal or an admin lifts the ban.
+    market.db.prepare("UPDATE listings SET pay_by = ? WHERE id = ?").run(past(), listing.id);
+    assert.equal(await admin.banUnpaidWinners(), 0);
+    await flush(market);
+    assert.equal(market.detail(listing.id).status, "unpaid");
+    assert.equal(qty(formbar, 3, 5), 6, "the seller got the item back");
+    assert.equal(admin.banOf(2).untilPaid, false);
+    assert.deepEqual(admin.shillOwed(2), []);
+    assert.equal(admin.liftPaidBan(2), false);
+    assert.equal(market.feedbackSummary(2).breakdown[1], 1, "still one rating");
+    admin.liftExpiredBans();
+    assert.ok(admin.banOf(2), "time passing doesn't lift it");
 
     // An admin can lift it (accepting an appeal does the same, see appeals.test.js).
     admin.unban(users[6], 2);
@@ -185,6 +201,26 @@ test("auction winner who doesn't pay in time loses the item and is banned until 
     market.db.prepare("INSERT INTO bans (user_id, reason, banned_by, created_at, expires_at) VALUES (2, 'x', 0, ?, ?)").run(past(), past());
     assert.equal(admin.banOf(2), null);
     assert.equal(admin.users({}).banned.length, 0);
+});
+
+test("a banned shill bidder who pays for what they won within the week is unbanned", async () => {
+    const { market, formbar, admin, users } = await setup();
+    const listing = await market.createListing(users[3], { type: "auction", itemId: 5, quantity: 1, startPrice: 10, durationMinutes: 5, pin: "1234" });
+    await market.placeBid(users[2], listing.id, 10, "1234");
+    const past = () => new Date(Date.now() - 1000).toISOString();
+    market.db.prepare("UPDATE listings SET ends_at = ? WHERE id = ?").run(past(), listing.id);
+    await market.closeExpiredAuctions();
+    market.db.prepare("UPDATE listings SET pay_by = ? WHERE id = ?").run(past(), listing.id);
+    assert.equal(await admin.banUnpaidWinners(), 1);
+    await flush(market);
+    assert.equal(admin.liftPaidBan(2), false, "still owes");
+    await market.pay(users[2], listing.id, "1234");
+    await flush(market);
+    assert.equal(market.detail(listing.id).status, "sold");
+    assert.equal(admin.liftPaidBan(2), true);
+    assert.equal(admin.banOf(2), null);
+    assert.equal(market.feedbackSummary(2).breakdown[1], 1, "the 1-star rating stays");
+    void formbar;
 });
 
 test("unpaid auction by a teacher: the sale is canceled but they aren't banned", async () => {

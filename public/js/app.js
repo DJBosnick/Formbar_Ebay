@@ -775,7 +775,7 @@ async function renderListing(id) {
         const due = new Date(l.payBy);
         if (l.isWinner) {
             actions = bigButton("pay-btn", "Pay Now", `${fmt(l.finalPrice)} Digipogs`);
-            actionNotes = `<p class="muted"><b>You won!</b> Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, the sale is canceled, you get a 1-star rating and you're banned from Fbay for shill bidding until an admin accepts your appeal." : ". If you don't, the seller can cancel the sale and you get a 1-star rating."}</p>`;
+            actionNotes = `<p class="muted"><b>You won!</b> Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, you get a 1-star rating and you're banned from Fbay for shill bidding. You then have a week to pay, which lifts the ban. After that the sale is canceled and only an accepted appeal lifts it." : ". If you don't, the seller can cancel the sale and you get a 1-star rating."}</p>`;
         } else if (l.isSeller) {
             pricePanel = `<div class="panel"><h3>Waiting for payment</h3>
                 <p style="font-size:18px"><b>${esc(l.winner.displayName)}</b> owes <b>${pogs(l.finalPrice)}</b>. They have until ${due.toLocaleString()}.</p>

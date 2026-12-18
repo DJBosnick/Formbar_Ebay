@@ -4,7 +4,7 @@
 //  - drawAdminAppeals: the Appeals tab of each admin panel, where admins accept (lift the ban) or
 //    decline (keep it, with a note the person sees).
 
-import { esc, ago, toast, errorDialog } from "./ui.js";
+import { esc, ago, toast, errorDialog, pinPad } from "./ui.js";
 
 const SITE_NAMES = { fbay: "Fbay", formhire: "Formhire" };
 const STATUS_TEXT = { open: "Waiting for the admins", accepted: "Accepted", declined: "Declined" };
@@ -28,23 +28,57 @@ export async function appealBox(el, site, api) {
         el.innerHTML = "";
         return;
     }
+    // A shill bidder can pay for what they won, for a week after the ban, and that lifts it.
+    const owed = data.owed?.length
+        ? `<div class="panel appeal-box appeal-owed">
+            <div class="appeal-head"><b>Pay to lift your ban</b></div>
+            <p class="muted">You still have time to pay for what you won. Pay for it and your ban lifts right away.</p>
+            ${data.owed
+                .map(
+                    (o) => `<div class="appeal-owed-row"><div><b>${esc(o.title)}</b><div class="muted" style="font-size:13px">Pay by ${esc(new Date(o.payBy).toLocaleString())}</div></div>
+                    <button class="btn primary" type="button" data-pay="${o.id}" data-sfx="select">Pay ${o.price} Digipogs</button></div>`
+                )
+                .join("")}
+        </div>`
+        : "";
+    const wirePay = () =>
+        el.querySelectorAll("[data-pay]").forEach((b) => {
+            b.onclick = async () => {
+                const pin = await pinPad("Enter your Formbar PIN to pay for what you won.");
+                if (!pin) return;
+                b.disabled = true;
+                try {
+                    const r = await api("POST", `/appeals/pay/${b.dataset.pay}`, { pin });
+                    if (r.lifted) {
+                        el.innerHTML = `<div class="panel appeal-box"><div class="appeal-head"><b>You're unbanned!</b></div><p>Thanks for paying. Your Fbay ban is lifted, so sign in again to get back to shopping.</p></div>`;
+                        document.querySelector(".login-message")?.remove();
+                        toast("Ban lifted", "You paid for what you won, so your Fbay ban is lifted.");
+                    } else appealBox(el, site, api);
+                } catch (err) {
+                    b.disabled = false;
+                    errorDialog(err);
+                }
+            };
+        });
     const a = data.appeal;
     if (a) {
-        el.innerHTML = `<div class="panel appeal-box">
+        el.innerHTML = `${owed}<div class="panel appeal-box">
             <div class="appeal-head"><b>Your appeal</b><span class="status-pill ${STATUS_PILL[a.status]}">${STATUS_TEXT[a.status]}</span></div>
             <p class="appeal-text">“${esc(a.message)}”</p>
             <p class="muted appeal-meta">Sent ${ago(a.createdAt)}${a.handledAt ? ` · answered ${ago(a.handledAt)}` : ""}</p>
             ${a.note ? `<p class="appeal-note"><b>Note from the admins:</b> ${esc(a.note)}</p>` : ""}
             ${a.status === "open" ? `<p class="muted">An admin will read it soon. You'll get a notification when they answer.</p>` : a.status === "declined" ? `<p class="muted">Each ban can only be appealed once.</p>` : ""}
         </div>`;
+        wirePay();
         return;
     }
-    el.innerHTML = `<form class="panel appeal-box" id="appeal-form">
+    el.innerHTML = `${owed}<form class="panel appeal-box" id="appeal-form">
         <div class="appeal-head"><b>Appeal this ban</b></div>
         <p class="muted">Think the ban is a mistake, or that it's too harsh? Tell the ${SITE_NAMES[site]} admins why. You can appeal each ban once.</p>
         <textarea class="field" name="message" rows="4" maxlength="1000" required placeholder="What happened, and why the ban should be lifted..."></textarea>
         <div class="appeal-actions"><span class="muted appeal-count">0 / 1000</span><button class="btn primary" type="submit" data-sfx="select">Send Appeal</button></div>
     </form>`;
+    wirePay();
     const form = el.querySelector("#appeal-form");
     const box = form.querySelector("[name=message]");
     box.oninput = () => (form.querySelector(".appeal-count").textContent = `${box.value.length} / 1000`);
