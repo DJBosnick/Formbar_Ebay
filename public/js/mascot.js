@@ -5,10 +5,13 @@
 // (fbay.css, "Mascot rig") and changes faces from here by swapping her eyes and mouth.
 // She makes the eShop character's sounds but never shows text: no speech bubbles, ever.
 //
+// Her color comes from the Color Shop (colors.js): her pictures are hue shifted, never redrawn.
+//
 // Moves: idle, squish, walk, hop, cheer, bow, wave, sad, dizzy, sleep.
 
 import { play } from "./sfx.js";
 import { getSettings } from "./settings.js";
+import { hueShifted, currentColors } from "./colors.js";
 
 const PARTS = "/img/mascot-rig";
 
@@ -56,7 +59,7 @@ const ONE_SHOT = { squish: 1500, hop: 750, bow: 1100, wave: 1200 };
 /** The whole picture is 91 x 120 pixels: the body on top, the feet below, each placed where it was drawn. */
 const RIG_WIDTH = 91;
 
-const img = (cls, file, [x, y], data = "") => `<img class="${cls}" src="${PARTS}/${file}.png" alt="" draggable="false" style="left:${x}px;top:${y}px"${data}>`;
+const img = (cls, file, [x, y], data = "") => `<img class="${cls}" src="${PARTS}/${file}.png" data-part="${PARTS}/${file}.png" alt="" draggable="false" style="left:${x}px;top:${y}px"${data}>`;
 
 const RIG_HTML = `<span class="m-stage" aria-hidden="true">
     <i class="m-shadow"></i>
@@ -78,10 +81,11 @@ export class MascotRig {
      * @param {{size?: number, move?: string, quiet?: boolean, className?: string}} [opts]
      *   size: how wide, in screen pixels; she's scaled evenly to it.
      */
-    constructor({ size = 80, move = "idle", quiet = true, className = "" } = {}) {
+    constructor({ size = 80, move = "idle", quiet = true, className = "", turn = null } = {}) {
         this.el = document.createElement("span");
         this.el.className = `mascot-rig ${className}`.trim();
         this.el.innerHTML = RIG_HTML;
+        this.setTurn(turn);
         this.setSize(size);
         this.timers = new Set();
         this.alive = true;
@@ -92,6 +96,17 @@ export class MascotRig {
     /** @param {number} size - How wide, in screen pixels. */
     setSize(size) {
         this.el.style.setProperty("--m-k", String(size / RIG_WIDTH));
+    }
+
+    /**
+     * Her color: how far her pictures' hues turn, in degrees. null follows the Color Shop color
+     * being worn (the shop's previews set their own).
+     * @param {number|null} turn
+     */
+    setTurn(turn) {
+        if (turn === null || turn === undefined) delete this.el.dataset.turn;
+        else this.el.dataset.turn = String(turn);
+        paintRig(this.el, turn ?? currentColors().mascotTurn);
     }
 
     /** @param {() => void} fn @param {number} ms */
@@ -182,6 +197,66 @@ export class MascotRig {
         this.el.remove();
     }
 }
+
+/**
+ * Show a mascot's pictures hue shifted by `turn` degrees (the originals at 0). "rainbow" keeps
+ * cycling through every hue (see the rainbow loop below).
+ * @param {HTMLElement} el - A .mascot-rig.
+ * @param {number|"rainbow"} turn
+ */
+function paintRig(el, turn) {
+    el.dataset.painting = String(turn);
+    if (turn === "rainbow") return startRainbow();
+    el.querySelectorAll("img[data-part]").forEach((part) => {
+        hueShifted(part.dataset.part, turn)
+            .then((url) => {
+                if (el.dataset.painting === String(turn)) part.src = url;
+            })
+            .catch(() => {});
+    });
+}
+
+/* Rainbow Market: one loop for every rainbow mascot on the page. Her pictures are hue shifted in
+   RAINBOW_STEP-degree steps (made once, then reused) and she steps through them. */
+const RAINBOW_STEP = 20;
+const RAINBOW_MS = 110;
+/** @type {Map<string, string>} "<part>|<turn>" -> URL, once it's made */
+const rainbowReady = new Map();
+let rainbowTimer = 0;
+let rainbowAt = 0;
+let rainbowIdle = 0;
+
+function startRainbow() {
+    if (rainbowTimer) return;
+    rainbowTimer = setInterval(() => {
+        const rigs = document.querySelectorAll('.mascot-rig[data-painting="rainbow"]');
+        // Stop once no rainbow mascot has been on the page for a few seconds.
+        if (!rigs.length && ++rainbowIdle > 30) {
+            rainbowIdle = 0;
+            clearInterval(rainbowTimer);
+            rainbowTimer = 0;
+            return;
+        }
+        if (rigs.length) rainbowIdle = 0;
+        rainbowAt = (rainbowAt + RAINBOW_STEP) % 360;
+        rigs.forEach((el) =>
+            el.querySelectorAll("img[data-part]").forEach((part) => {
+                const key = `${part.dataset.part}|${rainbowAt}`;
+                const url = rainbowReady.get(key);
+                if (url) part.src = url;
+                else if (!rainbowReady.has(key)) {
+                    rainbowReady.set(key, "");
+                    hueShifted(part.dataset.part, rainbowAt).then((u) => rainbowReady.set(key, u), () => rainbowReady.delete(key));
+                }
+            })
+        );
+    }, RAINBOW_MS);
+}
+
+// When the worn color changes, every mascot that follows it changes too.
+window.addEventListener("fbay:colors", (e) => {
+    document.querySelectorAll(".mascot-rig:not([data-turn])").forEach((el) => paintRig(el, e.detail.mascotTurn));
+});
 
 /**
  * The HTML for a mascot to drop into a page's markup; it comes to life on its own (see below).

@@ -1,6 +1,7 @@
 // Who is signed in, their digipogs and badge counts, the server's settings, and live updates.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, rememberSignedIn } from "./api.js";
+import { applyColors } from "../../../public/js/colors.js";
 
 const AppContext = createContext(null);
 
@@ -17,6 +18,7 @@ function useAppState() {
     const refreshMe = useCallback(async () => {
         const data = await api("GET", "/me");
         if (data.user) rememberSignedIn(true);
+        applyColors(data.colors || { mascot: "purple", accent: "purple", mascotTurn: 0 });
         setMe({ user: data.user, digipogs: data.digipogs || 0, unread: data.unread || 0, toPay: data.toPay || 0, cartCount: data.cartCount || 0 });
         return data;
     }, []);

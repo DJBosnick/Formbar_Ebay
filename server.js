@@ -9,6 +9,9 @@ const { FormbarClient } = require("./lib/formbar");
 const { Market } = require("./lib/market");
 const { Admin } = require("./lib/admin");
 const { Ads } = require("./lib/ads");
+const { ColorShop, accentHue } = require("./lib/colors");
+const { recolorCss, PURPLE_HUE } = require("./lib/accent");
+const fs = require("node:fs");
 const { createApiRouter } = require("./lib/routes");
 const appConfig = require("./config");
 const { Uploads } = require("./lib/uploads");
@@ -129,7 +132,8 @@ async function main() {
     );
     const uploads = new Uploads({ db, dir: path.join(path.dirname(path.resolve(dbPath)), "uploads") });
     const ads = new Ads({ market, formbar, admin, uploads });
-    app.use("/api", createApiRouter({ market, formbar, admin, stock, ads, uploads }));
+    const colorShop = new ColorShop({ market, formbar, prices: appConfig.colorShop });
+    app.use("/api", createApiRouter({ market, formbar, admin, stock, ads, uploads, colorShop }));
     app.use(
         "/uploads",
         express.static(uploads.dir, {
@@ -145,7 +149,31 @@ async function main() {
         res.set({ "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" });
         res.sendFile(mascotFile, (err) => err && !res.headersSent && res.status(404).end());
     });
-    app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
+    // Stylesheets (and the logo) come in the accent color the signed-in person bought in the Color Shop (see
+    // lib/accent.js): every Fbay purple is turned to their hue. Purple ones are the files as-is.
+    const publicDir = path.join(__dirname, "public");
+    /** @type {Map<string, string>} "<file>|<mtime>|<hue>" -> recolored stylesheet */
+    const recolored = new Map();
+    app.get([/\.css$/, "/img/fbay-logo.svg"], (req, res, next) => {
+        res.set({ "Cache-Control": "no-cache", Vary: "Cookie" });
+        const hue = accentHue(colorShop.wearing(req.session?.user?.id).accent);
+        if (hue === PURPLE_HUE) return next();
+        const file = path.join(publicDir, path.normalize(decodeURIComponent(req.path)));
+        if (!file.startsWith(publicDir + path.sep)) return next();
+        fs.stat(file, (err, stat) => {
+            if (err || !stat.isFile()) return next();
+            const key = `${file}|${stat.mtimeMs}|${hue}`;
+            const etag = `"accent-${hue}-${stat.size}-${Math.round(stat.mtimeMs)}"`;
+            res.set({ ETag: etag, "Content-Type": file.endsWith(".svg") ? "image/svg+xml" : "text/css; charset=utf-8", "X-Content-Type-Options": "nosniff" });
+            if (req.get("if-none-match") === etag) return res.status(304).end();
+            if (!recolored.has(key)) {
+                if (recolored.size > 64) recolored.clear();
+                recolored.set(key, recolorCss(fs.readFileSync(file, "utf8"), hue, file.endsWith(".svg") ? "svg" : "css"));
+            }
+            res.send(recolored.get(key));
+        });
+    });
+    app.use(express.static(publicDir, { extensions: ["html"] }));
     app.get("*", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 
     // Close finished auctions and retry stuck deliveries in the background.

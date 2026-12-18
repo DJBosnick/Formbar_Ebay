@@ -10,13 +10,14 @@ import { Art } from "./bits.jsx";
  * The mascot, made from her own picture cut into body and feet (public/js/mascot.js), each piece
  * only moved and turned. Moves: idle, squish, walk, hop, cheer, bow, wave, sad, dizzy, sleep.
  * Plays the move's character sound unless `quiet`. She never shows text; clicking her makes her
- * hop and say hello in her voice only. `size` is how wide she is, in pixels.
+ * hop and say hello in her voice only. `size` is how wide she is, in pixels. `turn` gives her a
+ * Color Shop color of her own (degrees of hue shift); left out, she wears the one you have on.
  */
-export function Mascot({ mood = "idle", size = 80, className = "", style, quiet = false }) {
+export function Mascot({ mood = "idle", size = 80, className = "", style, quiet = false, turn = null }) {
     const holder = useRef(null);
     const rig = useRef(null);
     useEffect(() => {
-        rig.current = new MascotRig({ size, move: mood, quiet: true });
+        rig.current = new MascotRig({ size, move: mood, quiet: true, turn });
         holder.current.appendChild(rig.current.el);
         rig.current.el.addEventListener("click", () => {
             rig.current?.move("hop", { quiet: true });
@@ -32,6 +33,9 @@ export function Mascot({ mood = "idle", size = 80, className = "", style, quiet 
     useEffect(() => {
         rig.current?.setSize(size);
     }, [size]);
+    useEffect(() => {
+        rig.current?.setTurn(turn);
+    }, [turn]);
     return <span ref={holder} className={`mascot-sprite ${className}`} style={{ display: "inline-block", lineHeight: 0, ...style }} />;
 }
 /** The mascot peeking over the top edge of a pop-up, from behind it. */
