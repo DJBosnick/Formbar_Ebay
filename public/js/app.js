@@ -4,6 +4,7 @@ import { getSettings, updateSettings } from "./settings.js";
 import { preloadFiles } from "./preload.js";
 import { mascotHTML, mountMascots, startBuddy, mascotReact, MascotRig } from "./mascot.js";
 import { applyColors } from "./colors.js";
+import { appealBox, drawAdminAppeals } from "./appeals.js";
 import { setupFormhire, renderFormhire, setSite, drawSiteSwitch, FORMHIRE_NAV, reportUserFlow, showFormhireGuide } from "./formhire.js";
 import { esc, dashHeader, groupedTabs, section, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, reviewList, profileHeader, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
@@ -2405,12 +2406,15 @@ async function renderLogin(params) {
         <h2 style="font-weight:500">Sign in with Formbar</h2>
         <p class="muted">Continue to Formbar's official Release Candidate sign-in page. Fbay never asks for or receives your Formbar password.</p>
         ${message ? `<div class="panel login-message" role="alert">${esc(message)}</div>` : ""}
+        ${params.get("appeal") === "fbay" ? `<div class="login-appeal" id="login-appeal"></div>` : ""}
         <div class="stack" style="max-width:420px;margin:18px auto 0">
             <button class="btn primary big" id="formbar-login-btn" type="button" ${enabled ? "" : "disabled"} data-sfx="select">Continue to Formbar</button>
             ${enabled ? "" : `<p class="muted login-setup-note">Formbar sign-in has not been configured by the Fbay administrator yet.</p>`}
             <p class="muted login-footnote">Your Formbar session is exchanged securely on the Fbay server. Your access tokens are never sent to browser JavaScript.</p>
         </div>
     </div>`;
+    // Banned: signing in just proved who they are, so they can appeal from here (lib/appeals.js).
+    if ($("#login-appeal")) appealBox($("#login-appeal"), "fbay", api);
     const button = $("#formbar-login-btn");
     if (enabled) button.onclick = () => {
         const next = params.get("next") || "#/";
@@ -2690,6 +2694,22 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
     if (tab === "overview") return renderAdminDashboard();
     const reload = () => renderAdmin(tab, params);
     chrome({ title: "Admin Panel", back: null, right: ANNOUNCE_BUTTON });
+    if (tab === "appeals") {
+        // Appeals of Fbay bans (Formhire bans are appealed on Formhire's panel). See public/js/appeals.js.
+        return drawAdminAppeals({
+            site: "fbay",
+            params,
+            api,
+            formDialog,
+            hashBase: "#/admin/appeals",
+            userLink: (u) => `<a href="#/user/${u.id}"><b>${esc(u.displayName)}</b></a>`,
+            reload,
+            show: (body) => {
+                view.innerHTML = adminShell(tabs, tab, body);
+                bindAdminShell();
+            },
+        });
+    }
     let body = "";
 
     if (tab === "listings") {
@@ -2942,7 +2962,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
     }
 }
 
-const ADMIN_TABS = { overview: "Overview", listings: "Listings", refunds: "Refund Requests", ads: "Ads", reports: "Reports", users: "Users", data: "Backup & Restore" };
+const ADMIN_TABS = { overview: "Overview", listings: "Listings", refunds: "Refund Requests", ads: "Ads", reports: "Reports", appeals: "Appeals", users: "Users", data: "Backup & Restore" };
 const ADMIN_AD_FILTERS = { pending: "Waiting for approval", approved: "Approved, not paid", live: "Running", all: "All ads" };
 const REFUND_REQUEST_STATUSES = { pending: "Waiting", approved: "Refunded", declined: "Declined" };
 

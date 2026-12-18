@@ -3,6 +3,7 @@
 // in the top-left corner moves between the two panels.
 
 import * as sfx from "./sfx.js";
+import { drawAdminAppeals } from "./appeals.js";
 import { esc, fmt, pogs, ago, icon, toast, confirm, errorDialog } from "./ui.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -15,7 +16,7 @@ export function setupFormhireAdmin(helpers) {
     app = helpers;
 }
 
-const TABS = { overview: "Overview", services: "Services", orders: "Orders", requests: "Requests", reports: "Reports", users: "Users" };
+const TABS = { overview: "Overview", services: "Services", orders: "Orders", requests: "Requests", reports: "Reports", appeals: "Appeals", users: "Users" };
 const KIND_NAMES = { services: "services", orders: "orders", requests: "requests" };
 const BAN_LENGTHS = { 1: "1 hour", 24: "1 day", 72: "3 days", 168: "1 week", 720: "30 days", 0: "Permanent (until unbanned)" };
 
@@ -41,11 +42,15 @@ export async function renderFormhireAdmin(tab = "overview", params = new URLSear
     if (tab === "overview") return drawOverview();
     if (KIND_NAMES[tab]) return drawTable(tab, params, reload);
     if (tab === "reports") return drawReports(params, reload);
+    if (tab === "appeals") {
+        // Appeals of Formhire-only bans (Fbay bans are appealed on Fbay's panel). See public/js/appeals.js.
+        return drawAdminAppeals({ site: "formhire", params, api: app.api, formDialog: app.formDialog, hashBase: "#/formhire/admin/appeals", userLink: who, reload, show: (body) => (app.view.innerHTML = shell(tab, body)) });
+    }
     return drawUsers(params, reload);
 }
 
 async function drawOverview() {
-    const [data, reports] = await Promise.all([app.api("GET", "/admin/formhire?kind=services"), app.api("GET", "/admin/reports?site=formhire")]);
+    const [data, reports, appeals] = await Promise.all([app.api("GET", "/admin/formhire?kind=services"), app.api("GET", "/admin/reports?site=formhire"), app.api("GET", "/admin/appeals?site=formhire")]);
     const c = data.counts;
     const n = (t, st) => st.reduce((sum, k) => sum + (c[t][k] || 0), 0);
     app.view.innerHTML = shell(
@@ -61,6 +66,7 @@ async function drawOverview() {
             ${stat("Open requests", n("formhire_requests", ["open", "choosing"]), "#/formhire/admin/requests?status=open")}
             ${stat("Unpaid requests", n("formhire_requests", ["unpaid"]), "#/formhire/admin/requests?status=unpaid")}
             ${stat("Open reports", reports.open, "#/formhire/admin/reports")}
+            ${stat("Open appeals", appeals.open, "#/formhire/admin/appeals")}
             ${stat("Banned from Formhire", data.bans, "#/formhire/admin/users")}
         </div>
     </div>`

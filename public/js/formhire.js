@@ -2,6 +2,7 @@
 // digipogs. Its own look (yellow) and its own logo; the switch in the top bar moves between Fbay and
 // Formhire. Money works like Fbay: nothing is charged until the buyer approves the delivery.
 import * as sfx from "./sfx.js";
+import { appealBox } from "./appeals.js";
 import { setupFormhireAdmin, renderFormhireAdmin } from "./formhire-admin.js";
 import { setupRequests, renderRequests, renderRequestForm, renderRequest, requestCard, myRequestsBody, REQUEST_GUIDE } from "./formhire-requests.js";
 import { esc, reviewList, profileHeader, dashHeader, groupedTabs, section, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
@@ -294,12 +295,13 @@ function renderBanned({ ban, owed }) {
                     ? `<p>You can still pay what you owe:</p><ul class="fv-owed">${owed.map((o) => `<li><a href="${esc(o.href)}">${o.kind === "request" ? "Pick a winner for" : "Pay for"} “${esc(o.title)}”</a></li>`).join("")}</ul>`
                     : ""
             }
-            <p class="wii-error-help">Think this is a mistake? Tell an Fbay admin.</p>
+            <div class="fv-appeal" id="fv-appeal"></div>
         </div>
         <div class="wii-error-foot">
             <a class="wii-wide" href="#/" data-sfx="close">Back to Fbay</a>
         </div>
     </div>`;
+    appealBox($("#fv-appeal"), "formhire", app.api);
     if (app.MascotRig) app.view.querySelector(".wii-error-mascot").append(new app.MascotRig({ size: 80, move: "dizzy", quiet: true }).el);
     sfx.play("error");
 }
