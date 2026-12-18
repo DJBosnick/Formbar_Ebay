@@ -99,3 +99,13 @@ test("paying doesn't lift a Formhire ban an admin gave", async () => {
     assert.equal(admin.liftPaidFormhireBan(4, 0), false);
     void users;
 });
+
+test("a shill bidding ban has no end date, and an accepted appeal lifts it", async () => {
+    const { admin, appeals, users, adminActor, db } = await setup();
+    await admin.applyBan(5, "Shill bidding: won Golden Pog and didn't pay within 24 hours.", 0, null);
+    assert.equal(admin.banOf(5).expiresAt, null);
+    appeals.create(users[5], "fbay", "My PIN didn't work, I really meant to pay for it.");
+    appeals.decide(adminActor, appeals.adminList("fbay").appeals[0].id, true);
+    assert.equal(admin.banOf(5), null);
+    void db;
+});

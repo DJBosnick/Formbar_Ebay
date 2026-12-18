@@ -147,7 +147,7 @@ test("admins can ban for a while, and the ban lifts by itself", async () => {
     assert.equal(admin.banOf(4), null);
 });
 
-test("auction winner who doesn't pay in time loses the item and is banned for a day", async () => {
+test("auction winner who doesn't pay in time loses the item and is banned until their appeal is accepted", async () => {
     const { market, formbar, admin, users } = await setup();
     const listing = await market.createListing(users[3], { type: "auction", itemId: 5, quantity: 2, startPrice: 10, durationMinutes: 5, pin: "1234" });
     const other = await market.createListing(users[6], { type: "sale", itemId: 8, quantity: 1, price: 30, pin: "1234" });
@@ -169,19 +169,19 @@ test("auction winner who doesn't pay in time loses the item and is banned for a 
 
     const ban = admin.banOf(2);
     assert.match(ban.reason, /shill bidding/i);
-    const hours = (new Date(ban.expiresAt).getTime() - Date.now()) / 3600000;
-    assert.ok(hours > 23.9 && hours <= 24, `ban lasts a day (${hours}h)`);
+    assert.equal(ban.expiresAt, null, "no end date: it lasts until an admin lifts it");
+    admin.liftExpiredBans();
+    assert.ok(admin.banOf(2), "time passing doesn't lift it");
     assert.equal(admin.users({}).banned[0].ban.by.displayName, "Fbay");
     assert.equal(market.feedbackSummary(2).breakdown[1], 1, "shill bidding gives a 1-star rating");
     assert.match(market.profile(2).feedback[0].comment, /Shill bidding/);
     assert.equal(await admin.banUnpaidWinners(), 0, "only banned once");
 
-    // An admin can make it permanent.
-    await admin.ban(users[6], 2, "Repeat offender");
-    assert.equal(admin.banOf(2).expiresAt, null);
+    // An admin can lift it (accepting an appeal does the same, see appeals.test.js).
     admin.unban(users[6], 2);
+    assert.equal(admin.banOf(2), null);
 
-    // Once the day is over the ban lifts by itself.
+    // A ban with an end date still lifts by itself.
     market.db.prepare("INSERT INTO bans (user_id, reason, banned_by, created_at, expires_at) VALUES (2, 'x', 0, ?, ?)").run(past(), past());
     assert.equal(admin.banOf(2), null);
     assert.equal(admin.users({}).banned.length, 0);
