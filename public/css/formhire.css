@@ -645,8 +645,9 @@ a.tab {
 @media (prefers-reduced-motion: reduce) { .site-transition, .st-card, .st-bar i { animation-duration: 0.01s; } }
 
 /* Requests: post a task with a reward, people send in entries, the poster picks a winner. */
-.wii-wide.rq-wide { gap: 2px; }
-.wii-wide.rq-wide small { font-size: 14px; opacity: 0.7; }
+.fv-wide-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.fv-wide-row .wii-wide { width: 100%; gap: 2px; }
+.fv-wide-row .wii-wide small { font-size: 14px; opacity: 0.7; }
 .rq-intro { display: flex; align-items: center; gap: 14px; }
 .rq-intro-icon { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #fef3c7; color: #b45309; }
 .rq-tabs { margin: 14px 0 6px; }

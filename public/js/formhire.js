@@ -302,8 +302,10 @@ async function renderHome() {
                 ${tile("art", "Drawings, avatars, logos")}
                 ${tile("sprites", "Characters, items, tiles")}
             </div>
-            <a class="wii-wide" href="#/formhire/browse" data-sfx="select">Browse Services</a>
-            <a class="wii-wide rq-wide" href="#/formhire/requests" data-sfx="select">Request Board<small>Post a task with a reward</small></a>
+            <div class="fv-wide-row">
+                <a class="wii-wide" href="#/formhire/browse" data-sfx="select">Browse Services<small>Hire someone for a job</small></a>
+                <a class="wii-wide rq-wide" href="#/formhire/requests" data-sfx="select">Request Board<small>Post a task with a reward</small></a>
+            </div>
             <div class="wii-pills">
                 <a class="wii-pill-btn" href="#/formhire/orders">My Formhire</a>
                 <a class="wii-pill-btn" href="#/formhire/new">Offer a Service</a>
