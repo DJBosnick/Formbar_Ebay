@@ -487,9 +487,11 @@
 }
 
 .fv-order-btn {
-    font-size: 21px;
+    font-size: 18px;
     font-weight: 700;
-    min-height: 62px;
+    min-height: 58px;
+    padding: 12px 14px;
+    white-space: nowrap;
 }
 
 .fv-order-info a,

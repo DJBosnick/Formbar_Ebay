@@ -32,7 +32,7 @@ test("sellers post services that show up in browse and search", async () => {
     assert.equal(fv.browse({}).gigs.length, 1);
     assert.equal(fv.browse({ q: "avatar" }).gigs.length, 1);
     assert.equal(fv.browse({ q: "essay" }).gigs.length, 0);
-    assert.equal(fv.browse({ category: "writing" }).gigs.length, 0);
+    assert.equal(fv.browse({ category: "music" }).gigs.length, 0);
     await assert.rejects(fv.createGig(users[4], { ...gigInput, category: "nope" }), /category/);
     await assert.rejects(fv.createGig(users[4], { ...gigInput, price: 0 }), /price/i);
     await assert.rejects(fv.createGig(users[4], { ...gigInput, picture: "javascript:alert(1)" }), /picture/);

@@ -9,10 +9,10 @@ let app = null;
 const $ = (sel, root = document) => root.querySelector(sel);
 
 /** Each category with the design symbol drawn on its tile. */
-const CATEGORY_SYMBOLS = { art: "pencil", writing: "book", tutoring: "trophy", coding: "key", music: "music", video: "rocket", gaming: "game", other: "gift" };
+const CATEGORY_SYMBOLS = { games: "game", art: "pencil", sprites: "gem", coding: "key", music: "music", other: "gift" };
 
 /** Ideas shown on the empty "Offer a Service" form. */
-const IDEAS = ["I will draw your profile picture", "I will proofread your essay", "I will help you study for a quiz", "I will make you a beat", "I will design your game's logo", "I will build you a website"];
+const IDEAS = ["I will draw your profile picture", "I will add a level to your Formbar game", "I will fix bugs in your Formbar game", "I will draw sprites for your game", "I will make music for your game", "I will draw your OC"];
 
 /** Menu for the Formverr side of the top bar. */
 export const FORMVERR_NAV = [
@@ -106,7 +106,7 @@ function orderRow(o) {
         <img class="fv-order-pic" src="${esc(o.image)}" alt="">
         <div class="fv-order-info"><div class="fv-order-title">${esc(o.title)}</div><div class="muted">${who} · ${when}</div></div>
         ${statusPill(o)}
-        <span class="fv-price">${fmt(o.price)} <small>pogs</small></span>
+        <span class="fv-price">${fmt(o.price)} <small>Digipogs</small></span>
     </a>`;
 }
 
@@ -189,12 +189,12 @@ async function renderHome() {
         <div class="wii-menu">
             <div class="wii-menu-head">
                 <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/formverr-logo.svg" alt="formverr"><span>Services</span></h1>
-                <span class="wii-menu-hello">${user ? `Welcome back, ${esc(user.displayName)}!` : "Get things done by people in your class"}</span>
+                <span class="wii-menu-hello">${user ? `Welcome back, ${esc(user.displayName)}!` : "Get your games worked on and art drawn for you"}</span>
             </div>
             <div class="wii-tiles">
-                ${tile("art", "Drawings, logos, avatars")}
-                ${tile("writing", "Essays, stories, proofreading")}
-                ${tile("tutoring", "Help with a class")}
+                ${tile("games", "Get help building your game")}
+                ${tile("art", "Drawings, avatars, logos")}
+                ${tile("sprites", "Characters, items, tiles")}
             </div>
             <a class="wii-wide" href="#/formverr/browse" data-sfx="select">Browse Services</a>
             <div class="wii-pills">
@@ -213,7 +213,7 @@ async function renderHome() {
     $("#fv-guide").onclick = () =>
         dialog({
             title: "How Formverr works",
-            body: `<p>People offer services, like drawing or tutoring, for digipogs.</p><p>When you order one, nothing is charged. The seller does the work and delivers it, then you approve it and pay with your PIN, or ask for changes.</p>`,
+            body: `<p>People offer to work on your Formbar games or draw things for you, for digipogs.</p><p>When you order one, nothing is charged. The seller does the work and delivers it, then you approve it and pay with your PIN, or ask for changes.</p>`,
         });
 }
 
@@ -261,7 +261,7 @@ async function renderGig(id) {
     } else if (!me) {
         action = `<a class="btn primary big wide" href="#/login?next=${encodeURIComponent(location.hash)}">Sign in to order</a>`;
     } else {
-        action = `<button class="btn primary wide fv-order-btn" id="fv-order">Order for ${fmt(g.price)} pogs</button>`;
+        action = `<button class="btn primary wide fv-order-btn" id="fv-order">Order for ${fmt(g.price)} Digipogs</button>`;
     }
     if (me && !data.mine) action += `<button class="btn small fv-report" id="fv-report">${icon("warning", { size: 16 })} Report seller</button>`;
     app.view.innerHTML = `<div class="fv-gig">
@@ -462,7 +462,7 @@ async function renderOrder(id) {
                 <div class="muted">${seller ? `Buyer: <b>${esc(o.buyer.displayName)}</b>` : `Seller: <a href="#/formverr/user/${o.seller.id}"><b>${esc(o.seller.displayName)}</b></a>`} · ordered ${ago(o.createdAt)}</div>
             </div>
             ${statusPill(o)}
-            <span class="fv-price">${fmt(o.price)} <small>pogs</small></span>
+            <span class="fv-price">${fmt(o.price)} <small>Digipogs</small></span>
         </div>
         <div class="fv-steps">${["requested", "active", "delivered", "completed"]
             .map((s, i, all) => {
