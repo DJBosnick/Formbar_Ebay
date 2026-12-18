@@ -208,11 +208,11 @@ async function drawUsers(params, reload) {
         let action = "";
         if (!(u.isEscrow || u.isProtected || u.id === app.state.user.id)) {
             if (u.formhireBan) action += `<button class="btn small" data-unban="${u.id}">Unban</button>`;
-            if (!u.formhireBan || u.formhireBan.expiresAt) action += `<button class="btn small danger" data-ban="${u.id}">${u.formhireBan ? "Change Ban" : "Ban"}</button>`;
+            if (!u.formhireBan || u.formhireBan.expiresAt || u.formhireBan.untilPaid) action += `<button class="btn small danger" data-ban="${u.id}">${u.formhireBan ? "Change Ban" : "Ban"}</button>`;
         }
         const b = u.formhireBan;
         return `<tr><td class="muted">#${u.id}</td><td>${who(u)} ${u.isAdmin ? `<span class="status-pill admin">admin</span>` : ""}${b ? `<span class="status-pill banned">banned</span>` : ""}${u.ban ? ` <a class="status-pill banned" href="#/admin/users" title="Banned from Fbay too: managed on Fbay's admin panel">banned from Fbay</a>` : ""}
-            ${b ? `<div class="muted" style="font-size:13px">Banned by ${esc(b.by.displayName)} ${ago(b.createdAt)}${b.expiresAt ? `, until ${esc(new Date(b.expiresAt).toLocaleString())}` : ""}${b.reason ? `: “${esc(b.reason)}”` : ""}</div>` : ""}</td>
+            ${b ? `<div class="muted" style="font-size:13px">Banned by ${esc(b.by.displayName)} ${ago(b.createdAt)}${b.untilPaid ? ", until they pay what they owe" : b.expiresAt ? `, until ${esc(new Date(b.expiresAt).toLocaleString())}` : ""}${b.reason ? `: “${esc(b.reason)}”` : ""}</div>` : ""}</td>
             <td class="actions-cell">${action}</td></tr>`;
     };
     app.view.innerHTML = shell(
@@ -245,7 +245,12 @@ async function drawUsers(params, reload) {
 
 /** Ban someone from Formhire, the same dialog as an Fbay ban. */
 async function banFlow(user, after) {
-    const current = user.formhireBan?.expiresAt ? `<p class="muted">They already have a Formhire ban that ends ${esc(new Date(user.formhireBan.expiresAt).toLocaleString())}. This replaces it.</p>` : "";
+    const fb = user.formhireBan;
+    const current = fb?.untilPaid
+        ? `<p class="muted">They're already banned from Formhire until they pay what they owe. This replaces it, so paying won't lift it any more.</p>`
+        : fb?.expiresAt
+          ? `<p class="muted">They already have a Formhire ban that ends ${esc(new Date(fb.expiresAt).toLocaleString())}. This replaces it.</p>`
+          : "";
     const values = await app.formDialog({
         title: `Ban ${user.displayName} from Formhire?`,
         body: `${current}<p>They can't use Formhire until the ban ends or they're unbanned, but they can still use Fbay and pay what they owe here. Their services are paused, orders that haven't been delivered are cancelled and their open requests are closed.</p>

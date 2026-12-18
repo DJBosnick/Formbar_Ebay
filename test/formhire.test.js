@@ -100,20 +100,24 @@ test("cancelling, declining and reporting an unpaid buyer", async () => {
     assert.equal(fv.order(users[4], c.id).canReportUnpaid, true);
     assert.equal(fv.reportUnpaid(users[4], c.id).status, "unpaid");
     assert.equal(fv.profile(5).seller.unpaid, 1);
-    // Not paying: a 1-star rating on both sites, and a week off Formhire (except paying what they owe).
+    // Not paying: a 1-star rating on both sites, and banned from Formhire until they pay what they owe.
     const p = fv.profile(5);
     assert.equal(p.seller.rating.average, 1);
     assert.equal(p.reviews[0].auto, true);
     assert.equal(fv.market.feedbackSummary(5).breakdown[1], 1);
     const ban = admin.formhireBanOf(5);
-    const days = (new Date(ban.expiresAt).getTime() - Date.now()) / 86400000;
-    assert.ok(days > 6.99 && days <= 7, `ban lasts a week (${days} days)`);
+    assert.equal(ban.untilPaid, true, "banned until they pay");
+    assert.equal(ban.expiresAt, null, "no end date: it lasts until they pay");
+    admin.liftExpiredBans();
+    assert.ok(admin.formhireBanOf(5), "time passing doesn't lift it");
     db.prepare("UPDATE formhire_orders SET status = 'delivered' WHERE id = ?").run(c.id);
     fv.reportUnpaid(users[4], c.id);
     assert.equal(fv.market.penalties.count(5), 1, "one rating per order");
     db.prepare("UPDATE formhire_orders SET status = 'unpaid' WHERE id = ?").run(c.id);
-    // They can still pay it.
+    // They can still pay it, and paying lifts the ban.
     assert.equal((await fv.approve(users[5], c.id, { pin: "1234" })).status, "completed");
+    assert.equal(admin.formhireBanOf(5), null, "paying what they owe lifts the ban");
+    assert.match(db.prepare("SELECT text FROM notifications WHERE user_id = 5 ORDER BY id DESC").get().text, /ban is lifted/);
     const mine = fv.myOrders(users[5]);
     assert.equal(mine.buying.length, 3);
 });

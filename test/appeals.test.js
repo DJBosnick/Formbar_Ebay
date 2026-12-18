@@ -64,3 +64,38 @@ test("a declined appeal keeps the ban, and Formhire bans are appealed separately
     await admin.banFromFormhire(adminActor, 4, "Again", 24);
     assert.equal(appeals.mine(4, "formhire").canAppeal, true);
 });
+
+test("a ban for not paying on Formhire lasts until they pay, or until their appeal is accepted", async () => {
+    const { admin, appeals, users, adminActor } = await setup();
+    assert.equal(admin.autoBanFromFormhire(3, `Didn't pay for "Logo".`), true);
+    const ban = admin.formhireBanOf(3);
+    assert.equal(ban.untilPaid, true);
+    assert.equal(ban.expiresAt, null);
+    // A second unpaid item keeps the same ban, so an appeal of it still counts.
+    appeals.create(users[3], "formhire", "I forgot, I'll pay it today, sorry about that.");
+    assert.equal(admin.autoBanFromFormhire(3, `Didn't pay for "Song".`), true);
+    assert.equal(admin.formhireBanOf(3).createdAt, ban.createdAt);
+    assert.equal(appeals.adminList("formhire").appeals[0].ban.untilPaid, true);
+    // Paying lifts it only once nothing is left unpaid.
+    assert.equal(admin.liftPaidFormhireBan(3, 1), false);
+    assert.ok(admin.formhireBanOf(3));
+    // An accepted appeal lifts it even though they still owe.
+    appeals.decide(adminActor, appeals.adminList("formhire").appeals[0].id, true);
+    assert.equal(admin.formhireBanOf(3), null);
+});
+
+test("paying doesn't lift a Formhire ban an admin gave", async () => {
+    const { admin, users, adminActor } = await setup();
+    await admin.banFromFormhire(adminActor, 4, "Spam", 24);
+    assert.equal(admin.liftPaidFormhireBan(4, 0), false);
+    assert.ok(admin.formhireBanOf(4));
+    // An admin's ban gets replaced by a ban for not paying only if it ends by itself.
+    assert.equal(admin.autoBanFromFormhire(4, "Didn't pay."), true);
+    assert.equal(admin.formhireBanOf(4).untilPaid, true);
+    // Admins can still change a ban for not paying into one of theirs.
+    await admin.banFromFormhire(adminActor, 4, "Spam", 0);
+    assert.equal(admin.formhireBanOf(4).untilPaid, false);
+    assert.equal(admin.autoBanFromFormhire(4, "Didn't pay again."), false, "a permanent ban stays");
+    assert.equal(admin.liftPaidFormhireBan(4, 0), false);
+    void users;
+});

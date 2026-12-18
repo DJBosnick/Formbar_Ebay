@@ -78,7 +78,7 @@ export async function appealBox(el, site, api) {
 export async function drawAdminAppeals({ site, params, api, formDialog, show, hashBase, userLink, reload }) {
     const status = params.get("status") === "all" ? "all" : "open";
     const data = await api("GET", `/admin/appeals?${new URLSearchParams({ site, status })}`);
-    const until = (b) => (b.expiresAt ? `until ${new Date(b.expiresAt).toLocaleString()}` : "permanent");
+    const until = (b) => (b.untilPaid ? "until they pay what they owe" : b.expiresAt ? `until ${new Date(b.expiresAt).toLocaleString()}` : "permanent");
     show(`<form class="filters" id="appeal-filter">
             <select class="field" name="status"><option value="open"${status === "open" ? " selected" : ""}>Open appeals (${data.open})</option><option value="all"${status === "all" ? " selected" : ""}>All appeals</option></select>
         </form>

@@ -224,7 +224,7 @@ export function showFormhireGuide() {
             <li><b>Messages</b>: each order has its own chat, so you can share ideas and answer questions while the work is being done.</li>
             <li><b>Delivery</b>: the seller sends the finished work with a note and a link to it.</li>
             <li><b>Approve and pay, or ask for changes.</b> If you're happy, approve it and pay with your PIN. If not, ask for changes and the order goes back to the seller.</li>
-            <li>Buyers have <b>${c.paymentHours ?? 24} hours</b> to pay after a delivery. After that, the seller can report it: the order shows as unpaid on the buyer's profile, the buyer gets a <b>1-star rating</b>, and they're <b>banned from Formhire for a week</b> (they can still pay what they owe). The same goes for not picking a winner on your request in time.</li>
+            <li>Buyers have <b>${c.paymentHours ?? 24} hours</b> to pay after a delivery. After that, the seller can report it: the order shows as unpaid on the buyer's profile, the buyer gets a <b>1-star rating</b>, and they're <b>banned from Formhire until they pay</b>. The ban lifts by itself as soon as they pay what they owe, or if their appeal is accepted. The same goes for not picking a winner on your request in time.</li>
             <li>Every payment includes the <b>${c.taxPercent ?? 10}% Fbay sales tax</b>, paid into Formbar pool #${c.taxPoolId ?? 77}. Formbar also takes its own ${c.formbarTransferTaxPercent ?? 10}% on every digipog transfer.</li>
             <li><b>Rate the seller</b> when you pay, so others know who to trust.</li>
             <li><b>Keep it friendly.</b> Messages are checked. Anything inappropriate isn't sent, and the sender is banned from Fbay for 2 hours. Phone numbers and email addresses can't be sent either.</li>
@@ -268,7 +268,7 @@ export async function renderFormhire(parts, params) {
     const banned = app.state.user ? await app.api("GET", "/formhire/me/ban").catch(() => null) : null;
     if (banned?.ban && !WHILE_BANNED.includes(parts[0])) return renderBanned(banned);
     await drawPage(parts, params);
-    if (banned?.ban) app.view.insertAdjacentHTML("afterbegin", `<div class="fv-ban-note">${icon("warning", { size: 22 })}<div><b>You're banned from Formhire.</b> You can only pay what you owe.</div></div>`);
+    if (banned?.ban) app.view.insertAdjacentHTML("afterbegin", `<div class="fv-ban-note">${icon("warning", { size: 22 })}<div><b>You're banned from Formhire.</b> ${banned.ban.untilPaid ? "Pay what you owe and your ban lifts by itself." : "You can only pay what you owe."}</div></div>`);
     welcomeOnce();
 }
 
@@ -277,7 +277,7 @@ const WHILE_BANNED = ["order", "request", "orders"];
 
 /**
  * The screen someone banned from Formhire sees, laid out like Fbay's error screen: why, how long,
- * and what they still owe (they can still pay that).
+ * and what they still owe (they can still pay that; a ban for not paying lifts once they have).
  * @param {{ban: {message: string}, owed: Array<{kind: string, title: string, href: string}>}} data
  */
 function renderBanned({ ban, owed }) {
@@ -292,7 +292,7 @@ function renderBanned({ ban, owed }) {
             <p>${esc(ban.message)}</p>
             ${
                 owed.length
-                    ? `<p>You can still pay what you owe:</p><ul class="fv-owed">${owed.map((o) => `<li><a href="${esc(o.href)}">${o.kind === "request" ? "Pick a winner for" : "Pay for"} “${esc(o.title)}”</a></li>`).join("")}</ul>`
+                    ? `<p>${ban.untilPaid ? "Pay what you owe to lift your ban:" : "You can still pay what you owe:"}</p><ul class="fv-owed">${owed.map((o) => `<li><a href="${esc(o.href)}">${o.kind === "request" ? "Pick a winner for" : "Pay for"} “${esc(o.title)}”</a></li>`).join("")}</ul>`
                     : ""
             }
             <div class="fv-appeal" id="fv-appeal"></div>
