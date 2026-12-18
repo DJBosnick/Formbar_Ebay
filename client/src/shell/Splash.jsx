@@ -1,4 +1,4 @@
-// The loading screen: the logo drops in, the mascot hops, the Wii's ring of dots turns, and the
+// The loading screen: the logo drops in, the Wii's ring of dots turns, and the
 // bar follows what has really loaded (downloads by their real size in bytes). Tips change every
 // few seconds. There is no minimum time: it zooms away as soon as everything is loaded.
 import { useEffect, useRef, useState } from "react";
@@ -98,14 +98,6 @@ export default function Splash({ boot, onDone }) {
         <motion.div className="splash" role="status" aria-live="polite" exit={{ opacity: 0, scale: 1.08, transition: { duration: 0.6, ease: "easeInOut" } }}>
             <div className="hero">
                 <motion.img className="logo" src="/img/fbay-logo.svg" alt="fbay" initial={{ y: -80, opacity: 0, scale: 0.7 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 180, damping: 11 }} />
-                <motion.img
-                    className="mascot"
-                    src="/img/mascot"
-                    alt=""
-                    initial={{ x: 60, opacity: 0, rotate: 20 }}
-                    animate={{ x: 0, opacity: 1, rotate: 0, y: [0, -14, 0] }}
-                    transition={{ x: { type: "spring", delay: 0.35 }, opacity: { delay: 0.35 }, rotate: { type: "spring", delay: 0.35 }, y: { repeat: Infinity, duration: 1.1, delay: 0.9, ease: "easeInOut", repeatDelay: 0.6 } }}
-                />
             </div>
             <motion.div initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.5 }}>
                 <Spinner />
