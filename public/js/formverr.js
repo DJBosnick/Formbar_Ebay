@@ -2,7 +2,7 @@
 // digipogs. Its own look (yellow) and its own logo; the switch in the top bar moves between Fbay and
 // Formverr. Money works like Fbay: nothing is charged until the buyer approves the delivery.
 import * as sfx from "./sfx.js";
-import { esc, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
+import { esc, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
 
 /** Filled in by setupFormverr() with app.js helpers (api, chrome, state...). */
 let app = null;
@@ -65,24 +65,31 @@ export function drawSiteSwitch() {
 
 /* Bits */
 
+/** A service, drawn like an Fbay listing card. */
 function gigCard(g) {
-    return `<a class="card hoverable fv-card" href="#/formverr/gig/${g.id}">
-        <div class="fv-card-pic"><img src="${esc(g.image)}" alt="" loading="lazy">${g.status === "paused" ? `<span class="fv-paused">Paused</span>` : ""}</div>
-        <div class="fv-card-body">
-            <div class="fv-card-seller">${avatar(g.seller.displayName, { small: true, url: g.seller.avatar })}<span>${esc(g.seller.displayName)}</span></div>
-            <div class="fv-card-title">${esc(g.title)}</div>
-            <div class="fv-card-rating">${g.rating.count ? `${starRating(g.rating.average, 13)} <b>${g.rating.average.toFixed(1)}</b> <span class="muted">(${g.rating.count})</span>` : `<span class="fv-new">New seller</span>`}</div>
+    const rating = g.rating.count ? feedbackBadge(g.rating) : `<span class="muted">New</span>`;
+    return `<a class="card hoverable listing-card" href="#/formverr/gig/${g.id}">
+        ${art({ name: g.title, image: g.image })}
+        <div class="info">
+            <div class="title">${esc(g.title)}</div>
+            <div class="meta">
+                <div class="seller">${esc(g.seller.displayName)} ${rating}</div>
+                <div><span class="type-chip">${esc(g.categoryLabel)}</span>${g.status === "paused" ? ` <span class="type-chip status">paused</span>` : ""} <span class="muted">Delivered in ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}</span></div>
+            </div>
+            <div class="bottom-row"><span class="muted">${g.orders ? `${g.orders} done` : ""}</span><span class="price"><b>${fmt(g.price)}</b> Digipogs</span></div>
         </div>
-        <div class="fv-card-foot"><span class="muted">${icon("box", { size: 14 })} ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}</span><span class="fv-price"><small>From</small> ${fmt(g.price)} <small>pogs</small></span></div>
     </a>`;
 }
 
-const grid = (gigs, empty) => (gigs.length ? `<div class="fv-grid">${gigs.map(gigCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
+/** Small tile for the home screen, like Fbay's. */
+const miniGig = (g) => `<a class="card hoverable mini-card" href="#/formverr/gig/${g.id}">${art({ name: g.title, image: g.image })}<div class="t">${esc(g.title)}</div><div class="p">${fmt(g.price)} Digipogs</div></a>`;
 
-function categoryTile(key, label) {
-    const s = app.state.designs?.symbols.find((x) => x.key === CATEGORY_SYMBOLS[key]);
-    const svg = s ? `<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s.svg}</svg>` : "";
-    return `<a class="fv-cat" href="#/formverr/browse?category=${key}" data-sfx="select"><span class="fv-cat-ico">${svg}</span>${esc(label)}</a>`;
+const grid = (gigs, empty) => (gigs.length ? `<div class="listing-list">${gigs.map(gigCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
+
+/** A category's symbol, for the home menu tiles. */
+function categoryIcon(key) {
+    const sym = app.state.designs?.symbols.find((x) => x.key === CATEGORY_SYMBOLS[key]);
+    return sym ? `<svg viewBox="0 0 24 24" width="54" height="54" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${sym.svg}</svg>` : "";
 }
 
 function statusPill(o) {
@@ -136,45 +143,38 @@ async function renderHome() {
     app.chrome({ title: "Home", back: null, header: false });
     const user = app.state.user;
     const data = await app.api("GET", "/formverr/gigs?sort=new");
-    const top = [...data.gigs].sort((a, b) => (b.rating.average ?? 0) - (a.rating.average ?? 0) || b.orders - a.orders).slice(0, 4);
-    app.view.innerHTML = `<div class="fv-home">
-        <section class="fv-hero">
-            <div class="fv-hero-text">
-                <img class="fv-hero-logo" src="/img/formverr-logo.svg" alt="formverr">
-                <h1>Get it done by someone in your class.</h1>
-                <p>Art, writing, tutoring, code, music and more. Pay in digipogs, and only once you're happy with the work.</p>
-                <form class="fv-search" id="fv-search" role="search">
-                    <input class="field" name="q" placeholder="What do you need? Try &quot;logo&quot; or &quot;essay&quot;" aria-label="Search services">
-                    <button class="btn primary" type="submit">${icon("search", { size: 20 })} Search</button>
-                </form>
+    // The same main menu as Fbay's home, for services.
+    const tile = (key, tip) => `<a class="wii-tile" href="#/formverr/browse?category=${key}" data-sfx="select"><span class="wii-tip">${tip}</span><span class="wii-tile-icon">${categoryIcon(key)}</span>${esc(data.categories[key])}</a>`;
+    app.view.innerHTML = `<div class="home">
+        <div class="wii-menu">
+            <div class="wii-menu-head">
+                <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/formverr-logo.svg" alt="formverr"><span>Services</span></h1>
+                <span class="wii-menu-hello">${user ? `Welcome back, ${esc(user.displayName)}!` : "Get things done by people in your class"}</span>
             </div>
-            <div class="fv-hero-market" id="fv-hero-market" aria-hidden="true"></div>
-        </section>
-        <div class="fv-cats">${Object.entries(data.categories).map(([k, l]) => categoryTile(k, l)).join("")}</div>
-        <section class="fv-how">
-            <div><span class="fv-step">1</span><b>Pick a service</b><span class="muted">Find someone offering what you need.</span></div>
-            <div><span class="fv-step">2</span><b>Order it</b><span class="muted">Tell them what you need. Nothing is charged yet.</span></div>
-            <div><span class="fv-step">3</span><b>Approve and pay</b><span class="muted">Pay with your PIN once the work is delivered.</span></div>
-        </section>
-        ${top.length ? `<div class="section-title">Top rated</div>${grid(top, "")}` : ""}
-        <div class="section-title">New services</div>
-        ${grid(data.gigs.slice(0, 8), `No services yet. Be the first!`)}
-        <div class="fv-cta panel">
-            <div><b>Good at something?</b><br><span class="muted">Offer a service and earn digipogs for it.</span></div>
-            <a class="btn primary" href="${user ? "#/formverr/new" : `#/login?next=${encodeURIComponent("#/formverr/new")}`}">Offer a Service</a>
+            <div class="wii-tiles">
+                ${tile("art", "Drawings, logos, avatars")}
+                ${tile("writing", "Essays, stories, proofreading")}
+                ${tile("tutoring", "Help with a class")}
+            </div>
+            <a class="wii-wide" href="#/formverr/browse" data-sfx="select">Browse Services</a>
+            <div class="wii-pills">
+                <a class="wii-pill-btn" href="#/formverr/orders">My Formverr</a>
+                <a class="wii-pill-btn" href="#/formverr/new">Offer a Service</a>
+                <a class="wii-pill-btn" href="#/settings">Settings</a>
+            </div>
+            <div class="wii-menu-foot">
+                <a class="wii-foot-btn" href="#/">Back to Fbay</a>
+                ${user ? `<div class="points"><div class="amount">${fmt(app.state.digipogs)}</div><div class="label">Digipogs</div></div>` : `<a class="wii-foot-btn" href="#/login">Sign In</a>`}
+                <button class="wii-foot-btn" id="fv-guide" type="button">How It Works</button>
+            </div>
         </div>
+        ${data.gigs.length ? `<div class="ending-strip"><div class="section-title">New Services</div><div class="mini-grid">${data.gigs.slice(0, 4).map(miniGig).join("")}</div></div>` : ""}
     </div>`;
-    $("#fv-search").onsubmit = (e) => {
-        e.preventDefault();
-        const q = new FormData(e.target).get("q").trim();
-        location.hash = `#/formverr/browse${q ? `?q=${encodeURIComponent(q)}` : ""}`;
-    };
-    // Market, cheering people on.
-    try {
-        const rig = new app.MascotRig({ size: 170, move: "idle" });
-        $("#fv-hero-market").appendChild(rig.el);
-        rig.el.addEventListener("click", () => rig.move("hop", { quiet: true }));
-    } catch {}
+    $("#fv-guide").onclick = () =>
+        dialog({
+            title: "How Formverr works",
+            body: `<p>People offer services, like drawing or tutoring, for digipogs.</p><p>When you order one, nothing is charged. The seller does the work and delivers it, then you approve it and pay with your PIN, or ask for changes.</p>`,
+        });
 }
 
 async function renderBrowse(params) {
@@ -185,28 +185,26 @@ async function renderBrowse(params) {
     const title = category ? data.categories[category] || "Browse" : q ? `"${q}"` : "All Services";
     app.chrome({ title, back: "#/formverr", backLabel: "Home" });
     const link = (over) => `#/formverr/browse?${new URLSearchParams(Object.fromEntries(Object.entries({ q, category, sort, ...over }).filter(([, v]) => v)))}`;
-    app.view.innerHTML = `<div class="fv-browse">
-        <form class="fv-search slim" id="fv-search" role="search">
-            <input class="field" name="q" value="${esc(q)}" placeholder="Search services" aria-label="Search services">
-            <select class="field" name="sort" aria-label="Sort">
-                ${[["new", "Newest"], ["top", "Top rated"], ["cheap", "Lowest price"], ["fast", "Fastest delivery"]].map(([k, l]) => `<option value="${k}"${k === sort ? " selected" : ""}>${l}</option>`).join("")}
-            </select>
-            <button class="btn primary" type="submit">${icon("search", { size: 20 })}</button>
-        </form>
-        <div class="fv-chips">
-            <a class="fv-chip${category ? "" : " on"}" href="${link({ category: "" })}">All</a>
-            ${Object.entries(data.categories).map(([k, l]) => `<a class="fv-chip${k === category ? " on" : ""}" href="${link({ category: k })}">${esc(l)}</a>`).join("")}
+    app.view.innerHTML = `<div class="filters">
+            <form class="search-box" id="fv-search" role="search">
+                <input class="field search" name="q" type="search" value="${esc(q)}" placeholder="Search Formverr..." aria-label="Search services">
+                <button class="btn search-btn" type="submit" data-sfx="select">${icon("search", { size: 22 })}<span>Search</span></button>
+            </form>
+            <select class="field" name="category" form="fv-search"><option value="">All categories</option>${Object.entries(data.categories)
+                .map(([k, l]) => `<option value="${k}"${k === category ? " selected" : ""}>${esc(l)}</option>`)
+                .join("")}</select>
+            <select class="field" name="sort" form="fv-search">${[["new", "Newest"], ["top", "Top rated"], ["cheap", "Price: low to high"], ["fast", "Fastest delivery"]]
+                .map(([k, l]) => `<option value="${k}"${k === sort ? " selected" : ""}>${l}</option>`)
+                .join("")}</select>
         </div>
-        <div class="muted" style="margin:6px 0 12px">${data.gigs.length} service${data.gigs.length === 1 ? "" : "s"}</div>
-        ${grid(data.gigs, `<span class="ico">${icon("search", { size: 44 })}</span>Nothing here yet.${app.state.user ? `<br><a href="#/formverr/new">Offer this service yourself</a>` : ""}`)}
-    </div>`;
+        ${grid(data.gigs, `Nothing here yet.${app.state.user ? `<br><a href="#/formverr/new">Offer this service yourself</a>` : ""}`)}`;
     const form = $("#fv-search");
     form.onsubmit = (e) => {
         e.preventDefault();
         const f = new FormData(form);
-        location.hash = link({ q: f.get("q").trim(), sort: f.get("sort") });
+        location.hash = link({ q: f.get("q").trim(), category: f.get("category"), sort: f.get("sort") });
     };
-    form.sort.onchange = () => form.requestSubmit();
+    app.view.querySelectorAll("select[form=fv-search]").forEach((sel) => (sel.onchange = () => form.requestSubmit()));
 }
 
 async function renderGig(id) {
