@@ -3803,15 +3803,18 @@ const LOADING_TIPS = [
 ];
 
 /** Music for each page (see sfx.js). Pages not listed play the "other" track. */
-const MUSIC_BY_PAGE = { formhire: "shopping", "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
+// Formhire's pages and their tracks: a service and its form, orders, and the rest (home, browse).
+const FORMHIRE_MUSIC = { gig: "formhireService", new: "formhireService", orders: "formhireOrders", order: "formhireOrders" };
+const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
 
 /**
  * Which music track belongs to the current screen.
  * @param {string} [hash]
- * @returns {"shopping"|"cart"|"listing"|"selling"|"rating"|"other"}
+ * @returns {string} A track name from sfx.js MUSIC_TRACKS.
  */
 function trackForHash(hash = location.hash) {
-    const page = (hash || "#/").slice(2).split(/[/?]/)[0];
+    const [page, sub = ""] = (hash || "#/").slice(2).split(/[/?]/);
+    if (page === "formhire") return FORMHIRE_MUSIC[sub] || "formhireShopping";
     return MUSIC_BY_PAGE[page] || "other";
 }
 

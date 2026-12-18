@@ -90,6 +90,7 @@ const sfxMaster = () => (getSettings().sfx ? (0.4 * getSettings().sfxVolume) / 1
 //  selling  - putting an item up for sale
 //  rating   - a user's profile, with their ratings
 //  other    - sign-in, settings, My Fbay, admin and everything else
+//  formhire* - Formhire's own three tracks (home and browse, a service, orders)
 // Each loops quietly under the sound effects once audio is allowed, and they fade into each other.
 const MUSIC_TRACKS = {
     loading: "/music/loading.mp3",
@@ -99,6 +100,10 @@ const MUSIC_TRACKS = {
     selling: "/music/selling.mp3",
     rating: "/music/rating.mp3",
     other: "/music/other.mp3",
+    // Formhire uses Fbay's original music, from before the soundtrack was redone.
+    formhireShopping: "/music/formhire/shopping.mp3",
+    formhireService: "/music/formhire/listing.mp3",
+    formhireOrders: "/music/formhire/orders.mp3",
 };
 // Settings volume 50 (the default) gives a music volume of 0.15.
 const musicVolume = () => (0.3 * getSettings().musicVolume) / 100;
