@@ -11,6 +11,10 @@ const { Admin } = require("./lib/admin");
 const { Ads } = require("./lib/ads");
 const { ColorShop, accentHue } = require("./lib/colors");
 const { recolorCss, PURPLE_HUE } = require("./lib/accent");
+const { Formverr } = require("./lib/formverr");
+
+/** The OKLCH hue Fbay's purples turn to on Formverr: a warm gold that keeps text readable. */
+const FORMVERR_HUE = 80;
 const fs = require("node:fs");
 const { createApiRouter } = require("./lib/routes");
 const appConfig = require("./config");
@@ -133,7 +137,8 @@ async function main() {
     const uploads = new Uploads({ db, dir: path.join(path.dirname(path.resolve(dbPath)), "uploads") });
     const ads = new Ads({ market, formbar, admin, uploads });
     const colorShop = new ColorShop({ market, formbar, prices: appConfig.colorShop });
-    app.use("/api", createApiRouter({ market, formbar, admin, stock, ads, uploads, colorShop }));
+    const formverr = new Formverr({ market, formbar });
+    app.use("/api", createApiRouter({ market, formbar, admin, stock, ads, uploads, colorShop, formverr }));
     app.use(
         "/uploads",
         express.static(uploads.dir, {
@@ -156,7 +161,10 @@ async function main() {
     const recolored = new Map();
     app.get([/\.css$/, "/img/fbay-logo.svg"], (req, res, next) => {
         res.set({ "Cache-Control": "no-cache", Vary: "Cookie" });
-        const hue = accentHue(colorShop.wearing(req.session?.user?.id).accent);
+        // Formverr (the services side, see lib/formverr.js) is gold and yellow for everyone: its pages
+        // load the stylesheets with ?site=formverr. public/css/formverr.css adds the bright yellows.
+        const formverrSheet = req.query.site === "formverr" && req.path.endsWith(".css");
+        const hue = formverrSheet ? FORMVERR_HUE : accentHue(colorShop.wearing(req.session?.user?.id).accent);
         if (hue === PURPLE_HUE) return next();
         const file = path.join(publicDir, path.normalize(decodeURIComponent(req.path)));
         if (!file.startsWith(publicDir + path.sep)) return next();

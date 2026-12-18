@@ -1,0 +1,516 @@
+// Formverr: Fbay's services marketplace. People offer a service (a "gig") and others order it for
+// digipogs. Its own look (yellow) and its own logo; the switch in the top bar moves between Fbay and
+// Formverr. Money works like Fbay: nothing is charged until the buyer approves the delivery.
+import * as sfx from "./sfx.js";
+import { esc, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
+
+/** Filled in by setupFormverr() with app.js helpers (api, chrome, state...). */
+let app = null;
+const $ = (sel, root = document) => root.querySelector(sel);
+
+/** Each category with the design symbol drawn on its tile. */
+const CATEGORY_SYMBOLS = { art: "pencil", writing: "book", tutoring: "trophy", coding: "key", music: "music", video: "rocket", gaming: "game", other: "gift" };
+
+/** Ideas shown on the empty "Offer a Service" form. */
+const IDEAS = ["I will draw your profile picture", "I will proofread your essay", "I will help you study for a quiz", "I will make you a beat", "I will design your game's logo", "I will build you a website"];
+
+/** Menu for the Formverr side of the top bar. */
+export const FORMVERR_NAV = [
+    { href: "#/formverr", label: "Home", match: [""] },
+    { href: "#/formverr/browse", label: "Browse", match: ["browse", "gig", "user"] },
+    { href: "#/formverr/new", label: "Offer a Service", match: ["new", "edit"], signedIn: true },
+    { href: "#/formverr/orders", label: "My Formverr", match: ["orders", "order"], signedIn: true },
+];
+
+/**
+ * @param {Object} helpers - From app.js: api, chrome, state, view, requireLogin, refreshMe,
+ *   loadDesigns, mountDesignPicker, spinner, mascotRig.
+ */
+export function setupFormverr(helpers) {
+    app = helpers;
+}
+
+/* Which site is showing */
+
+const LAST_KEY = "formverr.lastHash";
+
+/**
+ * Show Fbay or Formverr: the logo, the colors (Formverr loads Fbay's stylesheet turned gold, plus
+ * formverr.css on top) and the switch in the top bar.
+ * @param {"fbay"|"formverr"} site
+ */
+export function setSite(site) {
+    const root = document.documentElement;
+    if (site === "formverr") sessionStorage.setItem(LAST_KEY, location.hash);
+    else sessionStorage.setItem(`${LAST_KEY}.fbay`, location.hash || "#/");
+    if (root.dataset.site === site) return;
+    root.dataset.site = site;
+    $("#css-fbay").media = site === "formverr" ? "not all" : "all";
+    $("#css-formverr-base").media = site === "formverr" ? "all" : "not all";
+    drawSiteSwitch();
+}
+
+/** The two logos in the top-left corner. The one showing is big; tap the other to switch. */
+export function drawSiteSwitch() {
+    const site = document.documentElement.dataset.site === "formverr" ? "formverr" : "fbay";
+    const fbayBack = sessionStorage.getItem(`${LAST_KEY}.fbay`) || "#/";
+    const formverrBack = sessionStorage.getItem(LAST_KEY) || "#/formverr";
+    const btn = (key, href, label, src) =>
+        `<a class="site-logo ${key}${site === key ? " current" : ""}" href="${site === key ? (key === "fbay" ? "#/" : "#/formverr") : href}" data-sfx="${site === key ? "homeClose" : "select"}"
+            title="${site === key ? `${label} home` : `Switch to ${label}`}"${site === key ? ' aria-current="true"' : ""}><img src="${src}" alt="${label}"></a>`;
+    $("#site-switch").innerHTML =
+        btn("fbay", fbayBack.startsWith("#/formverr") ? "#/" : fbayBack, "Fbay", "/img/fbay-logo.svg") +
+        btn("formverr", formverrBack.startsWith("#/formverr") ? formverrBack : "#/formverr", "Formverr", "/img/formverr-logo.svg");
+}
+
+/* Bits */
+
+function gigCard(g) {
+    return `<a class="card hoverable fv-card" href="#/formverr/gig/${g.id}">
+        <div class="fv-card-pic"><img src="${esc(g.image)}" alt="" loading="lazy">${g.status === "paused" ? `<span class="fv-paused">Paused</span>` : ""}</div>
+        <div class="fv-card-body">
+            <div class="fv-card-seller">${avatar(g.seller.displayName, { small: true, url: g.seller.avatar })}<span>${esc(g.seller.displayName)}</span></div>
+            <div class="fv-card-title">${esc(g.title)}</div>
+            <div class="fv-card-rating">${g.rating.count ? `${starRating(g.rating.average, 13)} <b>${g.rating.average.toFixed(1)}</b> <span class="muted">(${g.rating.count})</span>` : `<span class="fv-new">New seller</span>`}</div>
+        </div>
+        <div class="fv-card-foot"><span class="muted">${icon("box", { size: 14 })} ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}</span><span class="fv-price"><small>From</small> ${fmt(g.price)} <small>pogs</small></span></div>
+    </a>`;
+}
+
+const grid = (gigs, empty) => (gigs.length ? `<div class="fv-grid">${gigs.map(gigCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
+
+function categoryTile(key, label) {
+    const s = app.state.designs?.symbols.find((x) => x.key === CATEGORY_SYMBOLS[key]);
+    const svg = s ? `<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s.svg}</svg>` : "";
+    return `<a class="fv-cat" href="#/formverr/browse?category=${key}" data-sfx="select"><span class="fv-cat-ico">${svg}</span>${esc(label)}</a>`;
+}
+
+function statusPill(o) {
+    return `<span class="fv-status ${o.status}">${esc(o.statusLabel)}</span>`;
+}
+
+function orderRow(o) {
+    const who = o.role === "seller" ? `for ${esc(o.buyer.displayName)}` : `from ${esc(o.seller.displayName)}`;
+    let when = `ordered ${ago(o.createdAt)}`;
+    if (o.status === "active" && o.dueAt) when = `due in <span class="countdown" data-ends="${esc(o.dueAt)}">${timeLeft(o.dueAt)}</span>`;
+    if (o.status === "delivered" && o.payBy) when = `delivered ${ago(o.deliveredAt)}`;
+    const todo = (o.role === "seller" && ["requested", "active"].includes(o.status)) || (o.role === "buyer" && ["delivered", "unpaid"].includes(o.status));
+    return `<a class="card hoverable fv-order${todo ? " todo" : ""}" href="#/formverr/order/${o.id}">
+        <img class="fv-order-pic" src="${esc(o.image)}" alt="">
+        <div class="fv-order-info"><div class="fv-order-title">${esc(o.title)}</div><div class="muted">${who} · ${when}</div></div>
+        ${statusPill(o)}
+        <span class="fv-price">${fmt(o.price)} <small>pogs</small></span>
+    </a>`;
+}
+
+function reviewItem(r) {
+    return `<div class="fv-review">
+        <div class="row" style="gap:8px;align-items:center">${avatar(r.buyer.displayName, { small: true })}<b>${esc(r.buyer.displayName)}</b>${starRating(r.stars, 14)}<span class="muted">${ago(r.createdAt)}</span></div>
+        ${r.gigTitle ? `<div class="muted" style="font-size:13px">on <a href="#/formverr/gig/${r.gigId}">${esc(r.gigTitle)}</a></div>` : ""}
+        ${r.text ? `<p>${esc(r.text)}</p>` : ""}
+    </div>`;
+}
+
+/* Pages */
+
+/**
+ * Draw a Formverr page.
+ * @param {string[]} parts - The hash path after "formverr".
+ * @param {URLSearchParams} params
+ */
+export async function renderFormverr(parts, params) {
+    await app.loadDesigns().catch(() => null);
+    const page = parts[0] || "";
+    if (!page) return renderHome();
+    if (page === "browse") return renderBrowse(params);
+    if (page === "gig" && parts[2] === "edit") return renderGigForm(Number(parts[1]));
+    if (page === "gig") return renderGig(Number(parts[1]));
+    if (page === "new") return renderGigForm(null);
+    if (page === "orders") return renderOrders(params.get("tab") || "buying");
+    if (page === "order") return renderOrder(Number(parts[1]));
+    if (page === "user") return renderSeller(Number(parts[1]));
+    throw Object.assign(new Error("There's no Formverr page at this address."), { status: 404 });
+}
+
+async function renderHome() {
+    app.chrome({ title: "Home", back: null, header: false });
+    const user = app.state.user;
+    const data = await app.api("GET", "/formverr/gigs?sort=new");
+    const top = [...data.gigs].sort((a, b) => (b.rating.average ?? 0) - (a.rating.average ?? 0) || b.orders - a.orders).slice(0, 4);
+    app.view.innerHTML = `<div class="fv-home">
+        <section class="fv-hero">
+            <div class="fv-hero-text">
+                <img class="fv-hero-logo" src="/img/formverr-logo.svg" alt="formverr">
+                <h1>Get it done by someone in your class.</h1>
+                <p>Art, writing, tutoring, code, music and more. Pay in digipogs, and only once you're happy with the work.</p>
+                <form class="fv-search" id="fv-search" role="search">
+                    <input class="field" name="q" placeholder="What do you need? Try &quot;logo&quot; or &quot;essay&quot;" aria-label="Search services">
+                    <button class="btn primary" type="submit">${icon("search", { size: 20 })} Search</button>
+                </form>
+            </div>
+            <div class="fv-hero-market" id="fv-hero-market" aria-hidden="true"></div>
+        </section>
+        <div class="fv-cats">${Object.entries(data.categories).map(([k, l]) => categoryTile(k, l)).join("")}</div>
+        <section class="fv-how">
+            <div><span class="fv-step">1</span><b>Pick a service</b><span class="muted">Find someone offering what you need.</span></div>
+            <div><span class="fv-step">2</span><b>Order it</b><span class="muted">Tell them what you need. Nothing is charged yet.</span></div>
+            <div><span class="fv-step">3</span><b>Approve and pay</b><span class="muted">Pay with your PIN once the work is delivered.</span></div>
+        </section>
+        ${top.length ? `<div class="section-title">Top rated</div>${grid(top, "")}` : ""}
+        <div class="section-title">New services</div>
+        ${grid(data.gigs.slice(0, 8), `No services yet. Be the first!`)}
+        <div class="fv-cta panel">
+            <div><b>Good at something?</b><br><span class="muted">Offer a service and earn digipogs for it.</span></div>
+            <a class="btn primary" href="${user ? "#/formverr/new" : `#/login?next=${encodeURIComponent("#/formverr/new")}`}">Offer a Service</a>
+        </div>
+    </div>`;
+    $("#fv-search").onsubmit = (e) => {
+        e.preventDefault();
+        const q = new FormData(e.target).get("q").trim();
+        location.hash = `#/formverr/browse${q ? `?q=${encodeURIComponent(q)}` : ""}`;
+    };
+    // Market, cheering people on.
+    try {
+        const rig = new app.MascotRig({ size: 170, move: "idle" });
+        $("#fv-hero-market").appendChild(rig.el);
+        rig.el.addEventListener("click", () => rig.move("hop", { quiet: true }));
+    } catch {}
+}
+
+async function renderBrowse(params) {
+    const q = params.get("q") || "";
+    const category = params.get("category") || "";
+    const sort = params.get("sort") || "new";
+    const data = await app.api("GET", `/formverr/gigs?${new URLSearchParams({ q, category, sort })}`);
+    const title = category ? data.categories[category] || "Browse" : q ? `"${q}"` : "All Services";
+    app.chrome({ title, back: "#/formverr", backLabel: "Home" });
+    const link = (over) => `#/formverr/browse?${new URLSearchParams(Object.fromEntries(Object.entries({ q, category, sort, ...over }).filter(([, v]) => v)))}`;
+    app.view.innerHTML = `<div class="fv-browse">
+        <form class="fv-search slim" id="fv-search" role="search">
+            <input class="field" name="q" value="${esc(q)}" placeholder="Search services" aria-label="Search services">
+            <select class="field" name="sort" aria-label="Sort">
+                ${[["new", "Newest"], ["top", "Top rated"], ["cheap", "Lowest price"], ["fast", "Fastest delivery"]].map(([k, l]) => `<option value="${k}"${k === sort ? " selected" : ""}>${l}</option>`).join("")}
+            </select>
+            <button class="btn primary" type="submit">${icon("search", { size: 20 })}</button>
+        </form>
+        <div class="fv-chips">
+            <a class="fv-chip${category ? "" : " on"}" href="${link({ category: "" })}">All</a>
+            ${Object.entries(data.categories).map(([k, l]) => `<a class="fv-chip${k === category ? " on" : ""}" href="${link({ category: k })}">${esc(l)}</a>`).join("")}
+        </div>
+        <div class="muted" style="margin:6px 0 12px">${data.gigs.length} service${data.gigs.length === 1 ? "" : "s"}</div>
+        ${grid(data.gigs, `<span class="ico">${icon("search", { size: 44 })}</span>Nothing here yet.${app.state.user ? `<br><a href="#/formverr/new">Offer this service yourself</a>` : ""}`)}
+    </div>`;
+    const form = $("#fv-search");
+    form.onsubmit = (e) => {
+        e.preventDefault();
+        const f = new FormData(form);
+        location.hash = link({ q: f.get("q").trim(), sort: f.get("sort") });
+    };
+    form.sort.onchange = () => form.requestSubmit();
+}
+
+async function renderGig(id) {
+    const data = await app.api("GET", `/formverr/gigs/${id}`);
+    const g = data.gig;
+    const s = data.seller;
+    const me = app.state.user;
+    app.chrome({ title: g.title, back: () => (history.length > 1 ? history.back() : (location.hash = "#/formverr/browse")) });
+    let action;
+    if (data.mine) {
+        action = `<a class="btn wide" href="#/formverr/gig/${g.id}/edit">Edit service</a>
+            <button class="btn wide" id="fv-pause">${g.status === "paused" ? "Start taking orders again" : "Pause new orders"}</button>
+            <button class="btn wide danger" id="fv-remove">Remove service</button>`;
+    } else if (!me) {
+        action = `<a class="btn primary big wide" href="#/login?next=${encodeURIComponent(location.hash)}">Sign in to order</a>`;
+    } else {
+        action = `<button class="btn primary wide fv-order-btn" id="fv-order">Order for ${fmt(g.price)} pogs</button>`;
+    }
+    app.view.innerHTML = `<div class="fv-gig">
+        <div class="fv-gig-main">
+            <div class="fv-gig-cat"><a href="#/formverr/browse?category=${esc(g.category)}">${esc(g.categoryLabel)}</a></div>
+            <a class="fv-gig-seller" href="#/formverr/user/${s.id}">${avatar(s.displayName, { url: s.avatar })}<span><b>${esc(s.displayName)}</b><br>${s.rating.count ? `${starRating(s.rating.average, 13)} ${s.rating.average.toFixed(1)} <span class="muted">(${s.rating.count})</span>` : `<span class="muted">No reviews yet</span>`}</span></a>
+            <div class="fv-gig-pic"><img src="${esc(g.image)}" alt=""></div>
+            <div class="section-title">About this service</div>
+            <div class="panel fv-desc">${esc(g.description)}</div>
+            <div class="section-title">Reviews ${g.rating.count ? `<span class="muted" style="font-size:16px">${starRating(g.rating.average, 16)} ${g.rating.average.toFixed(1)} (${g.rating.count})</span>` : ""}</div>
+            ${data.reviews.length ? data.reviews.map(reviewItem).join("") : `<div class="empty">No reviews yet.</div>`}
+        </div>
+        <aside class="fv-gig-side">
+            <div class="panel fv-buybox">
+                ${g.status === "paused" ? `<div class="fv-paused-note">This service is paused. ${data.mine ? "Nobody can order it until you start it again." : ""}</div>` : ""}
+                <div class="fv-buybox-price">${fmt(g.price)} <small>Digipogs</small></div>
+                <ul class="fv-facts">
+                    <li>${icon("box", { size: 18 })} Delivered in ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}</li>
+                    <li>${icon("lock", { size: 18 })} Pay only when you approve the work</li>
+                    <li>${icon("check", { size: 18 })} ${g.orders} order${g.orders === 1 ? "" : "s"} completed</li>
+                </ul>
+                ${action}
+            </div>
+        </aside>
+        ${data.moreFromSeller.length ? `<div class="fv-more"><div class="section-title">More from ${esc(s.displayName)}</div>${grid(data.moreFromSeller, "")}</div>` : ""}
+    </div>`;
+    $("#fv-order") && ($("#fv-order").onclick = () => orderFlow(g));
+    $("#fv-pause") &&
+        ($("#fv-pause").onclick = async () => {
+            try {
+                await app.api("POST", `/formverr/gigs/${g.id}/status`, { status: g.status === "paused" ? "active" : "paused" });
+                sfx.play("success");
+                renderGig(id);
+            } catch (err) {
+                errorDialog(err);
+            }
+        });
+    $("#fv-remove") &&
+        ($("#fv-remove").onclick = async () => {
+            if (!(await confirm("Remove this service?", "<p>It won't show on Formverr anymore. Orders already placed carry on.</p>", "Remove", "Keep it"))) return;
+            try {
+                await app.api("POST", `/formverr/gigs/${g.id}/status`, { status: "removed" });
+                location.hash = "#/formverr/orders?tab=services";
+            } catch (err) {
+                errorDialog(err);
+            }
+        });
+}
+
+async function orderFlow(g) {
+    let requirements = "";
+    const result = await dialog({
+        title: `Order "${g.title}"`,
+        className: "fv-dialog",
+        body: `<p>Tell ${esc(g.seller.displayName)} what you need. They'll accept the order, do the work and deliver it within ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}.</p>
+            <textarea class="field" id="fv-req" rows="5" maxlength="500" placeholder="Details, ideas, links to examples..."></textarea>
+            <p class="muted" style="font-size:14px">Nothing is charged now. You pay <b>${pogs(g.price)}</b> when you approve the delivery. Your PIN is checked so the seller knows you can pay.</p>`,
+        actions: [
+            { label: "Cancel", value: null },
+            { label: "Next", value: "next", primary: true },
+        ],
+        onMount: (el) => (el.querySelector("#fv-req").oninput = (e) => (requirements = e.target.value)),
+    });
+    if (result !== "next") return;
+    if (!requirements.trim()) return errorDialog(new Error("Tell the seller what you need first."));
+    const pin = await pinPad(`Enter your Formbar PIN. Nothing is charged until you approve the work.`);
+    if (!pin) return;
+    const wait = progress("Placing your order...", "Checking with Formbar.");
+    try {
+        const { order } = await app.api("POST", `/formverr/gigs/${g.id}/order`, { requirements, pin });
+        await wait.finish();
+        sfx.play("success");
+        location.hash = `#/formverr/order/${order.id}`;
+        toast("Order placed!", `${g.seller.displayName} will see it now.`);
+    } catch (err) {
+        wait.close();
+        errorDialog(err);
+    }
+}
+
+async function renderGigForm(id) {
+    if (!app.requireLogin()) return;
+    const editing = Boolean(id);
+    const g = editing ? (await app.api("GET", `/formverr/gigs/${id}`)).gig : null;
+    const cats = (await app.api("GET", "/formverr/gigs?category=none")).categories;
+    app.chrome({
+        title: editing ? "Edit Service" : "Offer a Service",
+        back: editing ? `#/formverr/gig/${id}` : "#/formverr",
+        right: `<button class="btn primary" id="fv-save">${editing ? "Save" : "Post Service"}</button>`,
+    });
+    const idea = IDEAS[Math.floor(Math.random() * IDEAS.length)];
+    const [, startSymbol = "star", startColor = "yellow"] = (g?.picture || "").split(":");
+    app.view.innerHTML = `<form class="fv-form" id="fv-form">
+        <div class="panel">
+            <label>Title<input class="field" name="title" maxlength="80" required value="${esc(g?.title || "")}" placeholder="${esc(idea)}"></label>
+            <label>Category<select class="field" name="category">${Object.entries(cats).map(([k, l]) => `<option value="${k}"${g?.category === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+            <label>What you'll do<textarea class="field" name="description" rows="6" maxlength="1500" required placeholder="What's included, what you need from the buyer, and anything they should know.">${esc(g?.description || "")}</textarea></label>
+            <div class="fv-form-row">
+                <label>Price (digipogs)<input class="field" name="price" type="number" min="1" max="100000" value="${g?.price ?? 50}" required></label>
+                <label>Delivery time (days)<input class="field" name="deliveryDays" type="number" min="1" max="30" value="${g?.deliveryDays ?? 3}" required></label>
+            </div>
+            <p class="muted" style="font-size:14px;margin:0">Fbay's ${app.state.config.taxPercent ?? 10}% sales tax comes out of the price when the buyer pays, like any sale on Fbay.</p>
+        </div>
+        <div class="section-title">Picture</div>
+        <div class="panel" id="fv-picture"></div>
+    </form>`;
+    let picture = `design:${startSymbol}:${startColor}`;
+    app.mountDesignPicker($("#fv-picture"), { symbol: startSymbol, color: startColor }, (d) => (picture = `design:${d.symbol}:${d.color}`));
+    $("#fv-save").onclick = async () => {
+        const form = $("#fv-form");
+        if (!form.reportValidity()) return;
+        const f = Object.fromEntries(new FormData(form));
+        try {
+            const body = { ...f, price: Number(f.price), deliveryDays: Number(f.deliveryDays), picture };
+            const { gig } = await app.api(editing ? "PUT" : "POST", editing ? `/formverr/gigs/${id}` : "/formverr/gigs", body);
+            sfx.play("success");
+            toast(editing ? "Saved!" : "Your service is up!", editing ? "" : "People can order it now.");
+            location.hash = `#/formverr/gig/${gig.id}`;
+        } catch (err) {
+            errorDialog(err);
+        }
+    };
+}
+
+async function renderOrders(tab) {
+    if (!app.requireLogin()) return;
+    const data = await app.api("GET", "/formverr/orders");
+    app.chrome({ title: "My Formverr", back: null, right: `<a class="btn primary" href="#/formverr/new">Offer a Service</a>` });
+    const tabs = {
+        buying: `Buying${data.todo.buyer ? ` (${data.todo.buyer} to approve)` : ""}`,
+        selling: `Selling${data.todo.seller ? ` (${data.todo.seller} to do)` : ""}`,
+        services: `My Services (${data.gigs.length})`,
+    };
+    let body;
+    if (tab === "selling") {
+        body = data.selling.length ? data.selling.map(orderRow).join("") : `<div class="empty"><span class="ico">${icon("inbox", { size: 44 })}</span>No orders yet. Orders for your services show up here.</div>`;
+    } else if (tab === "services") {
+        body = grid(data.gigs, `You aren't offering anything yet.<br><a href="#/formverr/new">Offer a service</a>`);
+    } else {
+        body = data.buying.length ? data.buying.map(orderRow).join("") : `<div class="empty"><span class="ico">${icon("cart", { size: 44 })}</span>You haven't ordered anything yet.<br><a href="#/formverr/browse">Find a service</a></div>`;
+    }
+    app.view.innerHTML = `<div class="tabs">${Object.entries(tabs)
+        .map(([k, l]) => `<a class="tab${k === tab ? " active" : ""}" href="#/formverr/orders?tab=${k}">${esc(l)}</a>`)
+        .join("")}</div><div class="fv-orders">${body}</div>`;
+}
+
+function messageItem(m) {
+    if (m.kind === "system") return `<div class="fv-msg system">${esc(m.text)} <span class="muted">· ${ago(m.createdAt)}</span></div>`;
+    const label = { requirements: "Order details", delivery: "Delivery", revision: "Asked for changes" }[m.kind] || "";
+    return `<div class="fv-msg ${m.kind}${m.mine ? " mine" : ""}">
+        <div class="fv-msg-head">${avatar(m.author?.displayName || "?", { small: true })}<b>${esc(m.author?.displayName || "")}</b>${label ? `<span class="fv-msg-tag">${label}</span>` : ""}<span class="muted">${ago(m.createdAt)}</span></div>
+        <div class="fv-msg-text">${esc(m.text)}</div>
+        ${m.link ? `<a class="btn small fv-msg-link" href="${safeHref(m.link)}" target="_blank" rel="noopener noreferrer">${icon("box", { size: 16 })} Open delivery link</a>` : ""}
+    </div>`;
+}
+
+async function renderOrder(id) {
+    if (!app.requireLogin()) return;
+    const { order: o } = await app.api("GET", `/formverr/orders/${id}`);
+    const seller = o.role === "seller";
+    app.chrome({ title: `Order #${o.id}`, back: `#/formverr/orders?tab=${seller ? "selling" : "buying"}`, backLabel: "My Formverr" });
+    const open = !["cancelled", "declined"].includes(o.status);
+    let panel = "";
+    if (seller && o.status === "requested") {
+        panel = `<p><b>${esc(o.buyer.displayName)}</b> wants this service. Accept to start the clock (${o.deliveryDays} day${o.deliveryDays === 1 ? "" : "s"}).</p>
+            <div class="row"><button class="btn primary" data-act="accept">Accept order</button><button class="btn danger" data-act="decline">Decline</button></div>`;
+    } else if (seller && o.status === "active") {
+        panel = `<p><b>Deliver your work.</b> Write a note and add a link to the finished work (a shared doc, a picture, a file).</p>
+            <textarea class="field" id="fv-deliver-text" rows="3" maxlength="1000" placeholder="Here's your finished work!"></textarea>
+            <input class="field" id="fv-deliver-link" type="url" maxlength="300" placeholder="https://... (optional)">
+            <div class="row"><button class="btn primary" data-act="deliver">Deliver</button><button class="btn danger" data-act="cancel">Cancel order</button></div>`;
+    } else if (seller && o.status === "delivered") {
+        panel = `<p>Delivered. Waiting for ${esc(o.buyer.displayName)} to approve and pay${o.payBy ? ` (pay by <span class="countdown" data-ends="${esc(o.payBy)}">${timeLeft(o.payBy)}</span>)` : ""}.</p>
+            ${o.canReportUnpaid ? `<button class="btn danger" data-act="unpaid">Report not paid</button>` : ""}`;
+    } else if (!seller && ["requested", "active"].includes(o.status)) {
+        panel = `<p>${o.status === "requested" ? `Waiting for ${esc(o.seller.displayName)} to accept your order.` : `${esc(o.seller.displayName)} is working on it. Due in <span class="countdown" data-ends="${esc(o.dueAt)}">${timeLeft(o.dueAt)}</span>.`} Nothing has been charged.</p>
+            <button class="btn danger" data-act="cancel">Cancel order</button>`;
+    } else if (!seller && ["delivered", "unpaid"].includes(o.status)) {
+        panel = `<p><b>Your work is here!</b> If you're happy with it, approve it and pay <b>${pogs(o.price)}</b>. If not, ask for changes.</p>
+            <div class="fv-rate"><span>Rate ${esc(o.seller.displayName)}</span> ${starPicker()}</div>
+            <input class="field" id="fv-review" maxlength="500" placeholder="Write a review (optional)">
+            <div class="row"><button class="btn primary" data-act="approve">Approve &amp; pay ${fmt(o.price)}</button><button class="btn" data-act="changes">Ask for changes</button></div>`;
+    } else if (!seller && o.status === "completed" && !o.review) {
+        panel = `<p>Paid and done. How did it go?</p><div class="fv-rate">${starPicker()}</div>
+            <input class="field" id="fv-review" maxlength="500" placeholder="Write a review (optional)">
+            <div class="row"><button class="btn primary" data-act="review">Leave review</button></div>`;
+    } else if (o.status === "completed") {
+        panel = `<p>Completed ${ago(o.completedAt)}. ${seller ? `You got ${pogs(o.price - o.tax)} after Fbay's sales tax.` : ""}</p>${o.review ? `<div>${starRating(o.review.stars, 18)} ${esc(o.review.text)}</div>` : ""}`;
+    } else {
+        panel = `<p>This order is ${esc(o.statusLabel.toLowerCase())}. Nothing was charged.</p>`;
+    }
+    app.view.innerHTML = `<div class="fv-order-page">
+        <div class="panel fv-order-head">
+            <img class="fv-order-pic big" src="${esc(o.image)}" alt="">
+            <div class="fv-order-info">
+                <a class="fv-order-title" href="#/formverr/gig/${o.gigId}">${esc(o.title)}</a>
+                <div class="muted">${seller ? `Buyer: <b>${esc(o.buyer.displayName)}</b>` : `Seller: <a href="#/formverr/user/${o.seller.id}"><b>${esc(o.seller.displayName)}</b></a>`} · ordered ${ago(o.createdAt)}</div>
+            </div>
+            ${statusPill(o)}
+            <span class="fv-price">${fmt(o.price)} <small>pogs</small></span>
+        </div>
+        <div class="fv-steps">${["requested", "active", "delivered", "completed"]
+            .map((s, i, all) => {
+                const at = all.indexOf(o.status === "unpaid" ? "delivered" : o.status);
+                const label = { requested: "Ordered", active: "In progress", delivered: "Delivered", completed: "Paid" }[s];
+                return `<span class="${at >= i ? "on" : ""}${at === i ? " now" : ""}">${label}</span>`;
+            })
+            .join("")}</div>
+        <div class="panel fv-action">${panel}</div>
+        <div class="section-title">Messages</div>
+        <div class="fv-thread">${o.messages.map(messageItem).join("")}</div>
+        ${open ? `<form class="fv-send" id="fv-send"><input class="field" name="text" maxlength="1000" placeholder="Write a message to ${esc(seller ? o.buyer.displayName : o.seller.displayName)}" autocomplete="off"><button class="btn primary" type="submit">Send</button></form>` : ""}
+    </div>`;
+    bindStarPickers(app.view);
+    const post = async (path, body) => {
+        try {
+            await app.api("POST", `/formverr/orders/${o.id}/${path}`, body);
+            sfx.play("success");
+            renderOrder(id);
+        } catch (err) {
+            errorDialog(err);
+        }
+    };
+    const stars = () => Number($(".star-picker")?.dataset.stars) || null;
+    const acts = {
+        accept: () => post("accept"),
+        decline: async () => (await confirm("Decline this order?", "<p>The buyer isn't charged anything.</p>", "Decline", "Back")) && post("decline"),
+        cancel: async () => (await confirm("Cancel this order?", "<p>Nothing has been charged, so nothing needs refunding.</p>", "Cancel order", "Keep it")) && post("cancel"),
+        deliver: () => post("deliver", { text: $("#fv-deliver-text").value, link: $("#fv-deliver-link").value }),
+        unpaid: async () => (await confirm("Report not paid?", "<p>The order gets an unpaid mark on the buyer's Formverr profile. They can still pay it.</p>", "Report", "Back")) && post("unpaid"),
+        review: () => (stars() ? post("review", { stars: stars(), review: $("#fv-review").value }) : errorDialog(new Error("Pick 1 to 5 stars first."))),
+        changes: async () => {
+            let text = "";
+            const r = await dialog({
+                title: "Ask for changes",
+                body: `<p>What should ${esc(o.seller.displayName)} change?</p><textarea class="field" id="fv-changes" rows="4" maxlength="1000"></textarea>`,
+                actions: [
+                    { label: "Cancel", value: null },
+                    { label: "Send", value: "send", primary: true },
+                ],
+                onMount: (el) => (el.querySelector("#fv-changes").oninput = (e) => (text = e.target.value)),
+            });
+            if (r === "send") post("changes", { text });
+        },
+        approve: async () => {
+            const s = stars();
+            const review = $("#fv-review").value;
+            if (!(await confirm(`Pay ${pogs(o.price)}?`, `<p>${esc(o.seller.displayName)} gets <b>${pogs(o.price - o.tax)}</b> and ${pogs(o.tax)} goes to the Fbay pool as sales tax.</p>`, "Approve & pay", "Not yet"))) return;
+            const pin = await pinPad(`Enter your Formbar PIN to pay ${pogs(o.price)}.`);
+            if (!pin) return;
+            const wait = progress("Paying...", "Talking to Formbar. Please don't close this page.");
+            try {
+                await app.api("POST", `/formverr/orders/${o.id}/approve`, { pin, stars: s, review });
+                await wait.finish();
+                sfx.play("success");
+                app.refreshMe().catch(() => {});
+                renderOrder(id);
+                toast("Paid!", "Thanks for using Formverr.");
+            } catch (err) {
+                wait.close();
+                errorDialog(err);
+            }
+        },
+    };
+    app.view.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => acts[b.dataset.act]()));
+    const send = $("#fv-send");
+    if (send)
+        send.onsubmit = (e) => {
+            e.preventDefault();
+            const text = send.text.value.trim();
+            if (text) post("message", { text });
+        };
+    const thread = $(".fv-thread");
+    thread.scrollTop = thread.scrollHeight;
+}
+
+async function renderSeller(id) {
+    const data = await app.api("GET", `/formverr/users/${id}`);
+    const s = data.seller;
+    app.chrome({ title: s.displayName, back: () => (history.length > 1 ? history.back() : (location.hash = "#/formverr")) });
+    app.view.innerHTML = `<div class="panel fv-seller">
+            ${avatar(s.displayName, { large: true, url: s.avatar })}
+            <div><h2 style="margin:0">${esc(s.displayName)}</h2>
+            <div>${s.rating.count ? `${starRating(s.rating.average, 18)} <b>${s.rating.average.toFixed(1)}</b> <span class="muted">(${s.rating.count} review${s.rating.count === 1 ? "" : "s"})</span>` : `<span class="muted">No reviews yet</span>`}</div>
+            <div class="muted">${s.completed} order${s.completed === 1 ? "" : "s"} completed${s.unpaid ? ` · <span style="color:var(--bad)">${s.unpaid} unpaid</span>` : ""} · <a href="#/user/${s.id}">Fbay profile</a></div></div>
+        </div>
+        <div class="section-title">Services</div>
+        ${grid(data.gigs, `${esc(s.displayName)} isn't offering anything right now.`)}
+        <div class="section-title">Reviews</div>
+        ${data.reviews.length ? data.reviews.map(reviewItem).join("") : `<div class="empty">No reviews yet.</div>`}`;
+}
