@@ -1,8 +1,8 @@
-/* Formverr: Fbay's services side. It looks like Fbay: its pages load Fbay's own stylesheet with the
-   purples turned green (fbay.css?site=formverr). This file adds the logo switch and the few things only Formverr has (the service and order pages). */
+/* Formhire: Fbay's services side. It looks like Fbay: its pages load Fbay's own stylesheet with the
+   purples turned green (fbay.css?site=formhire). This file adds the logo switch and the few things only Formhire has (the service and order pages). */
 
 :root {
-    /* Formverr green (Fbay's purple turned to the Color Shop's green). */
+    /* Formhire green (Fbay's purple turned to the Color Shop's green). */
     --fv-yellow: #8fd18a;
     --fv-yellow-light: #c3e8bf;
     --fv-yellow-pale: #ebf7e9;
@@ -90,9 +90,9 @@
     background: #f4f1ea;
 }
 
-/* The splash screen shows the Formverr logo when the page opens on Formverr. */
-:root[data-site="formverr"] .splash .logo {
-    content: url("/img/formverr-logo.svg");
+/* The splash screen shows the Formhire logo when the page opens on Formhire. */
+:root[data-site="formhire"] .splash .logo {
+    content: url("/img/formhire-logo.svg");
 }
 
 /* One service */
@@ -430,7 +430,7 @@
     margin-bottom: 16px;
 }
 
-/* Dark mode for the Formverr screens */
+/* Dark mode for the Formhire screens */
 :root[data-theme="dark"] .fv-msg {
     background: #18231a;
     border-color: #2e4a2c;
@@ -530,7 +530,7 @@ a.tab {
     text-align: left;
 }
 
-/* Formverr is in beta: a badge on its logo and a note on every page. */
+/* Formhire is in beta: a badge on its logo and a note on every page. */
 .beta-badge {
     display: inline-block;
     padding: 2px 8px;
@@ -593,6 +593,6 @@ a.tab {
     margin: 10px 28px 0;
 }
 
-:root:not([data-site="formverr"]) #app > .beta-note {
+:root:not([data-site="formhire"]) #app > .beta-note {
     display: none;
 }

@@ -4,7 +4,7 @@ const { openDatabase } = require("../lib/db");
 const { MockFormbar } = require("./fake-formbar");
 const { Market } = require("../lib/market");
 const { Admin } = require("../lib/admin");
-const { Formverr } = require("../lib/formverr");
+const { Formhire } = require("../lib/formhire");
 const { Moderation, checkText } = require("../lib/moderation");
 
 async function setup() {
@@ -14,7 +14,7 @@ async function setup() {
     const market = new Market({ db, formbar, taxPercent: 10, taxPoolId: 77 });
     const admin = new Admin({ market, formbar, adminIds: [90] });
     const moderation = new Moderation({ market, admin });
-    const fv = new Formverr({ market, formbar, moderation });
+    const fv = new Formhire({ market, formbar, moderation });
     const users = {};
     for (const u of formbar.listDemoUsers()) {
         market.rememberUser(u.id, u.displayName);
@@ -58,7 +58,7 @@ test("people can report each other once, and admins close reports", async () => 
     const { moderation, users } = await setup();
     assert.throws(() => moderation.report(users[4], 4, { reason: "spam" }), /yourself/);
     assert.throws(() => moderation.report(users[4], 5, { reason: "nope" }), /reason/);
-    moderation.report(users[4], 5, { reason: "messages", details: "Rude in chat", place: "Formverr order #1" });
+    moderation.report(users[4], 5, { reason: "messages", details: "Rude in chat", place: "Formhire order #1" });
     assert.throws(() => moderation.report(users[4], 5, { reason: "spam" }), /already reported/);
     let list = moderation.adminList();
     assert.equal(list.open, 1);

@@ -1,10 +1,10 @@
-// Formverr: Fbay's services marketplace. People offer a service (a "gig") and others order it for
+// Formhire: Fbay's services marketplace. People offer a service (a "gig") and others order it for
 // digipogs. Its own look (yellow) and its own logo; the switch in the top bar moves between Fbay and
-// Formverr. Money works like Fbay: nothing is charged until the buyer approves the delivery.
+// Formhire. Money works like Fbay: nothing is charged until the buyer approves the delivery.
 import * as sfx from "./sfx.js";
 import { esc, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
 
-/** Filled in by setupFormverr() with app.js helpers (api, chrome, state...). */
+/** Filled in by setupFormhire() with app.js helpers (api, chrome, state...). */
 let app = null;
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -14,59 +14,59 @@ const CATEGORY_SYMBOLS = { games: "game", art: "pencil", sprites: "gem", coding:
 /** Ideas shown on the empty "Offer a Service" form. */
 const IDEAS = ["I will draw your profile picture", "I will add a level to your Formbar game", "I will fix bugs in your Formbar game", "I will draw sprites for your game", "I will make music for your game", "I will draw your OC"];
 
-/** Formverr is new: it says BETA on its logo and on every page. */
-const BETA_BADGE = `<span class="beta-badge" title="Formverr is in beta">Beta</span>`;
-const BETA_NOTE = `<div class="beta-note">${BETA_BADGE}<span><b>Formverr is in beta.</b> It's new, so things might change or break. Found a problem? Tell an Fbay admin.</span></div>`;
+/** Formhire is new: it says BETA on its logo and on every page. */
+const BETA_BADGE = `<span class="beta-badge" title="Formhire is in beta">Beta</span>`;
+const BETA_NOTE = `<div class="beta-note">${BETA_BADGE}<span><b>Formhire is in beta.</b> It's new, so things might change or break. Found a problem? Tell an Fbay admin.</span></div>`;
 
-/** Menu for the Formverr side of the top bar. */
-export const FORMVERR_NAV = [
-    { href: "#/formverr", label: "Home", match: [""] },
-    { href: "#/formverr/browse", label: "Browse", match: ["browse", "gig", "user"] },
-    { href: "#/formverr/new", label: "Offer a Service", match: ["new", "edit"], signedIn: true },
-    { href: "#/formverr/orders", label: "My Formverr", match: ["orders", "order"], signedIn: true },
+/** Menu for the Formhire side of the top bar. */
+export const FORMHIRE_NAV = [
+    { href: "#/formhire", label: "Home", match: [""] },
+    { href: "#/formhire/browse", label: "Browse", match: ["browse", "gig", "user"] },
+    { href: "#/formhire/new", label: "Offer a Service", match: ["new", "edit"], signedIn: true },
+    { href: "#/formhire/orders", label: "My Formhire", match: ["orders", "order"], signedIn: true },
 ];
 
 /**
  * @param {Object} helpers - From app.js: api, chrome, state, view, requireLogin, refreshMe,
  *   loadDesigns, mountDesignPicker, spinner, mascotRig.
  */
-export function setupFormverr(helpers) {
+export function setupFormhire(helpers) {
     app = helpers;
-    // The beta note sits above every Formverr page (hidden on Fbay by formverr.css).
+    // The beta note sits above every Formhire page (hidden on Fbay by formhire.css).
     app.view.insertAdjacentHTML("beforebegin", BETA_NOTE);
 }
 
 /* Which site is showing */
 
-const LAST_KEY = "formverr.lastHash";
+const LAST_KEY = "formhire.lastHash";
 
 /**
- * Show Fbay or Formverr: the logo, the colors (Formverr loads Fbay's stylesheet turned gold, plus
- * formverr.css on top) and the switch in the top bar.
- * @param {"fbay"|"formverr"} site
+ * Show Fbay or Formhire: the logo, the colors (Formhire loads Fbay's stylesheet turned gold, plus
+ * formhire.css on top) and the switch in the top bar.
+ * @param {"fbay"|"formhire"} site
  */
 export function setSite(site) {
     const root = document.documentElement;
-    if (site === "formverr") sessionStorage.setItem(LAST_KEY, location.hash);
+    if (site === "formhire") sessionStorage.setItem(LAST_KEY, location.hash);
     else sessionStorage.setItem(`${LAST_KEY}.fbay`, location.hash || "#/");
     if (root.dataset.site === site) return;
     root.dataset.site = site;
-    $("#css-fbay").media = site === "formverr" ? "not all" : "all";
-    $("#css-formverr-base").media = site === "formverr" ? "all" : "not all";
+    $("#css-fbay").media = site === "formhire" ? "not all" : "all";
+    $("#css-formhire-base").media = site === "formhire" ? "all" : "not all";
     drawSiteSwitch();
 }
 
 /** The two logos in the top-left corner. The one showing is big; tap the other to switch. */
 export function drawSiteSwitch() {
-    const site = document.documentElement.dataset.site === "formverr" ? "formverr" : "fbay";
+    const site = document.documentElement.dataset.site === "formhire" ? "formhire" : "fbay";
     const fbayBack = sessionStorage.getItem(`${LAST_KEY}.fbay`) || "#/";
-    const formverrBack = sessionStorage.getItem(LAST_KEY) || "#/formverr";
+    const formhireBack = sessionStorage.getItem(LAST_KEY) || "#/formhire";
     const btn = (key, href, label, src) =>
-        `<a class="site-logo ${key}${site === key ? " current" : ""}" href="${site === key ? (key === "fbay" ? "#/" : "#/formverr") : href}" data-sfx="${site === key ? "homeClose" : "select"}"
-            title="${site === key ? `${label} home` : `Switch to ${label}`}"${site === key ? ' aria-current="true"' : ""}><img src="${src}" alt="${label}">${key === "formverr" ? BETA_BADGE : ""}</a>`;
+        `<a class="site-logo ${key}${site === key ? " current" : ""}" href="${site === key ? (key === "fbay" ? "#/" : "#/formhire") : href}" data-sfx="${site === key ? "homeClose" : "select"}"
+            title="${site === key ? `${label} home` : `Switch to ${label}`}"${site === key ? ' aria-current="true"' : ""}><img src="${src}" alt="${label}">${key === "formhire" ? BETA_BADGE : ""}</a>`;
     $("#site-switch").innerHTML =
-        btn("fbay", fbayBack.startsWith("#/formverr") ? "#/" : fbayBack, "Fbay", "/img/fbay-logo.svg") +
-        btn("formverr", formverrBack.startsWith("#/formverr") ? formverrBack : "#/formverr", "Formverr", "/img/formverr-logo.svg");
+        btn("fbay", fbayBack.startsWith("#/formhire") ? "#/" : fbayBack, "Fbay", "/img/fbay-logo.svg") +
+        btn("formhire", formhireBack.startsWith("#/formhire") ? formhireBack : "#/formhire", "Formhire", "/img/formhire-logo.svg");
 }
 
 /* Bits */
@@ -74,7 +74,7 @@ export function drawSiteSwitch() {
 /** A service, drawn like an Fbay listing card. */
 function gigCard(g) {
     const rating = g.rating.count ? feedbackBadge(g.rating) : `<span class="muted">New</span>`;
-    return `<a class="card hoverable listing-card" href="#/formverr/gig/${g.id}">
+    return `<a class="card hoverable listing-card" href="#/formhire/gig/${g.id}">
         ${art({ name: g.title, image: g.image })}
         <div class="info">
             <div class="title">${esc(g.title)}</div>
@@ -88,7 +88,7 @@ function gigCard(g) {
 }
 
 /** Small tile for the home screen, like Fbay's. */
-const miniGig = (g) => `<a class="card hoverable mini-card" href="#/formverr/gig/${g.id}">${art({ name: g.title, image: g.image })}<div class="t">${esc(g.title)}</div><div class="p">${fmt(g.price)} Digipogs</div></a>`;
+const miniGig = (g) => `<a class="card hoverable mini-card" href="#/formhire/gig/${g.id}">${art({ name: g.title, image: g.image })}<div class="t">${esc(g.title)}</div><div class="p">${fmt(g.price)} Digipogs</div></a>`;
 
 const grid = (gigs, empty) => (gigs.length ? `<div class="listing-list">${gigs.map(gigCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
 
@@ -108,7 +108,7 @@ function orderRow(o) {
     if (o.status === "active" && o.dueAt) when = `due in <span class="countdown" data-ends="${esc(o.dueAt)}">${timeLeft(o.dueAt)}</span>`;
     if (o.status === "delivered" && o.payBy) when = `delivered ${ago(o.deliveredAt)}`;
     const todo = (o.role === "seller" && ["requested", "active"].includes(o.status)) || (o.role === "buyer" && ["delivered", "unpaid"].includes(o.status));
-    return `<a class="card hoverable fv-order${todo ? " todo" : ""}" href="#/formverr/order/${o.id}">
+    return `<a class="card hoverable fv-order${todo ? " todo" : ""}" href="#/formhire/order/${o.id}">
         <img class="fv-order-pic" src="${esc(o.image)}" alt="">
         <div class="fv-order-info"><div class="fv-order-title">${esc(o.title)}</div><div class="muted">${who} · ${when}</div></div>
         ${statusPill(o)}
@@ -119,7 +119,7 @@ function orderRow(o) {
 function reviewItem(r) {
     return `<div class="fv-review">
         <div class="row" style="gap:8px;align-items:center">${avatar(r.buyer.displayName, { small: true })}<b>${esc(r.buyer.displayName)}</b>${starRating(r.stars, 14)}<span class="muted">${ago(r.createdAt)}</span></div>
-        ${r.gigTitle ? `<div class="muted" style="font-size:13px">on <a href="#/formverr/gig/${r.gigId}">${esc(r.gigTitle)}</a></div>` : ""}
+        ${r.gigTitle ? `<div class="muted" style="font-size:13px">on <a href="#/formhire/gig/${r.gigId}">${esc(r.gigTitle)}</a></div>` : ""}
         ${r.text ? `<p>${esc(r.text)}</p>` : ""}
     </div>`;
 }
@@ -127,7 +127,7 @@ function reviewItem(r) {
 /**
  * Report someone to the admins: pick a reason, add details.
  * @param {{id: number, displayName: string}} user
- * @param {string} place - Where they did it, such as "Formverr order #3".
+ * @param {string} place - Where they did it, such as "Formhire order #3".
  */
 export async function reportUserFlow(user, place = "") {
     if (!app.requireLogin()) return;
@@ -164,11 +164,11 @@ export async function reportUserFlow(user, place = "") {
     }
 }
 
-/** Formverr's guide, the same kind as Fbay's "How Fbay works" (the top bar's ? button opens it on Formverr). */
-export function showFormverrGuide() {
+/** Formhire's guide, the same kind as Fbay's "How Fbay works" (the top bar's ? button opens it on Formhire). */
+export function showFormhireGuide() {
     const c = app.state.config || {};
     return dialog({
-        title: "How Formverr works",
+        title: "How Formhire works",
         left: true,
         body: `<ul class="help-list">
             <li><b>Services</b>: people offer to work on your Formbar games, draw you things, make sprites, code or music, for digipogs. Each service has a price and a delivery time.</li>
@@ -182,38 +182,38 @@ export function showFormverrGuide() {
             <li><b>Rate the seller</b> when you pay, so others know who to trust.</li>
             <li><b>Keep it friendly.</b> Messages are checked. Anything inappropriate isn't sent, and the sender is banned from Fbay for 2 hours. Phone numbers and email addresses can't be sent either.</li>
             <li>Someone being rude or not doing the work? Use <b>Report</b> on their profile, service or order and the Fbay admins will look at it.</li>
-            <li>Check <b>My Formverr</b> for everything you're buying and selling, and use <b>Offer a Service</b> to start earning.</li>
+            <li>Check <b>My Formhire</b> for everything you're buying and selling, and use <b>Offer a Service</b> to start earning.</li>
         </ul>`,
     });
 }
 
-const WELCOMED_KEY = "formverr.welcomed";
+const WELCOMED_KEY = "formhire.welcomed";
 
-/** The first time someone opens Formverr: welcome them and warn them it's in beta. */
+/** The first time someone opens Formhire: welcome them and warn them it's in beta. */
 async function welcomeOnce() {
     if (localStorage.getItem(WELCOMED_KEY)) return;
     localStorage.setItem(WELCOMED_KEY, "1");
     const pick = await dialog({
-        title: "Welcome to Formverr!",
+        title: "Welcome to Formhire!",
         body: `<p>${BETA_BADGE}</p>
-            <p><b>Formverr is in beta testing, so be warned!</b> Things might change, break or get reset while we work on it.</p>
+            <p><b>Formhire is in beta testing, so be warned!</b> Things might change, break or get reset while we work on it.</p>
             <p>Here people work on your Formbar games, draw you stuff and more, for digipogs.</p>`,
         actions: [
             { label: "How It Works", value: "guide" },
             { label: "Let's Go!", value: true, primary: true },
         ],
     });
-    if (pick === "guide") showFormverrGuide();
+    if (pick === "guide") showFormhireGuide();
 }
 
 /* Pages */
 
 /**
- * Draw a Formverr page.
- * @param {string[]} parts - The hash path after "formverr".
+ * Draw a Formhire page.
+ * @param {string[]} parts - The hash path after "formhire".
  * @param {URLSearchParams} params
  */
-export async function renderFormverr(parts, params) {
+export async function renderFormhire(parts, params) {
     await app.loadDesigns().catch(() => null);
     await drawPage(parts, params);
     welcomeOnce();
@@ -229,19 +229,19 @@ async function drawPage(parts, params) {
     if (page === "orders") return renderOrders(params.get("tab") || "buying");
     if (page === "order") return renderOrder(Number(parts[1]));
     if (page === "user") return renderSeller(Number(parts[1]));
-    throw Object.assign(new Error("There's no Formverr page at this address."), { status: 404 });
+    throw Object.assign(new Error("There's no Formhire page at this address."), { status: 404 });
 }
 
 async function renderHome() {
     app.chrome({ title: "Home", back: null, header: false });
     const user = app.state.user;
-    const data = await app.api("GET", "/formverr/gigs?sort=new");
+    const data = await app.api("GET", "/formhire/gigs?sort=new");
     // The same main menu as Fbay's home, for services.
-    const tile = (key, tip) => `<a class="wii-tile" href="#/formverr/browse?category=${key}" data-sfx="select"><span class="wii-tip">${tip}</span><span class="wii-tile-icon">${categoryIcon(key)}</span>${esc(data.categories[key])}</a>`;
+    const tile = (key, tip) => `<a class="wii-tile" href="#/formhire/browse?category=${key}" data-sfx="select"><span class="wii-tip">${tip}</span><span class="wii-tile-icon">${categoryIcon(key)}</span>${esc(data.categories[key])}</a>`;
     app.view.innerHTML = `<div class="home">
         <div class="wii-menu">
             <div class="wii-menu-head">
-                <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/formverr-logo.svg" alt="formverr"><span>Services</span>${BETA_BADGE}</h1>
+                <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/formhire-logo.svg" alt="formhire"><span>Services</span>${BETA_BADGE}</h1>
                 <span class="wii-menu-hello">${user ? `Welcome back, ${esc(user.displayName)}!` : "Get your games worked on and art drawn for you"}</span>
             </div>
             <div class="wii-tiles">
@@ -249,10 +249,10 @@ async function renderHome() {
                 ${tile("art", "Drawings, avatars, logos")}
                 ${tile("sprites", "Characters, items, tiles")}
             </div>
-            <a class="wii-wide" href="#/formverr/browse" data-sfx="select">Browse Services</a>
+            <a class="wii-wide" href="#/formhire/browse" data-sfx="select">Browse Services</a>
             <div class="wii-pills">
-                <a class="wii-pill-btn" href="#/formverr/orders">My Formverr</a>
-                <a class="wii-pill-btn" href="#/formverr/new">Offer a Service</a>
+                <a class="wii-pill-btn" href="#/formhire/orders">My Formhire</a>
+                <a class="wii-pill-btn" href="#/formhire/new">Offer a Service</a>
                 <a class="wii-pill-btn" href="#/settings">Settings</a>
             </div>
             <div class="wii-menu-foot">
@@ -263,20 +263,20 @@ async function renderHome() {
         </div>
         ${data.gigs.length ? `<div class="ending-strip"><div class="section-title">New Services</div><div class="mini-grid">${data.gigs.slice(0, 4).map(miniGig).join("")}</div></div>` : ""}
     </div>`;
-    $("#fv-guide").onclick = showFormverrGuide;
+    $("#fv-guide").onclick = showFormhireGuide;
 }
 
 async function renderBrowse(params) {
     const q = params.get("q") || "";
     const category = params.get("category") || "";
     const sort = params.get("sort") || "new";
-    const data = await app.api("GET", `/formverr/gigs?${new URLSearchParams({ q, category, sort })}`);
+    const data = await app.api("GET", `/formhire/gigs?${new URLSearchParams({ q, category, sort })}`);
     const title = category ? data.categories[category] || "Browse" : q ? `"${q}"` : "All Services";
-    app.chrome({ title, back: "#/formverr", backLabel: "Home" });
-    const link = (over) => `#/formverr/browse?${new URLSearchParams(Object.fromEntries(Object.entries({ q, category, sort, ...over }).filter(([, v]) => v)))}`;
+    app.chrome({ title, back: "#/formhire", backLabel: "Home" });
+    const link = (over) => `#/formhire/browse?${new URLSearchParams(Object.fromEntries(Object.entries({ q, category, sort, ...over }).filter(([, v]) => v)))}`;
     app.view.innerHTML = `<div class="filters">
             <form class="search-box" id="fv-search" role="search">
-                <input class="field search" name="q" type="search" value="${esc(q)}" placeholder="Search Formverr..." aria-label="Search services">
+                <input class="field search" name="q" type="search" value="${esc(q)}" placeholder="Search Formhire..." aria-label="Search services">
                 <button class="btn search-btn" type="submit" data-sfx="select">${icon("search", { size: 22 })}<span>Search</span></button>
             </form>
             <select class="field" name="category" form="fv-search"><option value="">All categories</option>${Object.entries(data.categories)
@@ -286,7 +286,7 @@ async function renderBrowse(params) {
                 .map(([k, l]) => `<option value="${k}"${k === sort ? " selected" : ""}>${l}</option>`)
                 .join("")}</select>
         </div>
-        ${grid(data.gigs, `Nothing here yet.${app.state.user ? `<br><a href="#/formverr/new">Offer this service yourself</a>` : ""}`)}`;
+        ${grid(data.gigs, `Nothing here yet.${app.state.user ? `<br><a href="#/formhire/new">Offer this service yourself</a>` : ""}`)}`;
     const form = $("#fv-search");
     form.onsubmit = (e) => {
         e.preventDefault();
@@ -297,14 +297,14 @@ async function renderBrowse(params) {
 }
 
 async function renderGig(id) {
-    const data = await app.api("GET", `/formverr/gigs/${id}`);
+    const data = await app.api("GET", `/formhire/gigs/${id}`);
     const g = data.gig;
     const s = data.seller;
     const me = app.state.user;
-    app.chrome({ title: g.title, back: () => (history.length > 1 ? history.back() : (location.hash = "#/formverr/browse")) });
+    app.chrome({ title: g.title, back: () => (history.length > 1 ? history.back() : (location.hash = "#/formhire/browse")) });
     let action;
     if (data.mine) {
-        action = `<a class="btn wide" href="#/formverr/gig/${g.id}/edit">Edit service</a>
+        action = `<a class="btn wide" href="#/formhire/gig/${g.id}/edit">Edit service</a>
             <button class="btn wide" id="fv-pause">${g.status === "paused" ? "Start taking orders again" : "Pause new orders"}</button>
             <button class="btn wide danger" id="fv-remove">Remove service</button>`;
     } else if (!me) {
@@ -315,8 +315,8 @@ async function renderGig(id) {
     if (me && !data.mine) action += `<button class="btn small fv-report" id="fv-report">${icon("warning", { size: 16 })} Report seller</button>`;
     app.view.innerHTML = `<div class="fv-gig">
         <div class="fv-gig-main">
-            <div class="fv-gig-cat"><a href="#/formverr/browse?category=${esc(g.category)}">${esc(g.categoryLabel)}</a></div>
-            <a class="fv-gig-seller" href="#/formverr/user/${s.id}">${avatar(s.displayName, { url: s.avatar })}<span><b>${esc(s.displayName)}</b><br>${s.rating.count ? `${starRating(s.rating.average, 13)} ${s.rating.average.toFixed(1)} <span class="muted">(${s.rating.count})</span>` : `<span class="muted">No reviews yet</span>`}</span></a>
+            <div class="fv-gig-cat"><a href="#/formhire/browse?category=${esc(g.category)}">${esc(g.categoryLabel)}</a></div>
+            <a class="fv-gig-seller" href="#/formhire/user/${s.id}">${avatar(s.displayName, { url: s.avatar })}<span><b>${esc(s.displayName)}</b><br>${s.rating.count ? `${starRating(s.rating.average, 13)} ${s.rating.average.toFixed(1)} <span class="muted">(${s.rating.count})</span>` : `<span class="muted">No reviews yet</span>`}</span></a>
             <div class="fv-gig-pic"><img src="${esc(g.image)}" alt=""></div>
             <div class="section-title">About this service</div>
             <div class="panel fv-desc">${esc(g.description)}</div>
@@ -338,11 +338,11 @@ async function renderGig(id) {
         ${data.moreFromSeller.length ? `<div class="fv-more"><div class="section-title">More from ${esc(s.displayName)}</div>${grid(data.moreFromSeller, "")}</div>` : ""}
     </div>`;
     $("#fv-order") && ($("#fv-order").onclick = () => orderFlow(g));
-    $("#fv-report") && ($("#fv-report").onclick = () => reportUserFlow(s, `Formverr service #${g.id}`));
+    $("#fv-report") && ($("#fv-report").onclick = () => reportUserFlow(s, `Formhire service #${g.id}`));
     $("#fv-pause") &&
         ($("#fv-pause").onclick = async () => {
             try {
-                await app.api("POST", `/formverr/gigs/${g.id}/status`, { status: g.status === "paused" ? "active" : "paused" });
+                await app.api("POST", `/formhire/gigs/${g.id}/status`, { status: g.status === "paused" ? "active" : "paused" });
                 sfx.play("success");
                 renderGig(id);
             } catch (err) {
@@ -351,10 +351,10 @@ async function renderGig(id) {
         });
     $("#fv-remove") &&
         ($("#fv-remove").onclick = async () => {
-            if (!(await confirm("Remove this service?", "<p>It won't show on Formverr anymore. Orders already placed carry on.</p>", "Remove", "Keep it"))) return;
+            if (!(await confirm("Remove this service?", "<p>It won't show on Formhire anymore. Orders already placed carry on.</p>", "Remove", "Keep it"))) return;
             try {
-                await app.api("POST", `/formverr/gigs/${g.id}/status`, { status: "removed" });
-                location.hash = "#/formverr/orders?tab=services";
+                await app.api("POST", `/formhire/gigs/${g.id}/status`, { status: "removed" });
+                location.hash = "#/formhire/orders?tab=services";
             } catch (err) {
                 errorDialog(err);
             }
@@ -381,10 +381,10 @@ async function orderFlow(g) {
     if (!pin) return;
     const wait = progress("Placing your order...", "Checking with Formbar.");
     try {
-        const { order } = await app.api("POST", `/formverr/gigs/${g.id}/order`, { requirements, pin });
+        const { order } = await app.api("POST", `/formhire/gigs/${g.id}/order`, { requirements, pin });
         await wait.finish();
         sfx.play("success");
-        location.hash = `#/formverr/order/${order.id}`;
+        location.hash = `#/formhire/order/${order.id}`;
         toast("Order placed!", `${g.seller.displayName} will see it now.`);
     } catch (err) {
         wait.close();
@@ -395,11 +395,11 @@ async function orderFlow(g) {
 async function renderGigForm(id) {
     if (!app.requireLogin()) return;
     const editing = Boolean(id);
-    const g = editing ? (await app.api("GET", `/formverr/gigs/${id}`)).gig : null;
-    const cats = (await app.api("GET", "/formverr/gigs?category=none")).categories;
+    const g = editing ? (await app.api("GET", `/formhire/gigs/${id}`)).gig : null;
+    const cats = (await app.api("GET", "/formhire/gigs?category=none")).categories;
     app.chrome({
         title: editing ? "Edit Service" : "Offer a Service",
-        back: editing ? `#/formverr/gig/${id}` : "#/formverr",
+        back: editing ? `#/formhire/gig/${id}` : "#/formhire",
         right: `<button class="btn primary" id="fv-save">${editing ? "Save" : "Post Service"}</button>`,
     });
     const idea = IDEAS[Math.floor(Math.random() * IDEAS.length)];
@@ -426,10 +426,10 @@ async function renderGigForm(id) {
         const f = Object.fromEntries(new FormData(form));
         try {
             const body = { ...f, price: Number(f.price), deliveryDays: Number(f.deliveryDays), picture };
-            const { gig } = await app.api(editing ? "PUT" : "POST", editing ? `/formverr/gigs/${id}` : "/formverr/gigs", body);
+            const { gig } = await app.api(editing ? "PUT" : "POST", editing ? `/formhire/gigs/${id}` : "/formhire/gigs", body);
             sfx.play("success");
             toast(editing ? "Saved!" : "Your service is up!", editing ? "" : "People can order it now.");
-            location.hash = `#/formverr/gig/${gig.id}`;
+            location.hash = `#/formhire/gig/${gig.id}`;
         } catch (err) {
             errorDialog(err);
         }
@@ -438,8 +438,8 @@ async function renderGigForm(id) {
 
 async function renderOrders(tab) {
     if (!app.requireLogin()) return;
-    const data = await app.api("GET", "/formverr/orders");
-    app.chrome({ title: "My Formverr", back: null, right: `<a class="btn primary" href="#/formverr/new">Offer a Service</a>` });
+    const data = await app.api("GET", "/formhire/orders");
+    app.chrome({ title: "My Formhire", back: null, right: `<a class="btn primary" href="#/formhire/new">Offer a Service</a>` });
     const tabs = {
         buying: `Buying${data.todo.buyer ? ` (${data.todo.buyer} to approve)` : ""}`,
         selling: `Selling${data.todo.seller ? ` (${data.todo.seller} to do)` : ""}`,
@@ -449,12 +449,12 @@ async function renderOrders(tab) {
     if (tab === "selling") {
         body = data.selling.length ? data.selling.map(orderRow).join("") : `<div class="empty"><span class="ico">${icon("inbox", { size: 44 })}</span>No orders yet. Orders for your services show up here.</div>`;
     } else if (tab === "services") {
-        body = grid(data.gigs, `You aren't offering anything yet.<br><a href="#/formverr/new">Offer a service</a>`);
+        body = grid(data.gigs, `You aren't offering anything yet.<br><a href="#/formhire/new">Offer a service</a>`);
     } else {
-        body = data.buying.length ? data.buying.map(orderRow).join("") : `<div class="empty"><span class="ico">${icon("cart", { size: 44 })}</span>You haven't ordered anything yet.<br><a href="#/formverr/browse">Find a service</a></div>`;
+        body = data.buying.length ? data.buying.map(orderRow).join("") : `<div class="empty"><span class="ico">${icon("cart", { size: 44 })}</span>You haven't ordered anything yet.<br><a href="#/formhire/browse">Find a service</a></div>`;
     }
     app.view.innerHTML = `<div class="tabs">${Object.entries(tabs)
-        .map(([k, l]) => `<a class="tab${k === tab ? " active" : ""}" href="#/formverr/orders?tab=${k}">${esc(l)}</a>`)
+        .map(([k, l]) => `<a class="tab${k === tab ? " active" : ""}" href="#/formhire/orders?tab=${k}">${esc(l)}</a>`)
         .join("")}</div><div class="fv-orders">${body}</div>`;
 }
 
@@ -470,9 +470,9 @@ function messageItem(m) {
 
 async function renderOrder(id) {
     if (!app.requireLogin()) return;
-    const { order: o } = await app.api("GET", `/formverr/orders/${id}`);
+    const { order: o } = await app.api("GET", `/formhire/orders/${id}`);
     const seller = o.role === "seller";
-    app.chrome({ title: `Order #${o.id}`, back: `#/formverr/orders?tab=${seller ? "selling" : "buying"}`, backLabel: "My Formverr" });
+    app.chrome({ title: `Order #${o.id}`, back: `#/formhire/orders?tab=${seller ? "selling" : "buying"}`, backLabel: "My Formhire" });
     const open = !["cancelled", "declined"].includes(o.status);
     let panel = "";
     if (seller && o.status === "requested") {
@@ -507,8 +507,8 @@ async function renderOrder(id) {
         <div class="panel fv-order-head">
             <img class="fv-order-pic big" src="${esc(o.image)}" alt="">
             <div class="fv-order-info">
-                <a class="fv-order-title" href="#/formverr/gig/${o.gigId}">${esc(o.title)}</a>
-                <div class="muted">${seller ? `Buyer: <b>${esc(o.buyer.displayName)}</b>` : `Seller: <a href="#/formverr/user/${o.seller.id}"><b>${esc(o.seller.displayName)}</b></a>`} · ordered ${ago(o.createdAt)}</div>
+                <a class="fv-order-title" href="#/formhire/gig/${o.gigId}">${esc(o.title)}</a>
+                <div class="muted">${seller ? `Buyer: <b>${esc(o.buyer.displayName)}</b>` : `Seller: <a href="#/formhire/user/${o.seller.id}"><b>${esc(o.seller.displayName)}</b></a>`} · ordered ${ago(o.createdAt)}</div>
             </div>
             ${statusPill(o)}
             <span class="fv-price">${fmt(o.price)} <small>Digipogs</small></span>
@@ -529,7 +529,7 @@ async function renderOrder(id) {
     bindStarPickers(app.view);
     const post = async (path, body) => {
         try {
-            await app.api("POST", `/formverr/orders/${o.id}/${path}`, body);
+            await app.api("POST", `/formhire/orders/${o.id}/${path}`, body);
             sfx.play("success");
             renderOrder(id);
         } catch (err) {
@@ -544,7 +544,7 @@ async function renderOrder(id) {
         decline: async () => (await confirm("Decline this order?", "<p>The buyer isn't charged anything.</p>", "Decline", "Back")) && post("decline"),
         cancel: async () => (await confirm("Cancel this order?", "<p>Nothing has been charged, so nothing needs refunding.</p>", "Cancel order", "Keep it")) && post("cancel"),
         deliver: () => post("deliver", { text: $("#fv-deliver-text").value, link: $("#fv-deliver-link").value }),
-        unpaid: async () => (await confirm("Report not paid?", "<p>The order gets an unpaid mark on the buyer's Formverr profile. They can still pay it.</p>", "Report", "Back")) && post("unpaid"),
+        unpaid: async () => (await confirm("Report not paid?", "<p>The order gets an unpaid mark on the buyer's Formhire profile. They can still pay it.</p>", "Report", "Back")) && post("unpaid"),
         review: () => (stars() ? post("review", { stars: stars(), review: $("#fv-review").value }) : errorDialog(new Error("Pick 1 to 5 stars first."))),
         changes: async () => {
             let text = "";
@@ -567,12 +567,12 @@ async function renderOrder(id) {
             if (!pin) return;
             const wait = progress("Paying...", "Talking to Formbar. Please don't close this page.");
             try {
-                await app.api("POST", `/formverr/orders/${o.id}/approve`, { pin, stars: s, review });
+                await app.api("POST", `/formhire/orders/${o.id}/approve`, { pin, stars: s, review });
                 await wait.finish();
                 sfx.play("success");
                 app.refreshMe().catch(() => {});
                 renderOrder(id);
-                toast("Paid!", "Thanks for using Formverr.");
+                toast("Paid!", "Thanks for using Formhire.");
             } catch (err) {
                 wait.close();
                 errorDialog(err);
@@ -580,7 +580,7 @@ async function renderOrder(id) {
         },
     };
     app.view.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => acts[b.dataset.act]()));
-    $("#fv-report").onclick = () => reportUserFlow(seller ? o.buyer : o.seller, `Formverr order #${o.id}`);
+    $("#fv-report").onclick = () => reportUserFlow(seller ? o.buyer : o.seller, `Formhire order #${o.id}`);
     const send = $("#fv-send");
     if (send)
         send.onsubmit = (e) => {
@@ -593,9 +593,9 @@ async function renderOrder(id) {
 }
 
 async function renderSeller(id) {
-    const data = await app.api("GET", `/formverr/users/${id}`);
+    const data = await app.api("GET", `/formhire/users/${id}`);
     const s = data.seller;
-    app.chrome({ title: s.displayName, back: () => (history.length > 1 ? history.back() : (location.hash = "#/formverr")) });
+    app.chrome({ title: s.displayName, back: () => (history.length > 1 ? history.back() : (location.hash = "#/formhire")) });
     app.view.innerHTML = `<div class="panel fv-seller">
             ${avatar(s.displayName, { large: true, url: s.avatar })}
             <div><h2 style="margin:0">${esc(s.displayName)}</h2>
@@ -607,5 +607,5 @@ async function renderSeller(id) {
         ${grid(data.gigs, `${esc(s.displayName)} isn't offering anything right now.`)}
         <div class="section-title">Reviews</div>
         ${data.reviews.length ? data.reviews.map(reviewItem).join("") : `<div class="empty">No reviews yet.</div>`}`;
-    $("#fv-report") && ($("#fv-report").onclick = () => reportUserFlow(s, "Formverr profile"));
+    $("#fv-report") && ($("#fv-report").onclick = () => reportUserFlow(s, "Formhire profile"));
 }

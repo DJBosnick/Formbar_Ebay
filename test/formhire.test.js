@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { openDatabase } = require("../lib/db");
 const { MockFormbar } = require("./fake-formbar");
 const { Market } = require("../lib/market");
-const { Formverr } = require("../lib/formverr");
+const { Formhire } = require("../lib/formhire");
 
 const POOL = 77;
 
@@ -12,7 +12,7 @@ async function setup() {
     const formbar = new MockFormbar(db);
     await formbar.init();
     const market = new Market({ db, formbar, taxPercent: 10, taxPoolId: POOL, paymentHours: 24 });
-    const fv = new Formverr({ market, formbar });
+    const fv = new Formhire({ market, formbar });
     const users = {};
     for (const u of formbar.listDemoUsers()) {
         market.rememberUser(u.id, u.displayName);
@@ -93,7 +93,7 @@ test("cancelling, declining and reporting an unpaid buyer", async () => {
     await fv.deliver(users[4], c.id, { text: "here" });
     assert.throws(() => fv.cancel(users[5], c.id), /hasn't been delivered/);
     assert.throws(() => fv.reportUnpaid(users[4], c.id), /still has time/);
-    db.prepare("UPDATE formverr_orders SET pay_by = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), c.id);
+    db.prepare("UPDATE formhire_orders SET pay_by = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), c.id);
     assert.equal(fv.order(users[4], c.id).canReportUnpaid, true);
     assert.equal(fv.reportUnpaid(users[4], c.id).status, "unpaid");
     assert.equal(fv.profile(5).seller.unpaid, 1);

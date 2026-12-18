@@ -4,7 +4,7 @@ import { getSettings, updateSettings } from "./settings.js";
 import { preloadFiles } from "./preload.js";
 import { mascotHTML, mountMascots, startBuddy, mascotReact, MascotRig } from "./mascot.js";
 import { applyColors } from "./colors.js";
-import { setupFormverr, renderFormverr, setSite, drawSiteSwitch, FORMVERR_NAV, reportUserFlow, showFormverrGuide } from "./formverr.js";
+import { setupFormhire, renderFormhire, setSite, drawSiteSwitch, FORMHIRE_NAV, reportUserFlow, showFormhireGuide } from "./formhire.js";
 import { esc, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -129,16 +129,16 @@ const NAV = [
 /** Draw the main menu with the current section highlighted. */
 function renderNav() {
     const [first, second] = (location.hash || "#/").slice(2).split("?")[0].split("/");
-    // Formverr has its own menu; its sections are the part after "formverr/".
-    const formverr = first === "formverr";
-    const section = formverr ? second || "" : first.split(/[/?]/)[0];
-    const menu = formverr ? FORMVERR_NAV : NAV;
+    // Formhire has its own menu; its sections are the part after "formhire/".
+    const formhire = first === "formhire";
+    const section = formhire ? second || "" : first.split(/[/?]/)[0];
+    const menu = formhire ? FORMHIRE_NAV : NAV;
     const links = menu.filter((n) => (!n.signedIn || state.user) && (!n.admin || state.user?.admin)).map((n) => {
         const badge = n.href === "#/my" && state.toPay ? ` <span class="nav-badge" title="${state.toPay} waiting for you to pay">${state.toPay}</span>` : "";
         return `<a class="navlink${n.match.includes(section) ? " active" : ""}" href="${n.href}"${n.match.includes(section) ? ' aria-current="page"' : ""}>${esc(n.label)}${badge}</a>`;
     });
     // A hidden spot in the gap between Home and Shop, for people hunting for the code.
-    if (!formverr && codeHuntOpen() && NAV[0].href === "#/" && NAV[1].href === "#/shop") links.splice(1, 0, `<span class="between" aria-hidden="true"></span>`);
+    if (!formhire && codeHuntOpen() && NAV[0].href === "#/" && NAV[1].href === "#/shop") links.splice(1, 0, `<span class="between" aria-hidden="true"></span>`);
     if (!state.user && section !== "login") links.push(`<a class="navlink signin" href="#/login">Sign In</a>`);
     $("#mainnav").innerHTML = links.join("");
 }
@@ -157,7 +157,7 @@ function renderNav() {
 function chrome({ title, back = "#/", backLabel = "Back", left = "", right = "", header = true }) {
     $("#page-title").textContent = title;
     document.querySelector(".pagehead").classList.toggle("hidden", !header);
-    document.title = `${title} - ${document.documentElement.dataset.site === "formverr" ? "Formverr" : "Fbay"}`;
+    document.title = `${title} - ${document.documentElement.dataset.site === "formhire" ? "Formhire" : "Fbay"}`;
     const leftEl = $("#bar-left");
     leftEl.innerHTML = (back ? `<button class="btn back" id="bar-back" data-sfx="close"><span aria-hidden="true">‹</span> ${esc(backLabel)}</button>` : "") + left;
     if (back) {
@@ -2925,9 +2925,9 @@ async function render() {
     const parts = path.split("/").filter(Boolean);
     $("#drawer").classList.add("hidden");
     sfx.setMusicTrack(trackForHash());
-    const publicRoutes = ["", "shop", "listing", "user", "login", "settings", "colors", "formverr"];
-    // Formverr pages are yellow with their own logo; the login and settings pages keep the side you came from.
-    if (parts[0] === "formverr") setSite("formverr");
+    const publicRoutes = ["", "shop", "listing", "user", "login", "settings", "colors", "formhire"];
+    // Formhire pages are yellow with their own logo; the login and settings pages keep the side you came from.
+    if (parts[0] === "formhire") setSite("formhire");
     else if (!["login", "settings"].includes(parts[0])) setSite("fbay");
     if (!state.user && !publicRoutes.includes(parts[0] || "")) return requireLogin();
     try {
@@ -2943,7 +2943,7 @@ async function render() {
         else if (parts[0] === "settings") await renderSettings();
         else if (parts[0] === "colors") await renderColorShop();
         else if (parts[0] === "admin") await renderAdmin(parts[1], params);
-        else if (parts[0] === "formverr") await renderFormverr(parts.slice(1), params);
+        else if (parts[0] === "formhire") await renderFormhire(parts.slice(1), params);
         else errorScreen(Object.assign(new Error("There's no page at this address."), { status: 404 }));
     } catch (err) {
         if (err.status === 401) {
@@ -3718,7 +3718,7 @@ $("#btn-notifications").onclick = async () => {
     sfx.play("homeOpen");
     const data = await api("GET", "/notifications");
     drawer.innerHTML = data.notifications.length
-        ? data.notifications.map((n) => `<a class="notif${n.read ? "" : " unread"}" href="${n.listingId ? `#/listing/${n.listingId}` : String(n.type).startsWith("formverr") ? "#/formverr/orders" : "#/my"}">${esc(n.text)}<time>${ago(n.createdAt)}</time></a>`).join("")
+        ? data.notifications.map((n) => `<a class="notif${n.read ? "" : " unread"}" href="${n.listingId ? `#/listing/${n.listingId}` : String(n.type).startsWith("formhire") ? "#/formhire/orders" : "#/my"}">${esc(n.text)}<time>${ago(n.createdAt)}</time></a>`).join("")
         : `<div class="empty" style="padding:24px">No notifications yet.</div>`;
     drawer.classList.remove("hidden");
     if (data.unread) {
@@ -3734,7 +3734,7 @@ document.addEventListener("click", (e) => {
 });
 
 $("#btn-help").onclick = () =>
-    document.documentElement.dataset.site === "formverr" ? showFormverrGuide() : dialog({
+    document.documentElement.dataset.site === "formhire" ? showFormhireGuide() : dialog({
         title: "How Fbay works",
         left: true,
         body: `<ul class="help-list">
@@ -3772,7 +3772,7 @@ const LOADING_TIPS = [
 ];
 
 /** Music for each page (see sfx.js). Pages not listed play the "other" track. */
-const MUSIC_BY_PAGE = { formverr: "shopping", "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
+const MUSIC_BY_PAGE = { formhire: "shopping", "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
 
 /**
  * Which music track belongs to the current screen.
@@ -3891,7 +3891,7 @@ const loader = {
     },
 };
 
-setupFormverr({ api, chrome, state, view, requireLogin, refreshMe, loadDesigns, mountDesignPicker, MascotRig });
+setupFormhire({ api, chrome, state, view, requireLogin, refreshMe, loadDesigns, mountDesignPicker, MascotRig });
 drawSiteSwitch();
 
 async function boot() {
@@ -3913,7 +3913,7 @@ async function boot() {
         startBuddy();
         // Signed in here before but the Formbar sign-in ran out: renew it instead of showing the login page.
         if (!state.user && renewSignIn()) return;
-        if (!state.user && !location.hash.startsWith("#/login") && !location.hash.startsWith("#/shop") && !location.hash.startsWith("#/listing") && !location.hash.startsWith("#/formverr")) {
+        if (!state.user && !location.hash.startsWith("#/login") && !location.hash.startsWith("#/shop") && !location.hash.startsWith("#/listing") && !location.hash.startsWith("#/formhire")) {
             location.hash = "#/login";
         }
         await loader.files("Loading sounds and music...", [...sfx.soundFiles(), sfx.musicFile(trackForHash())], 85);
