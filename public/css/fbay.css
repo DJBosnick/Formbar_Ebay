@@ -2183,11 +2183,7 @@ table.simple th {
     animation: float 3s ease-in-out infinite;
 }
 
-.splash .mascot {
-    width: min(150px, 24vw);
-}
-
-/* Logo with the mascot next to it (home, sign in, loading screen) */
+/* Logo with the mascot next to it (home, sign in) */
 .hero {
     display: flex;
     align-items: center;
