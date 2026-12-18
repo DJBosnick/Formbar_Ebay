@@ -2,6 +2,7 @@
 // digipogs. Its own look (yellow) and its own logo; the switch in the top bar moves between Fbay and
 // Formhire. Money works like Fbay: nothing is charged until the buyer approves the delivery.
 import * as sfx from "./sfx.js";
+import { setupFormhireAdmin, renderFormhireAdmin } from "./formhire-admin.js";
 import { setupRequests, renderRequests, renderRequestForm, renderRequest, requestCard, myRequestsBody, REQUEST_GUIDE } from "./formhire-requests.js";
 import { esc, reviewList, profileHeader, dashHeader, groupedTabs, section, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
 
@@ -28,6 +29,7 @@ export const FORMHIRE_NAV = [
     { href: "#/formhire/requests", label: "Requests", match: ["requests", "request"] },
     { href: "#/formhire/new", label: "Offer a Service", match: ["new", "edit"], signedIn: true },
     { href: "#/formhire/orders", label: "My Formhire", match: ["orders", "order"], signedIn: true },
+    { href: "#/formhire/admin", label: "Admin", match: ["admin"], admin: true },
 ];
 
 /**
@@ -36,6 +38,7 @@ export const FORMHIRE_NAV = [
  */
 export function setupFormhire(helpers) {
     app = helpers;
+    setupFormhireAdmin(helpers);
     setupRequests(helpers, { photoStrip, reportUserFlow, categorySymbols: CATEGORY_SYMBOLS });
     // The beta note sits above every Formhire page (hidden on Fbay by formhire.css).
     app.view.insertAdjacentHTML("beforebegin", BETA_NOTE);
@@ -54,7 +57,7 @@ export function setSite(site) {
     const root = document.documentElement;
     if (site === "formhire") sessionStorage.setItem(LAST_KEY, location.hash);
     else sessionStorage.setItem(`${LAST_KEY}.fbay`, location.hash || "#/");
-    if (root.dataset.site === site) return;
+    if (root.dataset.site === site) return drawSiteSwitch();
     root.dataset.site = site;
     siteTransition(site);
     window.dispatchEvent(new CustomEvent("fbay:site", { detail: { site } }));
@@ -107,9 +110,11 @@ export function drawSiteSwitch() {
     const btn = (key, href, label, src) =>
         `<a class="site-logo ${key}${site === key ? " current" : ""}" href="${site === key ? (key === "fbay" ? "#/" : "#/formhire") : href}" data-sfx="${site === key ? "homeClose" : "select"}"
             title="${site === key ? `${label} home` : `Switch to ${label}`}"${site === key ? ' aria-current="true"' : ""}><img src="${src}" alt="${label}">${key === "formhire" ? BETA_BADGE : ""}</a>`;
-    $("#site-switch").innerHTML =
-        btn("fbay", fbayBack.startsWith("#/formhire") ? "#/" : fbayBack, "Fbay", "/img/fbay-logo.svg") +
-        btn("formhire", formhireBack.startsWith("#/formhire") ? formhireBack : "#/formhire", "Formhire", "/img/formhire-logo.svg");
+    // On an admin panel, the switch goes to the other site's admin panel.
+    const hash = location.hash || "#/";
+    const toFbay = hash.startsWith("#/formhire/admin") ? "#/admin" : fbayBack.startsWith("#/formhire") ? "#/" : fbayBack;
+    const toFormhire = hash.startsWith("#/admin") ? "#/formhire/admin" : formhireBack.startsWith("#/formhire") ? formhireBack : "#/formhire";
+    $("#site-switch").innerHTML = btn("fbay", toFbay, "Fbay", "/img/fbay-logo.svg") + btn("formhire", toFormhire, "Formhire", "/img/formhire-logo.svg");
 }
 
 /* Bits */
@@ -310,6 +315,7 @@ async function drawPage(parts, params) {
     if (page === "order") return renderOrder(Number(parts[1]));
     if (page === "requests") return parts[1] === "new" ? renderRequestForm() : renderRequests(params);
     if (page === "request") return renderRequest(Number(parts[1]));
+    if (page === "admin") return renderFormhireAdmin(parts[1], params);
     if (page === "user") return renderSeller(Number(parts[1]));
     throw Object.assign(new Error("There's no Formhire page at this address."), { status: 404 });
 }

@@ -2621,11 +2621,7 @@ async function adminBanFlow(user, after) {
     const values = await formDialog({
         title: `Ban ${user.displayName}?`,
         body: `${current}
-            <label>Ban from<select class="field" name="where">
-                <option value="all">Fbay and Formhire</option>
-                <option value="formhire"${user.formhireBan && !user.formhireBan.expiresAt ? " disabled" : ""}>Formhire only</option>
-            </select></label>
-            <p class="muted" style="font-size:14px">Fbay and Formhire: they are signed out and can't use either until the ban ends. Their listings are removed (items go back to them), offers withdrawn, bids dropped and unpaid sales called off. Formhire only: they can still use Fbay. Either way, their services are paused, orders that haven't been delivered are cancelled and their open requests are closed. They can still pay for work that was delivered.</p>
+            <p>They are signed out and can't use Fbay or Formhire until the ban ends or they're unbanned. Their listings are removed (items go back to them), offers withdrawn, bids dropped and unpaid sales called off. On Formhire their services are paused, orders that haven't been delivered are cancelled and their open requests are closed.</p>
             <label>How long<select class="field" name="hours">${Object.entries(BAN_LENGTHS)
                 .sort(([a], [b]) => (Number(a) || Infinity) - (Number(b) || Infinity))
                 .map(([h, label]) => `<option value="${h}"${h === "24" ? " selected" : ""}>${label}</option>`)
@@ -2635,31 +2631,22 @@ async function adminBanFlow(user, after) {
         danger: true,
     });
     if (!values) return;
-    const formhireOnly = values.where === "formhire";
     try {
-        const r = await api("POST", `/admin/users/${user.id}/${formhireOnly ? "formhire-ban" : "ban"}`, { reason: values.reason, hours: Number(values.hours) || null });
+        const r = await api("POST", `/admin/users/${user.id}/ban`, { reason: values.reason, hours: Number(values.hours) || null });
         sfx.play("reverb");
-        const until = r.expiresAt ? ` until ${new Date(r.expiresAt).toLocaleString()}` : " until unbanned";
-        toast(
-            "User banned",
-            formhireOnly
-                ? `${user.displayName} is banned from Formhire${until}.`
-                : `${user.displayName} is banned${until}. ${r.removedListings} listing${r.removedListings === 1 ? "" : "s"} removed, ${r.withdrawnOffers} offer${r.withdrawnOffers === 1 ? "" : "s"} withdrawn.`,
-            { sound: false }
-        );
+        toast("User banned", `${user.displayName} is banned${r.expiresAt ? ` until ${new Date(r.expiresAt).toLocaleString()}` : " until unbanned"}. ${r.removedListings} listing${r.removedListings === 1 ? "" : "s"} removed, ${r.withdrawnOffers} offer${r.withdrawnOffers === 1 ? "" : "s"} withdrawn.`, { sound: false });
         after?.();
     } catch (err) {
         errorDialog(err);
     }
 }
 
-async function adminUnbanFlow(user, after, { formhire = false } = {}) {
-    const what = formhire ? "Formhire" : "Fbay";
-    if (!(await confirm(`Unban ${user.displayName}${formhire ? " from Formhire" : ""}?`, `<p>They will be able to ${formhire ? "use Formhire" : "sign in and use Fbay"} again.</p>`, "Unban", "Cancel"))) return;
+async function adminUnbanFlow(user, after) {
+    if (!(await confirm(`Unban ${user.displayName}?`, "<p>They will be able to sign in and use Fbay again.</p>", "Unban", "Cancel"))) return;
     try {
-        await api("POST", `/admin/users/${user.id}/${formhire ? "formhire-unban" : "unban"}`);
+        await api("POST", `/admin/users/${user.id}/unban`);
         sfx.play("reverb");
-        toast(`Unbanned from ${what}`, user.displayName, { sound: false });
+        toast("User unbanned", user.displayName, { sound: false });
         after?.();
     } catch (err) {
         errorDialog(err);
@@ -2679,12 +2666,11 @@ function adminUserRow(u) {
     const tags = [
         u.isAdmin ? `<span class="status-pill admin">admin</span>` : "",
         u.ban ? `<span class="status-pill banned">banned</span>` : "",
-        u.formhireBan ? `<span class="status-pill banned">banned from Formhire</span>` : "",
+        u.formhireBan ? `<a class="status-pill banned" href="#/formhire/admin/users" title="Managed on Formhire's admin panel">banned from Formhire</a>` : "",
     ].join(" ");
     let action = "";
     if (!(u.isEscrow || u.isProtected || u.id === state.user.id)) {
         if (u.ban) action += `<button class="btn small" data-unban="${u.id}">Unban</button>`;
-        if (u.formhireBan) action += `<button class="btn small" data-formhire-unban="${u.id}">Unban from Formhire</button>`;
         if (!u.ban || u.ban.expiresAt) action += `<button class="btn small danger" data-ban="${u.id}"${u.ban ? ` title="Change how long the ban lasts"` : ""}>${u.ban ? "Change Ban" : "Ban"}</button>`;
     }
     return `<tr><td class="muted">#${u.id}</td><td><a href="#/user/${u.id}"><b>${esc(u.displayName)}</b></a> ${tags}
@@ -2746,81 +2732,6 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
         const find = (id) => data.listings.find((l) => l.id === Number(id));
         view.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => adminRemoveFlow(find(b.dataset.remove), reload)));
         view.querySelectorAll("[data-refund]").forEach((b) => (b.onclick = () => adminRefundFlow(find(b.dataset.refund), reload)));
-        bindAdminShell();
-    } else if (tab === "formhire") {
-        // Formhire's services, orders and requests: the same kind of table as Listings.
-        const kind = params.get("kind") || "services";
-        const search = params.get("search") || "";
-        const status = params.get("status") || "";
-        const page = Number(params.get("page") || 1);
-        const data = await api("GET", `/admin/formhire?${new URLSearchParams({ kind, search, status, page })}`);
-        const c = data.counts;
-        const n = (t, st) => st.reduce((sum, k) => sum + (c[t][k] || 0), 0);
-        const adminStat = (label, value, href) => `<${href ? `a href="${href}"` : "article"} class="panel admin-stat"><span>${label}</span><b>${adminNumber(value)}</b><small>Right now</small></${href ? "a" : "article"}>`;
-        const stats = `<div class="admin-stat-grid admin-fh-stats">
-            ${adminStat("Live services", n("formhire_gigs", ["active"]))}
-            ${adminStat("Orders going", n("formhire_orders", ["requested", "active", "delivered"]))}
-            ${adminStat("Unpaid orders", n("formhire_orders", ["unpaid"]))}
-            ${adminStat("Open requests", n("formhire_requests", ["open", "choosing"]))}
-            ${adminStat("Banned from Formhire", data.bans, "#/admin/users")}
-        </div>`;
-        const KINDS = { services: "Services", orders: "Orders", requests: "Requests" };
-        const link = (changes) => `#/admin/formhire?${new URLSearchParams({ kind, search, status, page: 1, ...changes })}`;
-        const pill = (st, label) => `<span class="status-pill ${st}">${esc(label || st)}</span>`;
-        const who = (u) => (u ? `<a href="#/formhire/user/${u.id}">${esc(u.displayName)}</a>` : "");
-        const rows = {
-            services: (g) => `<tr><td class="muted">${g.id}</td><td><a href="#/formhire/gig/${g.id}"><b>${esc(g.title)}</b></a><div class="muted" style="font-size:13px">${esc(g.categoryLabel)} · ${g.orders} done</div></td>
-                <td>${who(g.seller)}</td><td>${g.tiers?.length > 1 ? "From " : ""}${pogs(g.price)}</td><td>${pill(g.status)}</td>
-                <td class="actions-cell">${g.canRemove ? `<button class="btn small danger" data-fh-remove="${g.id}">Remove</button>` : ""}</td></tr>`,
-            orders: (o) => `<tr><td class="muted">${o.id}</td><td><a href="#/formhire/gig/${o.gigId}"><b>${esc(o.title)}</b></a><div class="muted" style="font-size:13px">${o.tier?.name ? `${esc(o.tier.name)} · ` : ""}${ago(o.createdAt)}</div></td>
-                <td>${who(o.seller)}</td><td>${who(o.buyer)}</td><td>${esc(o.priceText || "")}</td><td>${pill(o.status, o.statusLabel)}</td>
-                <td class="actions-cell">${o.canCancel ? `<button class="btn small danger" data-fh-cancel="${o.id}">Cancel</button>` : ""}</td></tr>`,
-            requests: (r) => `<tr><td class="muted">${r.id}</td><td><a href="#/formhire/request/${r.id}"><b>${esc(r.title)}</b></a><div class="muted" style="font-size:13px">${esc(r.categoryLabel)} · ${r.entries} entr${r.entries === 1 ? "y" : "ies"}</div></td>
-                <td>${who(r.poster)}</td><td>${r.winner ? who(r.winner) : ""}</td><td>${pogs(r.reward)}</td><td>${pill(r.status, r.statusLabel)}</td>
-                <td class="actions-cell">${r.canClose ? `<button class="btn small danger" data-fh-close="${r.id}">Close</button>` : ""}</td></tr>`,
-        }[data.kind];
-        const head = { services: "<th>#</th><th>Service</th><th>Seller</th><th>Price</th><th>Status</th><th></th>", orders: "<th>#</th><th>Order</th><th>Seller</th><th>Buyer</th><th>Price</th><th>Status</th><th></th>", requests: "<th>#</th><th>Request</th><th>Posted by</th><th>Winner</th><th>Reward</th><th>Status</th><th></th>" }[data.kind];
-        body = `${stats}
-            <div class="tabs admin-fh-kinds">${Object.entries(KINDS).map(([k, l]) => `<a class="tab${k === data.kind ? " active" : ""}" href="#/admin/formhire?kind=${k}">${l}</a>`).join("")}</div>
-            <form class="filters" id="admin-search">
-                <input class="field search" name="search" type="search" placeholder="Title, person, or ID" value="${esc(search)}" style="flex:1;min-width:220px">
-                <select class="field" name="status"><option value="">Any status</option>${data.statuses.map((st) => `<option value="${st}"${st === status ? " selected" : ""}>${st}</option>`).join("")}</select>
-                <button class="btn" type="submit">${icon("search", { size: 20 })} Search</button>
-            </form>
-            ${
-                data.items.length
-                    ? `<table class="simple admin-table"><tr>${head}</tr>${data.items.map(rows).join("")}</table>
-                    <div class="row" style="justify-content:center;margin-top:12px">
-                        <button class="btn small" id="admin-prev" ${data.page <= 1 ? "disabled" : ""}>Previous</button>
-                        <span class="muted">Page ${data.page} of ${data.pages} · ${data.total} ${KINDS[data.kind].toLowerCase()}</span>
-                        <button class="btn small" id="admin-next" ${data.page >= data.pages ? "disabled" : ""}>Next</button>
-                    </div>`
-                    : `<div class="empty">No ${KINDS[data.kind].toLowerCase()} match.</div>`
-            }`;
-        view.innerHTML = adminShell(tabs, tab, body);
-        $("#admin-search").onsubmit = (e) => {
-            e.preventDefault();
-            const f = new FormData(e.target);
-            location.hash = link({ search: String(f.get("search")).trim(), status: f.get("status") });
-        };
-        $("#admin-prev") && ($("#admin-prev").onclick = () => (location.hash = link({ page: data.page - 1 })));
-        $("#admin-next") && ($("#admin-next").onclick = () => (location.hash = link({ page: data.page + 1 })));
-        const find = (id) => data.items.find((x) => x.id === Number(id));
-        const act = async (item, { title, text, ok, path, done }) => {
-            const values = await formDialog({ title, body: `<p><b>${esc(item.title)}</b>. ${text}</p><label>Reason (shown to them)<input class="field" name="reason" maxlength="200" placeholder="Optional"></label>`, ok, danger: true });
-            if (!values) return;
-            try {
-                await api("POST", path, { reason: values.reason });
-                sfx.play("reverb");
-                toast(done, item.title, { sound: false });
-                reload();
-            } catch (err) {
-                errorDialog(err);
-            }
-        };
-        view.querySelectorAll("[data-fh-remove]").forEach((b) => (b.onclick = () => act(find(b.dataset.fhRemove), { title: "Remove this service?", text: "Nobody can order it any more. Orders already placed carry on.", ok: "Remove Service", path: `/admin/formhire/services/${b.dataset.fhRemove}/remove`, done: "Service removed" })));
-        view.querySelectorAll("[data-fh-cancel]").forEach((b) => (b.onclick = () => act(find(b.dataset.fhCancel), { title: "Cancel this order?", text: "It hasn't been delivered, so nothing was charged. The buyer and seller are told.", ok: "Cancel Order", path: `/admin/formhire/orders/${b.dataset.fhCancel}/cancel`, done: "Order cancelled" })));
-        view.querySelectorAll("[data-fh-close]").forEach((b) => (b.onclick = () => act(find(b.dataset.fhClose), { title: "Close this request?", text: "No winner is paid. The poster and everyone who entered are told.", ok: "Close Request", path: `/admin/formhire/requests/${b.dataset.fhClose}/close`, done: "Request closed" })));
         bindAdminShell();
     } else if (tab === "refunds") {
         const status = params.get("status") === "all" ? "all" : "pending";
@@ -2896,7 +2807,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
     } else if (tab === "reports") {
         // Reports people sent, and what the message filter caught (see lib/moderation.js).
         const status = params.get("status") === "all" ? "all" : "open";
-        const data = await api("GET", `/admin/reports?${new URLSearchParams({ status })}`);
+        const data = await api("GET", `/admin/reports?${new URLSearchParams({ status, site: "fbay" })}`);
         body = `<form class="filters" id="admin-search">
                 <select class="field" name="status"><option value="open"${status === "open" ? " selected" : ""}>Open reports (${data.open})</option><option value="all"${status === "all" ? " selected" : ""}>All reports</option></select>
             </form>
@@ -2967,7 +2878,6 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
         const all = [...data.banned, ...data.users];
         view.querySelectorAll("[data-ban]").forEach((b) => (b.onclick = () => adminBanFlow(all.find((u) => u.id === Number(b.dataset.ban)), reload)));
         view.querySelectorAll("[data-unban]").forEach((b) => (b.onclick = () => adminUnbanFlow(all.find((u) => u.id === Number(b.dataset.unban)), reload)));
-        view.querySelectorAll("[data-formhire-unban]").forEach((b) => (b.onclick = () => adminUnbanFlow(all.find((u) => u.id === Number(b.dataset.formhireUnban)), reload, { formhire: true })));
         $("#ban-by-id").onclick = async () => {
             const v = await formDialog({ title: "Ban by user ID", body: `<label>Formbar user ID<input class="field" name="id" type="number" min="1" step="1"></label>`, ok: "Next" });
             const id = Number(v?.id);
@@ -3032,7 +2942,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
     }
 }
 
-const ADMIN_TABS = { overview: "Overview", listings: "Listings", formhire: "Formhire", refunds: "Refund Requests", ads: "Ads", reports: "Reports", users: "Users", data: "Backup & Restore" };
+const ADMIN_TABS = { overview: "Overview", listings: "Listings", refunds: "Refund Requests", ads: "Ads", reports: "Reports", users: "Users", data: "Backup & Restore" };
 const ADMIN_AD_FILTERS = { pending: "Waiting for approval", approved: "Approved, not paid", live: "Running", all: "All ads" };
 const REFUND_REQUEST_STATUSES = { pending: "Waiting", approved: "Refunded", declined: "Declined" };
 
@@ -4024,7 +3934,7 @@ const loader = {
     },
 };
 
-setupFormhire({ api, chrome, state, view, requireLogin, refreshMe, loadDesigns, mountDesignPicker, MascotRig, pickListingImage, photoCredit });
+setupFormhire({ api, chrome, state, view, requireLogin, refreshMe, loadDesigns, mountDesignPicker, MascotRig, pickListingImage, photoCredit, formDialog, adminNumber });
 drawSiteSwitch();
 
 async function boot() {
