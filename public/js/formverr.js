@@ -14,6 +14,10 @@ const CATEGORY_SYMBOLS = { games: "game", art: "pencil", sprites: "gem", coding:
 /** Ideas shown on the empty "Offer a Service" form. */
 const IDEAS = ["I will draw your profile picture", "I will add a level to your Formbar game", "I will fix bugs in your Formbar game", "I will draw sprites for your game", "I will make music for your game", "I will draw your OC"];
 
+/** Formverr is new: it says BETA on its logo and on every page. */
+const BETA_BADGE = `<span class="beta-badge" title="Formverr is in beta">Beta</span>`;
+const BETA_NOTE = `<div class="beta-note">${BETA_BADGE}<span><b>Formverr is in beta.</b> It's new, so things might change or break. Found a problem? Tell an Fbay admin.</span></div>`;
+
 /** Menu for the Formverr side of the top bar. */
 export const FORMVERR_NAV = [
     { href: "#/formverr", label: "Home", match: [""] },
@@ -28,6 +32,8 @@ export const FORMVERR_NAV = [
  */
 export function setupFormverr(helpers) {
     app = helpers;
+    // The beta note sits above every Formverr page (hidden on Fbay by formverr.css).
+    app.view.insertAdjacentHTML("beforebegin", BETA_NOTE);
 }
 
 /* Which site is showing */
@@ -57,7 +63,7 @@ export function drawSiteSwitch() {
     const formverrBack = sessionStorage.getItem(LAST_KEY) || "#/formverr";
     const btn = (key, href, label, src) =>
         `<a class="site-logo ${key}${site === key ? " current" : ""}" href="${site === key ? (key === "fbay" ? "#/" : "#/formverr") : href}" data-sfx="${site === key ? "homeClose" : "select"}"
-            title="${site === key ? `${label} home` : `Switch to ${label}`}"${site === key ? ' aria-current="true"' : ""}><img src="${src}" alt="${label}"></a>`;
+            title="${site === key ? `${label} home` : `Switch to ${label}`}"${site === key ? ' aria-current="true"' : ""}><img src="${src}" alt="${label}">${key === "formverr" ? BETA_BADGE : ""}</a>`;
     $("#site-switch").innerHTML =
         btn("fbay", fbayBack.startsWith("#/formverr") ? "#/" : fbayBack, "Fbay", "/img/fbay-logo.svg") +
         btn("formverr", formverrBack.startsWith("#/formverr") ? formverrBack : "#/formverr", "Formverr", "/img/formverr-logo.svg");
@@ -167,6 +173,10 @@ export async function reportUserFlow(user, place = "") {
  */
 export async function renderFormverr(parts, params) {
     await app.loadDesigns().catch(() => null);
+    await drawPage(parts, params);
+}
+
+async function drawPage(parts, params) {
     const page = parts[0] || "";
     if (!page) return renderHome();
     if (page === "browse") return renderBrowse(params);
@@ -188,7 +198,7 @@ async function renderHome() {
     app.view.innerHTML = `<div class="home">
         <div class="wii-menu">
             <div class="wii-menu-head">
-                <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/formverr-logo.svg" alt="formverr"><span>Services</span></h1>
+                <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/formverr-logo.svg" alt="formverr"><span>Services</span>${BETA_BADGE}</h1>
                 <span class="wii-menu-hello">${user ? `Welcome back, ${esc(user.displayName)}!` : "Get your games worked on and art drawn for you"}</span>
             </div>
             <div class="wii-tiles">
