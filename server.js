@@ -13,8 +13,8 @@ const { ColorShop, accentHue } = require("./lib/colors");
 const { recolorCss, PURPLE_HUE } = require("./lib/accent");
 const { Formverr } = require("./lib/formverr");
 
-/** The OKLCH hue Fbay's purples turn to on Formverr: a warm gold that keeps text readable. */
-const FORMVERR_HUE = 80;
+/** The OKLCH hue Fbay's purples turn to on Formverr: green (the Color Shop's green accent). */
+const FORMVERR_HUE = 145;
 const fs = require("node:fs");
 const { createApiRouter } = require("./lib/routes");
 const appConfig = require("./config");
@@ -161,8 +161,8 @@ async function main() {
     const recolored = new Map();
     app.get([/\.css$/, "/img/fbay-logo.svg"], (req, res, next) => {
         res.set({ "Cache-Control": "no-cache", Vary: "Cookie" });
-        // Formverr (the services side, see lib/formverr.js) is gold and yellow for everyone: its pages
-        // load the stylesheets with ?site=formverr. public/css/formverr.css adds the bright yellows.
+        // Formverr (the services side, see lib/formverr.js) is green for everyone: its pages
+        // load the stylesheets with ?site=formverr.
         const formverrSheet = req.query.site === "formverr" && req.path.endsWith(".css");
         const hue = formverrSheet ? FORMVERR_HUE : accentHue(colorShop.wearing(req.session?.user?.id).accent);
         if (hue === PURPLE_HUE) return next();

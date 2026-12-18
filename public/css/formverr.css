@@ -1,14 +1,14 @@
 /* Formverr: Fbay's services side. It looks like Fbay: its pages load Fbay's own stylesheet with the
-   purples turned gold (fbay.css?site=formverr). This file adds the logo switch, yellow buttons and
-   tiles, and the few things only Formverr has (the service and order pages). */
+   purples turned green (fbay.css?site=formverr). This file adds the logo switch and the few things only Formverr has (the service and order pages). */
 
 :root {
-    --fv-yellow: #ffcc00;
-    --fv-yellow-light: #ffe066;
-    --fv-yellow-pale: #fff6cc;
-    --fv-amber: #f29d00;
-    --fv-ink: #3a2a00;
-    --fv-ink-soft: #6b5300;
+    /* Formverr green (Fbay's purple turned to the Color Shop's green). */
+    --fv-yellow: #8fd18a;
+    --fv-yellow-light: #c3e8bf;
+    --fv-yellow-pale: #ebf7e9;
+    --fv-amber: #3f9a3c;
+    --fv-ink: #183d17;
+    --fv-ink-soft: #2f6b2c;
 }
 
 /* The logo switch in the top-left corner, on both sides: the side you're on is big, the other is a
@@ -93,20 +93,6 @@
 /* The splash screen shows the Formverr logo when the page opens on Formverr. */
 :root[data-site="formverr"] .splash .logo {
     content: url("/img/formverr-logo.svg");
-}
-
-:root[data-site="formverr"] .btn.primary {
-    background: linear-gradient(#ffe680 0%, #ffd21a 48%, #ffc800 52%, #ffd43a 100%);
-    color: var(--fv-ink);
-    border-color: #e0a800;
-    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
-    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45), 0 2px 5px rgba(120, 80, 0, 0.2);
-}
-
-:root[data-site="formverr"] .btn.primary:hover,
-:root[data-site="formverr"] .btn.primary:focus-visible {
-    background: linear-gradient(#fff0a8 0%, #ffda3d 48%, #ffcf14 52%, #ffdc5c 100%);
-    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5), 0 0 0 3px rgba(255, 200, 0, 0.35), 0 3px 8px rgba(120, 80, 0, 0.22);
 }
 
 /* One service */
@@ -206,7 +192,7 @@
 
 .fv-review {
     padding: 12px 0;
-    border-bottom: 2px dotted #eadfbf;
+    border-bottom: 2px dotted #d5e8d2;
 }
 
 .fv-review p {
@@ -247,7 +233,7 @@
 
 .fv-order.todo {
     border-color: var(--fv-amber);
-    box-shadow: 0 0 0 3px rgba(255, 200, 0, 0.3);
+    box-shadow: 0 0 0 3px rgba(63, 154, 60, 0.25);
 }
 
 .fv-order-pic {
@@ -324,8 +310,8 @@
     text-align: center;
     padding: 8px 4px;
     border-radius: 999px;
-    background: #efe9d6;
-    color: #9a8d66;
+    background: #e4ede2;
+    color: #6f8a6c;
     font-weight: 700;
     font-size: 14px;
 }
@@ -337,7 +323,7 @@
 
 .fv-steps span.now {
     background: var(--fv-yellow);
-    box-shadow: 0 0 0 2px #e0a800;
+    box-shadow: 0 0 0 2px #3f9a3c;
 }
 
 .fv-action p {
@@ -372,13 +358,13 @@
     padding: 10px 14px;
     border-radius: 16px;
     background: #fff;
-    border: 2px solid #eee3c2;
+    border: 2px solid #d5e8d2;
 }
 
 .fv-msg.mine {
     align-self: flex-end;
     background: var(--fv-yellow-pale);
-    border-color: #f0d77a;
+    border-color: #a9d8a4;
 }
 
 .fv-msg.delivery {
@@ -446,15 +432,15 @@
 
 /* Dark mode for the Formverr screens */
 :root[data-theme="dark"] .fv-msg {
-    background: #262217;
-    border-color: #4d4220;
-    color: #f5ecd0;
+    background: #18231a;
+    border-color: #2e4a2c;
+    color: #e3f2e1;
 }
 
 :root[data-theme="dark"] .fv-msg.mine,
 :root[data-theme="dark"] .fv-paused-note {
-    background: #3a3010;
-    color: #f5ecd0;
+    background: #1e3a1d;
+    color: #e3f2e1;
 }
 
 :root[data-theme="dark"] .fv-msg.delivery {
@@ -467,17 +453,17 @@
 }
 
 :root[data-theme="dark"] .fv-price small {
-    color: #d9c78f;
+    color: #a8d4a3;
 }
 
 :root[data-theme="dark"] .fv-steps span {
-    background: #2b2618;
-    color: #8a7d55;
+    background: #1c241b;
+    color: #6f8a6c;
 }
 
 :root[data-theme="dark"] .fv-steps span.on {
-    background: #5c4a0c;
-    color: #fff3c4;
+    background: #2e5a2b;
+    color: #dff5dc;
 }
 
 :root[data-theme="dark"] .fv-steps span.now {
@@ -520,8 +506,3 @@ a.tab {
     text-decoration: none;
 }
 
-/* Yellow tiles on the home menu, like Fbay's purple ones. */
-:root[data-site="formverr"] .wii-tile-icon {
-    background: linear-gradient(#ffe066, #ffc800);
-    color: var(--fv-ink);
-}
