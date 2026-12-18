@@ -2,7 +2,8 @@
 import * as sfx from "./sfx.js";
 import { getSettings, updateSettings } from "./settings.js";
 import { preloadFiles } from "./preload.js";
-import { mascotHTML, mountMascots, startBuddy, mascotReact } from "./mascot.js";
+import { mascotHTML, mountMascots, startBuddy, mascotReact, MascotRig } from "./mascot.js";
+import { applyColors } from "./colors.js";
 import { esc, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -95,6 +96,7 @@ async function refreshMe() {
     state.unread = me.unread || 0;
     state.toPay = me.toPay || 0;
     state.cartCount = me.cartCount || 0;
+    applyColors(me.colors || { mascot: "purple", accent: "purple", mascotTurn: 0 });
     renderChromeStatus();
 }
 
@@ -644,6 +646,7 @@ async function renderHome() {
             <div class="wii-pills">
                 <a class="wii-pill-btn" href="#/my">My Fbay</a>
                 <a class="wii-pill-btn" href="#/sell">Sell an Item</a>
+                <a class="wii-pill-btn" href="#/colors">Color Shop</a>
                 <a class="wii-pill-btn" href="#/settings">Settings</a>
             </div>
             <div class="wii-menu-foot">
@@ -1921,6 +1924,11 @@ async function renderSettings() {
                 <div class="tabs">${themes.map(([v, label]) => `<button class="tab${s.theme === v ? " active" : ""}" data-theme-choice="${v}">${label}</button>`).join("")}</div>
             </div>
         </div>
+        <a class="panel setting-link" href="#/colors">
+            <span class="setting-link-mascot">${mascotHTML({ size: 44 })}</span>
+            <span><b>Color Shop</b><span class="muted">Change Market's color and Fbay's accent color.</span></span>
+            <span class="setting-link-go" aria-hidden="true">›</span>
+        </a>
         <div class="panel"><h3>Sound</h3>
             <div class="setting-row">
                 <div><b>Music</b><div class="muted">Background music while you shop.</div></div>
@@ -2129,6 +2137,102 @@ async function loadAdminActivity() {
         state.adminPage = (state.adminPage || 1) + 1;
         loadAdminActivity().catch((err) => errorDialog(err));
     });
+}
+
+/* The Color Shop: colors for Market (the mascot) and Fbay's accent color (lib/colors.js). */
+
+/** The color picked on the Color Shop page, kept while it redraws. */
+const colorPick = { kind: "mascot", id: null };
+
+async function renderColorShop() {
+    chrome({ title: "Color Shop", back: () => (history.length > 1 ? history.back() : (location.hash = "#/")) });
+    const shop = await api("GET", "/colors");
+    const list = (kind) => shop[kind];
+    if (!colorPick.id) Object.assign(colorPick, { kind: "mascot", id: shop.wearing.mascot });
+    const picked = list(colorPick.kind).find((c) => c.id === colorPick.id) || list("mascot")[0];
+    const wearing = (kind, id) => shop.wearing[kind] === id;
+    const priceTag = (kind, c) =>
+        wearing(kind, c.id) ? `<span class="color-tag wearing">Wearing</span>` : c.owned ? `<span class="color-tag owned">Owned</span>` : `<span class="color-tag">${pogs(c.price)}</span>`;
+    const card = (kind, c) => `<button class="color-card${colorPick.kind === kind && colorPick.id === c.id ? " picked" : ""}" type="button" data-kind="${kind}" data-id="${c.id}" aria-pressed="${colorPick.kind === kind && colorPick.id === c.id}">
+            ${kind === "mascot" ? `<span class="color-card-market" data-turn="${c.turn}"></span>` : `<span class="color-card-accent" style="--sw:${c.swatch}"><i></i><b>Buy It Now</b></span>`}
+            <span class="color-card-name">${esc(c.label)}</span>
+            ${priceTag(kind, c)}
+        </button>`;
+    const pickedKind = colorPick.kind;
+    const action = !state.user
+        ? `<a class="btn primary" href="#/login?next=${encodeURIComponent("#/colors")}">Sign in to buy colors</a>`
+        : wearing(pickedKind, picked.id)
+          ? `<button class="btn" disabled>You're wearing ${esc(picked.label)}</button>`
+          : picked.owned
+            ? `<button class="btn primary" id="color-wear">Wear ${esc(picked.label)}</button>`
+            : `<button class="btn primary" id="color-buy">Buy for ${pogs(picked.price)}</button>`;
+    view.innerHTML = `<div class="color-shop">
+        <div class="panel color-stage">
+            <div class="color-stage-market" id="color-stage-market"${pickedKind === "accent" ? ` style="--stage:${picked.swatch}"` : ""}></div>
+            <div class="color-stage-info">
+                <div class="muted">${pickedKind === "mascot" ? "Market in" : "Accent color"}</div>
+                <h2>${esc(picked.label)}</h2>
+                <p class="muted">${pickedKind === "mascot"
+                    ? "Market wears this color everywhere on Fbay: in the corner, on pop-ups, and on the tab."
+                    : "Buttons, tiles, borders and the logo all change to this color. Dark mode changes too."}</p>
+                <div class="row">${action}</div>
+                ${state.user ? `<p class="muted color-stage-note">Colors you buy are yours to keep, and switching between them is free.${picked.price && !picked.owned ? " Digipogs go to the Fbay pool." : ""}</p>` : ""}
+            </div>
+        </div>
+        <div class="section-title">Market's Colors</div>
+        <div class="color-grid">${list("mascot").map((c) => card("mascot", c)).join("")}</div>
+        <div class="section-title">Accent Colors</div>
+        <div class="color-grid">${list("accent").map((c) => card("accent", c)).join("")}</div>
+    </div>`;
+
+    // Market on the stage, in the picked color (or her worn one while looking at accents).
+    const stageTurn = pickedKind === "mascot" ? picked.turn : list("mascot").find((c) => c.id === shop.wearing.mascot).turn;
+    const star = new MascotRig({ size: 150, move: "idle", turn: stageTurn });
+    $("#color-stage-market").appendChild(star.el);
+    star.el.addEventListener("click", () => {
+        star.move("hop", { quiet: true });
+        star.talk();
+    });
+    view.querySelectorAll(".color-card-market").forEach((slot) => {
+        const rig = new MascotRig({ size: 58, move: "idle", turn: Number(slot.dataset.turn) });
+        slot.appendChild(rig.el);
+    });
+    view.querySelectorAll(".color-card").forEach((btn) => {
+        btn.onclick = () => {
+            Object.assign(colorPick, { kind: btn.dataset.kind, id: btn.dataset.id });
+            renderColorShop().then(() => {
+                const again = view.querySelector(`.color-card[data-kind="${btn.dataset.kind}"][data-id="${btn.dataset.id}"]`);
+                again?.focus({ preventScroll: true });
+            });
+            sfx.play("select");
+        };
+    });
+    const put = (result) => {
+        applyColors(result.wearing);
+        renderColorShop().then(() => mascotReact("bought"));
+    };
+    $("#color-wear") &&
+        ($("#color-wear").onclick = async () => {
+            try {
+                put(await api("POST", `/colors/${pickedKind}/${picked.id}/wear`));
+                sfx.play("success");
+            } catch (err) {
+                errorDialog(err);
+            }
+        });
+    $("#color-buy") &&
+        ($("#color-buy").onclick = async () => {
+            const result = await secureAction({
+                confirmTitle: `Buy ${picked.label}?`,
+                confirmBody: `<p>${pickedKind === "mascot" ? `Market will be <b>${esc(picked.label)}</b>` : `Fbay's accent color will be <b>${esc(picked.label)}</b>`} for <b>${pogs(picked.price)}</b>. You keep it for good and can switch back any time.</p>`,
+                pinText: `Enter your Formbar PIN to pay ${pogs(picked.price)}.`,
+                waitTitle: "Buying...",
+                run: (pin) => api("POST", `/colors/${pickedKind}/${picked.id}/buy`, { pin }),
+                doneTitle: "It's yours!",
+                doneText: `${esc(picked.label)} is on now.`,
+            });
+            if (result) put(result);
+        });
 }
 
 async function renderAdminDashboard() {
@@ -2758,7 +2862,7 @@ async function render() {
     const parts = path.split("/").filter(Boolean);
     $("#drawer").classList.add("hidden");
     sfx.setMusicTrack(trackForHash());
-    const publicRoutes = ["", "shop", "listing", "user", "login", "settings"];
+    const publicRoutes = ["", "shop", "listing", "user", "login", "settings", "colors"];
     if (!state.user && !publicRoutes.includes(parts[0] || "")) return requireLogin();
     try {
         if (!parts.length) await renderHome();
@@ -2771,6 +2875,7 @@ async function render() {
         else if (parts[0] === "user") await renderUser(Number(parts[1]));
         else if (parts[0] === "login") await renderLogin(params);
         else if (parts[0] === "settings") await renderSettings();
+        else if (parts[0] === "colors") await renderColorShop();
         else if (parts[0] === "admin") await renderAdmin(parts[1], params);
         else errorScreen(Object.assign(new Error("There's no page at this address."), { status: 404 }));
     } catch (err) {

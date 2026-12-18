@@ -4818,3 +4818,192 @@ body:has(.dt) .bottombar {
 :root[data-theme="dark"] .dt-foot {
     border-color: #3d3650;
 }
+
+/* Color Shop: colors for Market and for Fbay's accent color */
+.color-shop {
+    max-width: 980px;
+    margin: 0 auto;
+}
+
+.color-stage {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    flex-wrap: wrap;
+}
+
+.color-stage-market {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: end center;
+    width: 200px;
+    height: 220px;
+    border-radius: 24px;
+    background: radial-gradient(circle at 50% 70%, #ffffff 0%, color-mix(in srgb, var(--stage, var(--accent)) 22%, #ffffff) 100%);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--stage, var(--accent)) 45%, #ffffff);
+    padding-bottom: 18px;
+}
+
+.color-stage-market .mascot-rig {
+    cursor: pointer;
+}
+
+.color-stage-info {
+    flex: 1 1 260px;
+}
+
+.color-stage-info h2 {
+    margin: 2px 0 6px;
+    font-size: 30px;
+    color: var(--accent-deep);
+}
+
+.color-stage-note {
+    margin: 12px 0 0;
+    font-size: 14px;
+}
+
+.color-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.color-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 8px 10px;
+    border: 2px solid var(--wii-edge);
+    border-radius: 18px;
+    background: var(--wii-fill);
+    box-shadow: var(--wii-bevel), var(--wii-drop);
+    color: var(--wii-text);
+    font: inherit;
+    cursor: pointer;
+    transition:
+        box-shadow 0.15s,
+        border-color 0.15s,
+        transform 0.08s;
+}
+
+.color-card:hover,
+.color-card:focus-visible {
+    border-color: var(--wii-edge-hover);
+    background: var(--wii-fill-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
+    outline: none;
+}
+
+.color-card:active {
+    transform: scale(0.97);
+}
+
+.color-card.picked {
+    border-color: var(--accent);
+    box-shadow: var(--wii-bevel), 0 0 0 4px var(--accent-glow);
+}
+
+.color-card-market {
+    display: grid;
+    place-items: end center;
+    height: 82px;
+}
+
+.color-card-accent {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 82px;
+}
+
+.color-card-accent i {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--sw);
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.12);
+}
+
+.color-card-accent b {
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--sw);
+    color: #fff;
+    font-size: 12px;
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.color-card-name {
+    font-weight: 700;
+    font-size: 16px;
+}
+
+.color-tag {
+    font-size: 13px;
+    color: var(--wii-text-light);
+}
+
+.color-tag.owned {
+    color: var(--good);
+    font-weight: 700;
+}
+
+.color-tag.wearing {
+    padding: 1px 10px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+}
+
+/* The Color Shop link at the top of Settings */
+.setting-link {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.setting-link b {
+    display: block;
+    font-size: 17px;
+}
+
+.setting-link-go {
+    margin-left: auto;
+    font-size: 30px;
+    color: var(--accent);
+}
+
+.setting-link:hover,
+.setting-link:focus-visible {
+    border-color: var(--wii-edge-hover);
+    box-shadow: var(--wii-bevel), var(--wii-hover-glow);
+    outline: none;
+}
+
+:root[data-theme="dark"] .color-stage-market {
+    background: radial-gradient(circle at 50% 70%, #3a3150 0%, color-mix(in srgb, var(--stage, var(--accent)) 25%, #231f2e) 100%);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--stage, var(--accent)) 50%, #231f2e);
+}
+
+:root[data-theme="dark"] .color-card-accent i {
+    border-color: #2a2533;
+}
+
+:root[data-theme="dark"] .color-card {
+    background: linear-gradient(#2e2840, #262133);
+    color: #ece8f4;
+}
+
+:root[data-theme="dark"] .color-stage-info h2 {
+    color: var(--accent);
+}

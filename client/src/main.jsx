@@ -23,12 +23,13 @@ import Login from "./screens/Login.jsx";
 import My from "./screens/My.jsx";
 import Profile from "./screens/Profile.jsx";
 import Settings from "./screens/Settings.jsx";
+import Colors from "./screens/Colors.jsx";
 import Sell from "./screens/Sell.jsx";
 import Classic from "./screens/Classic.jsx";
 import ErrorScreen from "./screens/ErrorScreen.jsx";
 import "./motion.css";
 
-const PUBLIC_PAGES = ["", "shop", "listing", "user", "login", "settings"];
+const PUBLIC_PAGES = ["", "shop", "listing", "user", "login", "settings", "colors"];
 // Pages that show your digipogs in their own bottom row.
 const OWN_POINTS = ["", "checkout", "listing"];
 
@@ -67,6 +68,8 @@ function Screen({ route }) {
             return <Profile id={Number(parts[1])} />;
         case "settings":
             return <Settings />;
+        case "colors":
+            return <Colors />;
         case "sell":
             return <Sell />;
         case "admin":

@@ -9,6 +9,7 @@ import { Avatar } from "../ui/bits.jsx";
 import { confirm } from "../ui/dialogs.jsx";
 import { stagger } from "../ui/listing.jsx";
 import { PageHead } from "../shell/Shell.jsx";
+import { Mascot } from "../ui/mascot.jsx";
 
 const THEMES = [
     ["light", "Light"],
@@ -66,6 +67,14 @@ export default function Settings() {
                             </div>
                         </div>
                     </motion.div>
+                    <motion.a className="panel setting-link" href="#/colors" variants={panelIn}>
+                        <Mascot size={44} quiet />
+                        <span>
+                            <b>Color Shop</b>
+                            <span className="muted">Change Market's color and Fbay's accent color.</span>
+                        </span>
+                        <span className="setting-link-go" aria-hidden="true">›</span>
+                    </motion.a>
                     <motion.div className="panel" variants={panelIn}>
                         <h3>Sound</h3>
                         <div className="setting-row">

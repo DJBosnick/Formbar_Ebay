@@ -173,6 +173,9 @@ export default function Home() {
                         <motion.a className="wii-pill-btn" href="#/sell" variants={pop} {...press}>
                             Sell an Item
                         </motion.a>
+                        <motion.a className="wii-pill-btn" href="#/colors" variants={pop} {...press}>
+                            Color Shop
+                        </motion.a>
                         <motion.a className="wii-pill-btn" href="#/settings" variants={pop} {...press}>
                             Settings
                         </motion.a>

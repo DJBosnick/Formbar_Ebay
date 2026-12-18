@@ -25,5 +25,8 @@ module.exports = {
     // every item in the order. The seller and the Fbay sales tax are both worked out from the
     // discounted price. Codes are not case sensitive. Each person can use each code once (one
     // order: a whole cart checkout counts as one use). Restart Fbay after changing this list.
+    // The Color Shop: what each color costs, in digipogs (paid to the pool above). Purple is
+    // always free. "mascot" is a color for Market, "accent" is a color for the whole site.
+    colorShop: { mascot: 50, accent: 100 },
     promoCodes: [{ code: "CHRISTMAS10", percent: 10, label: "Christmas sale: 10% off" }],
 };
