@@ -4,19 +4,22 @@ const { openDatabase } = require("../lib/db");
 const { MockFormbar } = require("./fake-formbar");
 const { Market } = require("../lib/market");
 const { Formhire } = require("../lib/formhire");
+const { Admin } = require("../lib/admin");
+const { Moderation } = require("../lib/moderation");
 
 async function setup() {
     const db = openDatabase(":memory:");
     const formbar = new MockFormbar(db);
     await formbar.init();
     const market = new Market({ db, formbar, taxPercent: 10, taxPoolId: 77, paymentHours: 24 });
-    const fh = new Formhire({ market, formbar });
+    const admin = new Admin({ market, formbar, adminIds: [1] });
+    const fh = new Formhire({ market, formbar, moderation: new Moderation({ market, admin }) });
     const users = {};
     for (const u of formbar.listDemoUsers()) {
         market.rememberUser(u.id, u.displayName);
         users[u.id] = { id: u.id, displayName: u.displayName, auth: `demo-${u.id}` };
     }
-    return { db, formbar, market, rq: fh.requests, users };
+    return { db, formbar, market, admin, fh, rq: fh.requests, users };
 }
 const pogs = (formbar, id) => formbar.db.prepare("SELECT digipogs FROM mock_users WHERE id = ?").get(id).digipogs;
 const input = { title: "Sprites for my game!", details: "4 enemies, 32x32.", category: "sprites", reward: 100, days: 3, pin: "1234" };
@@ -53,7 +56,7 @@ test("post a request, get entries, pick a winner who gets the reward", async () 
 });
 
 test("deadlines: no entries closes it; entries give the poster time to pick, then it's unpaid", async () => {
-    const { db, rq, users } = await setup();
+    const { db, rq, admin, users } = await setup();
     const a = await rq.create(users[4], input);
     const b = await rq.create(users[4], { ...input, title: "Music for my game" });
     await rq.enter(users[5], b.id, { text: "A song" });
@@ -68,7 +71,7 @@ test("deadlines: no entries closes it; entries give the poster time to pick, the
     assert.equal(rq.detail(b.id).request.status, "unpaid");
     assert.equal(rq.unpaidCount(4), 1);
     assert.equal(rq.market.penalties.count(4), 1, "not picking a winner in time gives a 1-star rating");
-    assert.ok(rq.market.penalties.formhireBanOf(4), "and a week off Formhire");
+    assert.ok(admin.formhireBanOf(4), "and a week off Formhire");
     const d = await rq.pick(users[4], b.id, { entryId: rq.detail(b.id, 4).entries[0].id, pin: "1234" });
     assert.equal(d.request.status, "completed");
 });

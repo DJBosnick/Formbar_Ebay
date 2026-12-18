@@ -3,7 +3,7 @@
 // Formhire. Money works like Fbay: nothing is charged until the buyer approves the delivery.
 import * as sfx from "./sfx.js";
 import { setupRequests, renderRequests, renderRequestForm, renderRequest, requestCard, myRequestsBody, REQUEST_GUIDE } from "./formhire-requests.js";
-import { esc, dashHeader, groupedTabs, section, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
+import { esc, reviewList, profileHeader, dashHeader, groupedTabs, section, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
 
 /** Filled in by setupFormhire() with app.js helpers (api, chrome, state...). */
 let app = null;
@@ -122,13 +122,12 @@ const sharesLine = (g) => (g.shares ? `<span class="fv-shares-chip" title="Also 
 const orderPrice = (o) => (o.shares ? `<span class="fv-price">${fmt(o.shares.quantity)} <small>× ${esc(o.shares.name)}</small></span>` : `<span class="fv-price">${fmt(o.price)} <small>Digipogs</small></span>`);
 
 function gigCard(g) {
-    const rating = g.rating.count ? feedbackBadge(g.rating) : `<span class="muted">New</span>`;
     return `<a class="card hoverable listing-card" href="#/formhire/gig/${g.id}">
         ${art({ name: g.title, image: g.image, gif: g.gif })}
         <div class="info">
             <div class="title">${esc(g.title)}</div>
             <div class="meta">
-                <div class="seller">${esc(g.seller.displayName)} ${rating}</div>
+                <div class="seller">${esc(g.seller.displayName)} ${feedbackBadge(g.seller.feedback)}</div>
                 <div><span class="type-chip">${esc(g.categoryLabel)}</span>${g.status === "paused" ? ` <span class="type-chip status">paused</span>` : ""} <span class="muted">Delivered in ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}</span></div>
             </div>
             <div class="bottom-row"><span class="muted">${g.orders ? `${g.orders} done` : ""}</span><span class="price">${g.tiers.length > 1 ? `<small>From</small> ` : ""}<b>${fmt(g.price)}</b> Digipogs</span></div>
@@ -164,14 +163,6 @@ function orderRow(o) {
         ${statusPill(o)}
         ${orderPrice(o)}
     </a>`;
-}
-
-function reviewItem(r) {
-    return `<div class="fv-review${r.auto ? " penalty-row" : ""}">
-        <div class="row" style="gap:8px;align-items:center">${avatar(r.buyer.displayName, { small: true })}<b>${esc(r.buyer.displayName)}</b>${starRating(r.stars, 14)}${r.auto ? `<span class="penalty-pill">Penalty</span>` : ""}<span class="muted">${ago(r.createdAt)}</span></div>
-        ${r.gigTitle ? `<div class="muted" style="font-size:13px">on <a href="#/formhire/gig/${r.gigId}">${esc(r.gigTitle)}</a></div>` : ""}
-        ${r.text ? `<p>${esc(r.text)}</p>` : ""}
-    </div>`;
 }
 
 /**
@@ -227,10 +218,11 @@ export function showFormhireGuide() {
             <li><b>Messages</b>: each order has its own chat, so you can share ideas and answer questions while the work is being done.</li>
             <li><b>Delivery</b>: the seller sends the finished work with a note and a link to it.</li>
             <li><b>Approve and pay, or ask for changes.</b> If you're happy, approve it and pay with your PIN. If not, ask for changes and the order goes back to the seller.</li>
-            <li>Buyers have <b>${c.paymentHours ?? 24} hours</b> to pay after a delivery. After that, the seller can report it: the order shows as unpaid on the buyer's profile, the buyer gets a <b>1-star rating</b>, and they <b>can't order, offer services or post requests on Formhire for a week</b>. The same goes for not picking a winner on your request in time.</li>
+            <li>Buyers have <b>${c.paymentHours ?? 24} hours</b> to pay after a delivery. After that, the seller can report it: the order shows as unpaid on the buyer's profile, the buyer gets a <b>1-star rating</b>, and they're <b>banned from Formhire for a week</b> (they can still pay what they owe). The same goes for not picking a winner on your request in time.</li>
             <li>Every payment includes the <b>${c.taxPercent ?? 10}% Fbay sales tax</b>, paid into Formbar pool #${c.taxPoolId ?? 77}. Formbar also takes its own ${c.formbarTransferTaxPercent ?? 10}% on every digipog transfer.</li>
             <li><b>Rate the seller</b> when you pay, so others know who to trust.</li>
             <li><b>Keep it friendly.</b> Messages are checked. Anything inappropriate isn't sent, and the sender is banned from Fbay for 2 hours. Phone numbers and email addresses can't be sent either.</li>
+            <li><b>One account, one profile.</b> Your Formhire profile is your Fbay profile: the same picture, and one star rating made from your Fbay ratings and Formhire reviews together. Switch between the two with the Fbay / Formhire buttons on any profile.</li>
             <li>Someone being rude or not doing the work? Use <b>Report</b> on their profile, service or order and the Fbay admins will look at it.</li>
             ${REQUEST_GUIDE.map((t) => `<li>${t}</li>`).join("")}
             <li>Check <b>My Formhire</b> for everything you're buying and selling, and use <b>Offer a Service</b> to start earning.</li>
@@ -257,17 +249,6 @@ async function welcomeOnce() {
     if (pick === "guide") showFormhireGuide();
 }
 
-/** Someone banned from Formhire for not paying sees why and until when, above every page. */
-async function showBanNotice() {
-    if (!app.state.user) return;
-    const { ban } = await app.api("GET", "/formhire/me/ban").catch(() => ({ ban: null }));
-    if (!ban) return;
-    app.view.insertAdjacentHTML(
-        "afterbegin",
-        `<div class="fv-ban-note">${icon("warning", { size: 22 })}<div><b>You're banned from Formhire until ${esc(new Date(ban.expiresAt).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}.</b> ${esc(ban.reason)} You can't order, offer services or post or enter requests until then, but you can still pay what you owe and finish orders you already have.</div></div>`
-    );
-}
-
 /* Pages */
 
 /**
@@ -277,9 +258,45 @@ async function showBanNotice() {
  */
 export async function renderFormhire(parts, params) {
     await app.loadDesigns().catch(() => null);
+    // Banned from Formhire: like an Fbay ban, Formhire is off limits, except the pages to pay what they owe.
+    const banned = app.state.user ? await app.api("GET", "/formhire/me/ban").catch(() => null) : null;
+    if (banned?.ban && !WHILE_BANNED.includes(parts[0])) return renderBanned(banned);
     await drawPage(parts, params);
-    await showBanNotice();
+    if (banned?.ban) app.view.insertAdjacentHTML("afterbegin", `<div class="fv-ban-note">${icon("warning", { size: 22 })}<div><b>You're banned from Formhire.</b> You can only pay what you owe.</div></div>`);
     welcomeOnce();
+}
+
+/** Pages someone banned from Formhire can still open, to pay what they owe. */
+const WHILE_BANNED = ["order", "request", "orders"];
+
+/**
+ * The screen someone banned from Formhire sees, laid out like Fbay's error screen: why, how long,
+ * and what they still owe (they can still pay that).
+ * @param {{ban: {message: string}, owed: Array<{kind: string, title: string, href: string}>}} data
+ */
+function renderBanned({ ban, owed }) {
+    app.chrome({ title: "Banned", back: null, header: false });
+    app.view.innerHTML = `<div class="wii-error" role="alert">
+        <div class="wii-menu-head">
+            <h1 class="wii-menu-title"><img class="wii-menu-logo" src="/img/formhire-logo.svg" alt="formhire"><span>Services</span></h1>
+        </div>
+        <div class="wii-error-body">
+            <div class="wii-error-mascot"></div>
+            <p class="error-code">Banned</p>
+            <p>${esc(ban.message)}</p>
+            ${
+                owed.length
+                    ? `<p>You can still pay what you owe:</p><ul class="fv-owed">${owed.map((o) => `<li><a href="${esc(o.href)}">${o.kind === "request" ? "Pick a winner for" : "Pay for"} “${esc(o.title)}”</a></li>`).join("")}</ul>`
+                    : ""
+            }
+            <p class="wii-error-help">Think this is a mistake? Tell an Fbay admin.</p>
+        </div>
+        <div class="wii-error-foot">
+            <a class="wii-wide" href="#/" data-sfx="close">Back to Fbay</a>
+        </div>
+    </div>`;
+    if (app.MascotRig) app.view.querySelector(".wii-error-mascot").append(new app.MascotRig({ size: 80, move: "dizzy", quiet: true }).el);
+    sfx.play("error");
 }
 
 async function drawPage(parts, params) {
@@ -384,14 +401,14 @@ async function renderGig(id) {
     app.view.innerHTML = `<div class="fv-gig">
         <div class="fv-gig-main">
             <div class="fv-gig-cat"><a href="#/formhire/browse?category=${esc(g.category)}">${esc(g.categoryLabel)}</a></div>
-            <a class="fv-gig-seller" href="#/formhire/user/${s.id}">${avatar(s.displayName, { url: s.avatar })}<span><b>${esc(s.displayName)}</b><br>${s.rating.count ? `${starRating(s.rating.average, 13)} ${s.rating.average.toFixed(1)} <span class="muted">(${s.rating.count})</span>` : `<span class="muted">No reviews yet</span>`}</span></a>
+            <a class="fv-gig-seller" href="#/formhire/user/${s.id}">${avatar(s.displayName, { url: s.avatar })}<span><b>${esc(s.displayName)}</b><br>${feedbackBadge(s.rating)}</span></a>
             <div class="fv-gig-pic" id="fv-gig-main"><img src="${esc(g.photos[0]?.url || g.image)}" alt=""></div>
             ${g.photos.length ? `<div class="photo-credit" id="fv-gig-credit">${app.photoCredit(g.photos[0])}</div>` : ""}
             ${g.photos.length > 1 ? `<div class="gallery-thumbs">${g.photos.map((p, i) => `<button class="gallery-thumb${i === 0 ? " active" : ""}" data-photo="${i}" aria-label="Picture ${i + 1}"><img src="${esc(p.thumb)}" alt=""></button>`).join("")}</div>` : ""}
             <div class="section-title">About this service</div>
             <div class="panel fv-desc">${esc(g.description)}</div>
             <div class="section-title">Reviews ${g.rating.count ? `<span class="muted" style="font-size:16px">${starRating(g.rating.average, 16)} ${g.rating.average.toFixed(1)} (${g.rating.count})</span>` : ""}</div>
-            ${data.reviews.length ? data.reviews.map(reviewItem).join("") : `<div class="empty">No reviews yet.</div>`}
+            ${reviewList(data.reviews, { site: false, empty: "No reviews yet." })}
         </div>
         <aside class="fv-gig-side">
             <div class="panel fv-buybox">
@@ -827,18 +844,13 @@ async function renderOrder(id) {
 
 async function renderSeller(id) {
     const data = await app.api("GET", `/formhire/users/${id}`);
-    const s = data.seller;
-    app.chrome({ title: s.displayName, back: () => (history.length > 1 ? history.back() : (location.hash = "#/formhire")) });
-    app.view.innerHTML = `<div class="panel fv-seller">
-            ${avatar(s.displayName, { large: true, url: s.avatar })}
-            <div><h2 style="margin:0">${esc(s.displayName)}</h2>
-            <div>${s.rating.count ? `${starRating(s.rating.average, 18)} <b>${s.rating.average.toFixed(1)}</b> <span class="muted">(${s.rating.count} review${s.rating.count === 1 ? "" : "s"})</span>` : `<span class="muted">No reviews yet</span>`}</div>
-            <div class="muted">${s.completed} order${s.completed === 1 ? "" : "s"} completed${s.unpaid ? ` · <span style="color:var(--bad)">${s.unpaid} unpaid</span>` : ""} · <a href="#/user/${s.id}">Fbay profile</a></div></div>
-            ${app.state.user && app.state.user.id !== s.id ? `<button class="btn small fv-report" id="fv-report" style="margin-left:auto">${icon("warning", { size: 16 })} Report</button>` : ""}
-        </div>
+    const p = data.profile;
+    app.chrome({ title: p.displayName, back: () => (history.length > 1 ? history.back() : (location.hash = "#/formhire")) });
+    // The same profile as on Fbay (profileHeader), with what they offer here.
+    app.view.innerHTML = `${profileHeader(p, "formhire", { canReport: Boolean(app.state.user && app.state.user.id !== p.id) })}
         <div class="section-title">Services</div>
-        ${grid(data.gigs, `${esc(s.displayName)} isn't offering anything right now.`)}
-        <div class="section-title">Reviews</div>
-        ${data.reviews.length ? data.reviews.map(reviewItem).join("") : `<div class="empty">No reviews yet.</div>`}`;
-    $("#fv-report") && ($("#fv-report").onclick = () => reportUserFlow(s, "Formhire profile"));
+        ${grid(data.gigs, `${esc(p.displayName)} isn't offering anything right now.`)}
+        <div class="section-title">Ratings</div>
+        ${reviewList(p.feedback)}`;
+    $("#report-user") && ($("#report-user").onclick = () => reportUserFlow({ id: p.id, displayName: p.displayName }, "Formhire profile"));
 }

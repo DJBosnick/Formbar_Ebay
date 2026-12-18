@@ -4,6 +4,8 @@ const { openDatabase } = require("../lib/db");
 const { MockFormbar } = require("./fake-formbar");
 const { Market } = require("../lib/market");
 const { Formhire } = require("../lib/formhire");
+const { Admin } = require("../lib/admin");
+const { Moderation } = require("../lib/moderation");
 
 const POOL = 77;
 
@@ -12,13 +14,14 @@ async function setup() {
     const formbar = new MockFormbar(db);
     await formbar.init();
     const market = new Market({ db, formbar, taxPercent: 10, taxPoolId: POOL, paymentHours: 24 });
-    const fv = new Formhire({ market, formbar });
+    const admin = new Admin({ market, formbar, adminIds: [1] });
+    const fv = new Formhire({ market, formbar, moderation: new Moderation({ market, admin }) });
     const users = {};
     for (const u of formbar.listDemoUsers()) {
         market.rememberUser(u.id, u.displayName);
         users[u.id] = { id: u.id, displayName: u.displayName, auth: `demo-${u.id}` };
     }
-    return { db, formbar, market, fv, users };
+    return { db, formbar, market, admin, fv, users };
 }
 
 const pogs = (formbar, id) => formbar.db.prepare("SELECT digipogs FROM mock_users WHERE id = ?").get(id).digipogs;
@@ -81,7 +84,7 @@ test("an order charges nothing until the buyer approves; then seller and pool ar
 });
 
 test("cancelling, declining and reporting an unpaid buyer", async () => {
-    const { db, fv, users } = await setup();
+    const { db, fv, admin, users } = await setup();
     const g = await fv.createGig(users[4], gigInput);
     let a = await fv.placeOrder(users[5], g.id, { requirements: "one", pin: "1234" });
     assert.equal(fv.respond(users[4], a.id, "decline").status, "declined");
@@ -102,7 +105,7 @@ test("cancelling, declining and reporting an unpaid buyer", async () => {
     assert.equal(p.seller.rating.average, 1);
     assert.equal(p.reviews[0].auto, true);
     assert.equal(fv.market.feedbackSummary(5).breakdown[1], 1);
-    const ban = fv.market.penalties.formhireBanOf(5);
+    const ban = admin.formhireBanOf(5);
     const days = (new Date(ban.expiresAt).getTime() - Date.now()) / 86400000;
     assert.ok(days > 6.99 && days <= 7, `ban lasts a week (${days} days)`);
     db.prepare("UPDATE formhire_orders SET status = 'delivered' WHERE id = ?").run(c.id);
@@ -180,4 +183,55 @@ test("services can have Basic, Standard and Premium tiers at different prices", 
     const s = await fv.createGig(users[6], { ...gigInput, shareItemId: 10, tiers: [{ ...tiers[0], sharePrice: 2 }, { ...tiers[1], sharePrice: 4 }] });
     o = await fv.placeOrder(users[3], s.id, { requirements: "x", pin: "1234", tier: "standard", payWith: "shares" });
     assert.equal(o.shares.quantity, 4);
+});
+
+test("one account: Fbay and Formhire share the rating and the profile", async () => {
+    const { fv, market, users } = await setup();
+    const g = await fv.createGig(users[4], gigInput);
+    let o = await fv.placeOrder(users[5], g.id, { requirements: "me", pin: "1234" });
+    fv.respond(users[4], o.id, "accept");
+    await fv.deliver(users[4], o.id, { text: "done" });
+    await fv.approve(users[5], o.id, { pin: "1234", stars: 4, review: "Nice" });
+    // The Formhire review counts in the rating everywhere, and shows on the Fbay profile.
+    assert.deepEqual(market.feedbackSummary(4).breakdown, { 5: 0, 4: 1, 3: 0, 2: 0, 1: 0 });
+    const fbay = market.profile(4);
+    assert.equal(fbay.feedback[0].site, "formhire");
+    assert.equal(fbay.feedback[0].comment, "Nice");
+    assert.equal(fbay.jobsDone, 1);
+    assert.equal(fbay.services, 1);
+    // The Formhire profile is the same profile.
+    const formhire = fv.profile(4);
+    assert.deepEqual(formhire.profile.summary, fbay.summary);
+    assert.deepEqual(formhire.seller.rating, fbay.summary);
+    assert.equal(formhire.gigs.length, 1);
+});
+
+test("Formhire bans work like Fbay bans", async () => {
+    const { fv, admin, users } = await setup();
+    const g = await fv.createGig(users[4], gigInput);
+    const waiting = await fv.placeOrder(users[5], g.id, { requirements: "one", pin: "1234" });
+    const delivered = await fv.placeOrder(users[5], g.id, { requirements: "two", pin: "1234" });
+    fv.respond(users[4], delivered.id, "accept");
+    await fv.deliver(users[4], delivered.id, { text: "here" });
+    const r = await fv.requests.create(users[4], { title: "Sprites", details: "32x32", category: "sprites", reward: 50, days: 3, pin: "1234" });
+    await assert.rejects(admin.banFromFormhire(users[2], 2, "x"), /yourself/);
+    const { expiresAt } = await admin.banFromFormhire(users[2], 4, "Scamming", 24);
+    assert.ok(expiresAt);
+    assert.equal(admin.formhireBanOf(4).reason, "Scamming");
+    assert.equal(admin.formhireBanOf(4).by.id, 2);
+    assert.equal(admin.banOf(4), null, "they can still use Fbay");
+    // Like an Fbay ban: what they had going is undone.
+    assert.equal(fv.gigRow(g.id).status, "paused");
+    assert.equal(fv.order(users[5], waiting.id).status, "cancelled");
+    assert.equal(fv.order(users[5], delivered.id).status, "delivered", "delivered work can still be paid for");
+    assert.equal(fv.requests.detail(r.id).request.status, "closed");
+    const list = admin.users({}).banned;
+    assert.equal(list.find((u) => u.id === 4).formhireBan.reason, "Scamming");
+    admin.unbanFromFormhire(users[2], 4);
+    assert.equal(admin.formhireBanOf(4), null);
+    assert.throws(() => admin.unbanFromFormhire(users[2], 4), /isn't banned/);
+    // An Fbay ban keeps them off Formhire too, so it undoes the same things.
+    const g2 = await fv.createGig(users[6], gigInput);
+    await admin.ban(users[2], 6, "Rude");
+    assert.equal(fv.gigRow(g2.id).status, "paused");
 });

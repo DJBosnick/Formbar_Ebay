@@ -5,7 +5,7 @@ import { preloadFiles } from "./preload.js";
 import { mascotHTML, mountMascots, startBuddy, mascotReact, MascotRig } from "./mascot.js";
 import { applyColors } from "./colors.js";
 import { setupFormhire, renderFormhire, setSite, drawSiteSwitch, FORMHIRE_NAV, reportUserFlow, showFormhireGuide } from "./formhire.js";
-import { esc, dashHeader, groupedTabs, section, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
+import { esc, dashHeader, groupedTabs, section, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, reviewList, profileHeader, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -1900,19 +1900,16 @@ function offerRow(o, asSeller) {
  * @returns {string}
  */
 function feedbackList(list) {
-    if (!list.length) return `<div class="empty">No ratings yet.</div>`;
-    return `<table class="simple">${list
-        .map((f) => `<tr${f.auto ? ` class="penalty-row"` : ""}><td style="width:96px">${starRating(f.stars, 16)}</td><td>${f.auto ? `<span class="penalty-pill">Penalty</span> ` : ""}${f.comment ? esc(f.comment) : `<span class="muted">No comment</span>`}<div class="muted" style="font-size:13px">${esc(f.listingTitle)}</div></td><td class="muted">${esc(f.from.displayName)}<br>${ago(f.createdAt)}</td></tr>`)
-        .join("")}</table>`;
+    return reviewList(list);
 }
 
 async function renderUser(id) {
     const [p, listings] = await Promise.all([api("GET", `/users/${id}`), api("GET", `/listings?sellerId=${id}&pageSize=50&sort=newest`)]);
     chrome({ title: p.displayName, back: () => history.back() });
-    view.innerHTML = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
-        <div class="muted">${p.itemsSold} sold · ${p.activeListings} for sale</div></div>${state.user && state.user.id !== p.id ? `<button class="btn small" id="report-user" style="margin-left:auto">${icon("warning", { size: 16 })} Report</button>` : ""}</div>${ratingBreakdown(p.summary)}</div>
+    // The same profile as on Formhire (profileHeader), with what they sell here.
+    view.innerHTML = `${profileHeader(p, "fbay", { canReport: Boolean(state.user && state.user.id !== p.id) })}
         <div class="section-title">For sale</div>${listings.listings.length ? `<div class="listing-list">${listings.listings.map(listingCard).join("")}</div>` : `<div class="empty">Nothing for sale right now.</div>`}
-        <div class="section-title">Ratings</div>${feedbackList(p.feedback)}`;
+        <div class="section-title">Ratings</div>${reviewList(p.feedback)}`;
     $("#report-user") && ($("#report-user").onclick = () => reportUserFlow({ id: p.id, displayName: p.displayName }, "Fbay profile"));
 }
 
@@ -2436,7 +2433,7 @@ async function signOut() {
 const ANNOUNCE_BUTTON = `<button class="btn" id="admin-run-btn">Do the Thing</button><button class="btn" id="admin-banner-btn">Scrolling Banner</button><button class="btn primary" id="admin-announce-btn">${icon("speaker", { size: 20 })} Send Announcement</button>`;
 
 const ADMIN_STATUSES = { "": "Any status", active: "Active", awaiting_payment: "Awaiting payment", sold: "Sold", traded: "Traded", refunded: "Refunded", removed: "Removed", canceled: "Canceled", ended: "Ended", unpaid: "Unpaid" };
-const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", announce: "Announcement", banner: "Put up banner", end_banner: "Took down banner", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
+const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", formhire_ban: "Banned from Formhire", formhire_unban: "Unbanned from Formhire", formhire_auto_ban: "Banned from Formhire for not paying", announce: "Announcement", banner: "Put up banner", end_banner: "Took down banner", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
 
 /**
  * Digipogs to send so the recipient gets `amount` after Formbar's 10% transfer tax (same as the server).
@@ -2623,36 +2620,55 @@ async function adminBanFlow(user, after) {
     const current = user.ban?.expiresAt ? `<p class="muted">They already have a ban that ends ${esc(new Date(user.ban.expiresAt).toLocaleString())}. This replaces it.</p>` : "";
     const values = await formDialog({
         title: `Ban ${user.displayName}?`,
-        body: `${current}<p>They are signed out and can't use Fbay until the ban ends or they're unbanned. Their active listings are removed (items go back to them), their offers are withdrawn, their bids are dropped and any sale they haven't paid for is called off.</p>
+        body: `${current}
+            <label>Ban from<select class="field" name="where">
+                <option value="all">Fbay and Formhire</option>
+                <option value="formhire"${user.formhireBan && !user.formhireBan.expiresAt ? " disabled" : ""}>Formhire only</option>
+            </select></label>
+            <p class="muted" style="font-size:14px">Fbay and Formhire: they are signed out and can't use either until the ban ends. Their listings are removed (items go back to them), offers withdrawn, bids dropped and unpaid sales called off. Formhire only: they can still use Fbay. Either way, their services are paused, orders that haven't been delivered are cancelled and their open requests are closed. They can still pay for work that was delivered.</p>
             <label>How long<select class="field" name="hours">${Object.entries(BAN_LENGTHS)
                 .sort(([a], [b]) => (Number(a) || Infinity) - (Number(b) || Infinity))
                 .map(([h, label]) => `<option value="${h}"${h === "24" ? " selected" : ""}>${label}</option>`)
                 .join("")}</select></label>
-            <label>Reason (shown to them when they try to sign in)<input class="field" name="reason" maxlength="200" placeholder="Optional"></label>`,
+            <label>Reason (shown to them)<input class="field" name="reason" maxlength="200" placeholder="Optional"></label>`,
         ok: "Ban",
         danger: true,
     });
     if (!values) return;
+    const formhireOnly = values.where === "formhire";
     try {
-        const r = await api("POST", `/admin/users/${user.id}/ban`, { reason: values.reason, hours: Number(values.hours) || null });
+        const r = await api("POST", `/admin/users/${user.id}/${formhireOnly ? "formhire-ban" : "ban"}`, { reason: values.reason, hours: Number(values.hours) || null });
         sfx.play("reverb");
-        toast("User banned", `${user.displayName} is banned${r.expiresAt ? ` until ${new Date(r.expiresAt).toLocaleString()}` : " until unbanned"}. ${r.removedListings} listing${r.removedListings === 1 ? "" : "s"} removed, ${r.withdrawnOffers} offer${r.withdrawnOffers === 1 ? "" : "s"} withdrawn.`, { sound: false });
+        const until = r.expiresAt ? ` until ${new Date(r.expiresAt).toLocaleString()}` : " until unbanned";
+        toast(
+            "User banned",
+            formhireOnly
+                ? `${user.displayName} is banned from Formhire${until}.`
+                : `${user.displayName} is banned${until}. ${r.removedListings} listing${r.removedListings === 1 ? "" : "s"} removed, ${r.withdrawnOffers} offer${r.withdrawnOffers === 1 ? "" : "s"} withdrawn.`,
+            { sound: false }
+        );
         after?.();
     } catch (err) {
         errorDialog(err);
     }
 }
 
-async function adminUnbanFlow(user, after) {
-    if (!(await confirm(`Unban ${user.displayName}?`, "<p>They will be able to sign in and use Fbay again.</p>", "Unban", "Cancel"))) return;
+async function adminUnbanFlow(user, after, { formhire = false } = {}) {
+    const what = formhire ? "Formhire" : "Fbay";
+    if (!(await confirm(`Unban ${user.displayName}${formhire ? " from Formhire" : ""}?`, `<p>They will be able to ${formhire ? "use Formhire" : "sign in and use Fbay"} again.</p>`, "Unban", "Cancel"))) return;
     try {
-        await api("POST", `/admin/users/${user.id}/unban`);
+        await api("POST", `/admin/users/${user.id}/${formhire ? "formhire-unban" : "unban"}`);
         sfx.play("reverb");
-        toast("User unbanned", user.displayName, { sound: false });
+        toast(`Unbanned from ${what}`, user.displayName, { sound: false });
         after?.();
     } catch (err) {
         errorDialog(err);
     }
+}
+
+/** One line about a ban: who gave it, when, until when, and why. */
+function banLine(ban, where) {
+    return `<div class="muted" style="font-size:13px">Banned from ${where} by ${esc(ban.by.displayName)} ${ago(ban.createdAt)}${ban.expiresAt ? `, until ${esc(new Date(ban.expiresAt).toLocaleString())}` : ""}${ban.reason ? `: “${esc(ban.reason)}”` : ""}</div>`;
 }
 
 /**
@@ -2660,12 +2676,19 @@ async function adminUnbanFlow(user, after) {
  * @returns {string}
  */
 function adminUserRow(u) {
-    const tags = [u.isAdmin ? `<span class="status-pill admin">admin</span>` : "", u.ban ? `<span class="status-pill banned">banned</span>` : ""].join(" ");
-    const action = u.isEscrow || u.isProtected || u.id === state.user.id ? "" : u.ban
-              ? `<button class="btn small" data-unban="${u.id}">Unban</button>${u.ban.expiresAt ? ` <button class="btn small danger" data-ban="${u.id}" title="Change how long the ban lasts">Change Ban</button>` : ""}`
-              : `<button class="btn small danger" data-ban="${u.id}">Ban</button>`;
+    const tags = [
+        u.isAdmin ? `<span class="status-pill admin">admin</span>` : "",
+        u.ban ? `<span class="status-pill banned">banned</span>` : "",
+        u.formhireBan ? `<span class="status-pill banned">banned from Formhire</span>` : "",
+    ].join(" ");
+    let action = "";
+    if (!(u.isEscrow || u.isProtected || u.id === state.user.id)) {
+        if (u.ban) action += `<button class="btn small" data-unban="${u.id}">Unban</button>`;
+        if (u.formhireBan) action += `<button class="btn small" data-formhire-unban="${u.id}">Unban from Formhire</button>`;
+        if (!u.ban || u.ban.expiresAt) action += `<button class="btn small danger" data-ban="${u.id}"${u.ban ? ` title="Change how long the ban lasts"` : ""}>${u.ban ? "Change Ban" : "Ban"}</button>`;
+    }
     return `<tr><td class="muted">#${u.id}</td><td><a href="#/user/${u.id}"><b>${esc(u.displayName)}</b></a> ${tags}
-        ${u.ban ? `<div class="muted" style="font-size:13px">Banned by ${esc(u.ban.by.displayName)} ${ago(u.ban.createdAt)}${u.ban.expiresAt ? `, until ${esc(new Date(u.ban.expiresAt).toLocaleString())}` : ""}${u.ban.reason ? `: “${esc(u.ban.reason)}”` : ""}</div>` : ""}</td>
+        ${u.ban ? banLine(u.ban, "Fbay and Formhire") : ""}${u.formhireBan ? banLine(u.formhireBan, "Formhire") : ""}</td>
         <td>${u.activeListings ? `${u.activeListings} active` : ""}</td><td class="actions-cell">${action}</td></tr>`;
 }
 
@@ -2869,6 +2892,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
         const all = [...data.banned, ...data.users];
         view.querySelectorAll("[data-ban]").forEach((b) => (b.onclick = () => adminBanFlow(all.find((u) => u.id === Number(b.dataset.ban)), reload)));
         view.querySelectorAll("[data-unban]").forEach((b) => (b.onclick = () => adminUnbanFlow(all.find((u) => u.id === Number(b.dataset.unban)), reload)));
+        view.querySelectorAll("[data-formhire-unban]").forEach((b) => (b.onclick = () => adminUnbanFlow(all.find((u) => u.id === Number(b.dataset.formhireUnban)), reload, { formhire: true })));
         $("#ban-by-id").onclick = async () => {
             const v = await formDialog({ title: "Ban by user ID", body: `<label>Formbar user ID<input class="field" name="id" type="number" min="1" step="1"></label>`, ok: "Next" });
             const id = Number(v?.id);
