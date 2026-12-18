@@ -26,17 +26,17 @@ const gigInput = { title: "I will draw your avatar", description: "A cute drawin
 
 test("sellers post services that show up in browse and search", async () => {
     const { fv, users } = await setup();
-    const g = fv.createGig(users[4], gigInput);
+    const g = await fv.createGig(users[4], gigInput);
     assert.equal(g.price, 100);
     assert.equal(g.seller.id, 4);
     assert.equal(fv.browse({}).gigs.length, 1);
     assert.equal(fv.browse({ q: "avatar" }).gigs.length, 1);
     assert.equal(fv.browse({ q: "essay" }).gigs.length, 0);
     assert.equal(fv.browse({ category: "writing" }).gigs.length, 0);
-    assert.throws(() => fv.createGig(users[4], { ...gigInput, category: "nope" }), /category/);
-    assert.throws(() => fv.createGig(users[4], { ...gigInput, price: 0 }), /price/i);
-    assert.throws(() => fv.createGig(users[4], { ...gigInput, picture: "javascript:alert(1)" }), /picture/);
-    assert.throws(() => fv.updateGig(users[5], g.id, gigInput), /Only the seller/);
+    await assert.rejects(fv.createGig(users[4], { ...gigInput, category: "nope" }), /category/);
+    await assert.rejects(fv.createGig(users[4], { ...gigInput, price: 0 }), /price/i);
+    await assert.rejects(fv.createGig(users[4], { ...gigInput, picture: "javascript:alert(1)" }), /picture/);
+    await assert.rejects(fv.updateGig(users[5], g.id, gigInput), /Only the seller/);
     fv.setGigStatus(users[4], g.id, "paused");
     assert.equal(fv.browse({}).gigs.length, 0);
     assert.throws(() => fv.detail(g.id, 5), /paused/);
@@ -45,7 +45,7 @@ test("sellers post services that show up in browse and search", async () => {
 
 test("an order charges nothing until the buyer approves; then seller and pool are paid", async () => {
     const { formbar, fv, users } = await setup();
-    const g = fv.createGig(users[4], gigInput);
+    const g = await fv.createGig(users[4], gigInput);
     const buyerStart = pogs(formbar, 5);
     const sellerStart = pogs(formbar, 4);
     await assert.rejects(fv.placeOrder(users[4], g.id, { requirements: "x", pin: "1234" }), /own service/);
@@ -59,14 +59,14 @@ test("an order charges nothing until the buyer approves; then seller and pool ar
     o = fv.respond(users[4], o.id, "accept");
     assert.equal(o.status, "active");
     assert.ok(o.dueAt);
-    o = fv.message(users[5], o.id, "Orange cat!");
-    assert.throws(() => fv.deliver(users[5], o.id, { text: "hi" }), /Only the seller/);
-    assert.throws(() => fv.deliver(users[4], o.id, { text: "Done", link: "javascript:alert(1)" }), /https/);
-    o = fv.deliver(users[4], o.id, { text: "Done!", link: "https://example.com/cat.png" });
+    o = await fv.message(users[5], o.id, "Orange cat!");
+    await assert.rejects(fv.deliver(users[5], o.id, { text: "hi" }), /Only the seller/);
+    await assert.rejects(fv.deliver(users[4], o.id, { text: "Done", link: "javascript:alert(1)" }), /https/);
+    o = await fv.deliver(users[4], o.id, { text: "Done!", link: "https://example.com/cat.png" });
     assert.equal(o.status, "delivered");
-    o = fv.askForChanges(users[5], o.id, "Bigger ears");
+    o = await fv.askForChanges(users[5], o.id, "Bigger ears");
     assert.equal(o.status, "active");
-    o = fv.deliver(users[4], o.id, { text: "Bigger ears now" });
+    o = await fv.deliver(users[4], o.id, { text: "Bigger ears now" });
     await assert.rejects(fv.approve(users[4], o.id, { pin: "1234" }), /Only the buyer/);
     o = await fv.approve(users[5], o.id, { pin: "1234", stars: 5, review: "Great" });
     assert.equal(o.status, "completed");
@@ -82,15 +82,15 @@ test("an order charges nothing until the buyer approves; then seller and pool ar
 
 test("cancelling, declining and reporting an unpaid buyer", async () => {
     const { db, fv, users } = await setup();
-    const g = fv.createGig(users[4], gigInput);
+    const g = await fv.createGig(users[4], gigInput);
     let a = await fv.placeOrder(users[5], g.id, { requirements: "one", pin: "1234" });
     assert.equal(fv.respond(users[4], a.id, "decline").status, "declined");
     let b = await fv.placeOrder(users[5], g.id, { requirements: "two", pin: "1234" });
     assert.equal(fv.cancel(users[5], b.id).status, "cancelled");
-    assert.throws(() => fv.message(users[5], b.id, "hi"), /closed/);
+    await assert.rejects(fv.message(users[5], b.id, "hi"), /closed/);
     let c = await fv.placeOrder(users[5], g.id, { requirements: "three", pin: "1234" });
     fv.respond(users[4], c.id, "accept");
-    fv.deliver(users[4], c.id, { text: "here" });
+    await fv.deliver(users[4], c.id, { text: "here" });
     assert.throws(() => fv.cancel(users[5], c.id), /hasn't been delivered/);
     assert.throws(() => fv.reportUnpaid(users[4], c.id), /still has time/);
     db.prepare("UPDATE formverr_orders SET pay_by = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), c.id);

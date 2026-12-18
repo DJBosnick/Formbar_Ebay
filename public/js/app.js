@@ -4,7 +4,7 @@ import { getSettings, updateSettings } from "./settings.js";
 import { preloadFiles } from "./preload.js";
 import { mascotHTML, mountMascots, startBuddy, mascotReact, MascotRig } from "./mascot.js";
 import { applyColors } from "./colors.js";
-import { setupFormverr, renderFormverr, setSite, drawSiteSwitch, FORMVERR_NAV } from "./formverr.js";
+import { setupFormverr, renderFormverr, setSite, drawSiteSwitch, FORMVERR_NAV, reportUserFlow } from "./formverr.js";
 import { esc, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1879,9 +1879,10 @@ async function renderUser(id) {
     const [p, listings] = await Promise.all([api("GET", `/users/${id}`), api("GET", `/listings?sellerId=${id}&pageSize=50&sort=newest`)]);
     chrome({ title: p.displayName, back: () => history.back() });
     view.innerHTML = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
-        <div class="muted">${p.itemsSold} sold · ${p.activeListings} for sale</div></div></div>${ratingBreakdown(p.summary)}</div>
+        <div class="muted">${p.itemsSold} sold · ${p.activeListings} for sale</div></div>${state.user && state.user.id !== p.id ? `<button class="btn small" id="report-user" style="margin-left:auto">${icon("warning", { size: 16 })} Report</button>` : ""}</div>${ratingBreakdown(p.summary)}</div>
         <div class="section-title">For sale</div>${listings.listings.length ? `<div class="listing-list">${listings.listings.map(listingCard).join("")}</div>` : `<div class="empty">Nothing for sale right now.</div>`}
         <div class="section-title">Ratings</div>${feedbackList(p.feedback)}`;
+    $("#report-user") && ($("#report-user").onclick = () => reportUserFlow({ id: p.id, displayName: p.displayName }, "Fbay profile"));
 }
 
 /**
@@ -2763,6 +2764,61 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
         withReason("data-decline-ad", "decline", "Decline this ad?", "Decline", "Ad declined. What its owner paid isn't refunded automatically.");
         withReason("data-stop-ad", "stop", "Stop this ad?", "Stop Ad", "Ad stopped. Fbay doesn't refund it automatically.");
         bindAdminShell();
+    } else if (tab === "reports") {
+        // Reports people sent, and what the message filter caught (see lib/moderation.js).
+        const status = params.get("status") === "all" ? "all" : "open";
+        const data = await api("GET", `/admin/reports?${new URLSearchParams({ status })}`);
+        body = `<form class="filters" id="admin-search">
+                <select class="field" name="status"><option value="open"${status === "open" ? " selected" : ""}>Open reports (${data.open})</option><option value="all"${status === "all" ? " selected" : ""}>All reports</option></select>
+            </form>
+            ${
+                data.reports.length
+                    ? `<table class="simple admin-table"><tr><th>Reported</th><th>Why</th><th>By</th><th>Status</th><th></th></tr>${data.reports
+                          .map(
+                              (r) => `<tr><td><a href="#/user/${r.user.id}"><b>${esc(r.user.displayName)}</b></a><div class="muted" style="font-size:12px">${r.user.reports} report${r.user.reports === 1 ? "" : "s"} in all${r.user.ban ? " · banned" : ""}</div></td>
+                            <td><b>${esc(r.reason)}</b>${r.details ? `<div>${esc(r.details)}</div>` : ""}<div class="muted" style="font-size:12px">${esc(r.place)}${r.place ? " · " : ""}${ago(r.createdAt)}</div></td>
+                            <td>${esc(r.reporter.displayName)}</td><td><span class="status-pill ${r.status === "open" ? "pending" : "done"}">${r.status}</span></td>
+                            <td class="actions-cell">${r.status === "open" ? `<button class="btn small danger" data-ban-report="${r.id}">Ban</button><button class="btn small" data-close-report="${r.id}">Close</button>` : ""}</td></tr>`
+                          )
+                          .join("")}</table>`
+                    : `<div class="empty">No ${status === "open" ? "open " : ""}reports.</div>`
+            }
+            <div class="section-title">Caught by the message filter</div>
+            ${
+                data.flags.length
+                    ? `<table class="simple admin-table"><tr><th>Who</th><th>What they wrote</th><th>Where</th><th></th></tr>${data.flags
+                          .map(
+                              (f) => `<tr><td><a href="#/user/${f.user.id}"><b>${esc(f.user.displayName)}</b></a><div class="muted" style="font-size:12px">${ago(f.createdAt)}</div></td>
+                            <td><span class="muted">[${esc(f.kind)}]</span> ${esc(f.text)}</td><td>${esc(f.place)}</td><td>${f.banned ? `<span class="status-pill failed">banned 2h</span>` : `<span class="status-pill">blocked</span>`}</td></tr>`
+                          )
+                          .join("")}</table>`
+                    : `<div class="empty">Nothing caught yet.</div>`
+            }`;
+        view.innerHTML = adminShell(tabs, tab, body);
+        $("#admin-search [name=status]").onchange = (e) => (location.hash = `#/admin/reports?status=${e.target.value}`);
+        const find = (id) => data.reports.find((r) => r.id === Number(id));
+        view.querySelectorAll("[data-close-report]").forEach(
+            (b) =>
+                (b.onclick = async () => {
+                    try {
+                        await api("POST", `/admin/reports/${b.dataset.closeReport}/close`);
+                        reload();
+                    } catch (err) {
+                        errorDialog(err);
+                    }
+                })
+        );
+        view.querySelectorAll("[data-ban-report]").forEach(
+            (b) =>
+                (b.onclick = () => {
+                    const r = find(b.dataset.banReport);
+                    adminBanFlow({ ...r.user }, async () => {
+                        await api("POST", `/admin/reports/${r.id}/close`).catch(() => {});
+                        reload();
+                    });
+                })
+        );
+        bindAdminShell();
     } else if (tab === "users") {
         const search = params.get("search") || "";
         const data = await api("GET", `/admin/users?${new URLSearchParams({ search })}`);
@@ -2846,7 +2902,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
     }
 }
 
-const ADMIN_TABS = { overview: "Overview", listings: "Listings", refunds: "Refund Requests", ads: "Ads", users: "Users", data: "Backup & Restore" };
+const ADMIN_TABS = { overview: "Overview", listings: "Listings", refunds: "Refund Requests", ads: "Ads", reports: "Reports", users: "Users", data: "Backup & Restore" };
 const ADMIN_AD_FILTERS = { pending: "Waiting for approval", approved: "Approved, not paid", live: "Running", all: "All ads" };
 const REFUND_REQUEST_STATUSES = { pending: "Waiting", approved: "Refunded", declined: "Declined" };
 

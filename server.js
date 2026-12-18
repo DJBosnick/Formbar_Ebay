@@ -12,6 +12,7 @@ const { Ads } = require("./lib/ads");
 const { ColorShop, accentHue } = require("./lib/colors");
 const { recolorCss, PURPLE_HUE } = require("./lib/accent");
 const { Formverr } = require("./lib/formverr");
+const { Moderation } = require("./lib/moderation");
 
 /** The OKLCH hue Fbay's purples turn to on Formverr: green (the Color Shop's green accent). */
 const FORMVERR_HUE = 145;
@@ -137,8 +138,9 @@ async function main() {
     const uploads = new Uploads({ db, dir: path.join(path.dirname(path.resolve(dbPath)), "uploads") });
     const ads = new Ads({ market, formbar, admin, uploads });
     const colorShop = new ColorShop({ market, formbar, prices: appConfig.colorShop });
-    const formverr = new Formverr({ market, formbar });
-    app.use("/api", createApiRouter({ market, formbar, admin, stock, ads, uploads, colorShop, formverr }));
+    const moderation = new Moderation({ market, admin });
+    const formverr = new Formverr({ market, formbar, moderation });
+    app.use("/api", createApiRouter({ market, formbar, admin, stock, ads, uploads, colorShop, formverr, moderation }));
     app.use(
         "/uploads",
         express.static(uploads.dir, {

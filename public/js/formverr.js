@@ -118,6 +118,46 @@ function reviewItem(r) {
     </div>`;
 }
 
+/**
+ * Report someone to the admins: pick a reason, add details.
+ * @param {{id: number, displayName: string}} user
+ * @param {string} place - Where they did it, such as "Formverr order #3".
+ */
+export async function reportUserFlow(user, place = "") {
+    if (!app.requireLogin()) return;
+    let reasons;
+    try {
+        ({ reasons } = await app.api("GET", "/reports/reasons"));
+    } catch (err) {
+        return errorDialog(err);
+    }
+    const form = { reason: "", details: "" };
+    const choice = await dialog({
+        title: `Report ${user.displayName}`,
+        body: `<p>Tell the Fbay admins what happened. ${esc(user.displayName)} won't see who reported them.</p>
+            <div class="report-reasons">${Object.entries(reasons)
+                .map(([k, l]) => `<label class="check"><input type="radio" name="report-reason" value="${k}"> ${esc(l)}</label>`)
+                .join("")}</div>
+            <textarea class="field" id="report-details" rows="3" maxlength="500" placeholder="What happened? (optional)" style="width:100%;margin-top:10px"></textarea>`,
+        actions: [
+            { label: "Cancel", value: null },
+            { label: "Send Report", value: "send", danger: true },
+        ],
+        onMount: (el) => {
+            el.querySelectorAll("[name=report-reason]").forEach((r) => (r.onchange = () => (form.reason = r.value)));
+            el.querySelector("#report-details").oninput = (e) => (form.details = e.target.value);
+        },
+    });
+    if (choice !== "send") return;
+    if (!form.reason) return errorDialog(new Error("Pick a reason first."));
+    try {
+        await app.api("POST", `/users/${user.id}/report`, { ...form, place });
+        toast("Report sent", "Thanks. The admins will look at it.");
+    } catch (err) {
+        errorDialog(err);
+    }
+}
+
 /* Pages */
 
 /**
@@ -223,6 +263,7 @@ async function renderGig(id) {
     } else {
         action = `<button class="btn primary wide fv-order-btn" id="fv-order">Order for ${fmt(g.price)} pogs</button>`;
     }
+    if (me && !data.mine) action += `<button class="btn small fv-report" id="fv-report">${icon("warning", { size: 16 })} Report seller</button>`;
     app.view.innerHTML = `<div class="fv-gig">
         <div class="fv-gig-main">
             <div class="fv-gig-cat"><a href="#/formverr/browse?category=${esc(g.category)}">${esc(g.categoryLabel)}</a></div>
@@ -248,6 +289,7 @@ async function renderGig(id) {
         ${data.moreFromSeller.length ? `<div class="fv-more"><div class="section-title">More from ${esc(s.displayName)}</div>${grid(data.moreFromSeller, "")}</div>` : ""}
     </div>`;
     $("#fv-order") && ($("#fv-order").onclick = () => orderFlow(g));
+    $("#fv-report") && ($("#fv-report").onclick = () => reportUserFlow(s, `Formverr service #${g.id}`));
     $("#fv-pause") &&
         ($("#fv-pause").onclick = async () => {
             try {
@@ -432,6 +474,7 @@ async function renderOrder(id) {
         <div class="panel fv-action">${panel}</div>
         <div class="section-title">Messages</div>
         <div class="fv-thread">${o.messages.map(messageItem).join("")}</div>
+        <div class="fv-report-row"><button class="btn small fv-report" id="fv-report">${icon("warning", { size: 16 })} Report ${esc(seller ? o.buyer.displayName : o.seller.displayName)}</button></div>
         ${open ? `<form class="fv-send" id="fv-send"><input class="field" name="text" maxlength="1000" placeholder="Write a message to ${esc(seller ? o.buyer.displayName : o.seller.displayName)}" autocomplete="off"><button class="btn primary" type="submit">Send</button></form>` : ""}
     </div>`;
     bindStarPickers(app.view);
@@ -441,7 +484,9 @@ async function renderOrder(id) {
             sfx.play("success");
             renderOrder(id);
         } catch (err) {
-            errorDialog(err);
+            await errorDialog(err);
+            // Banned for what they wrote: they're signed out now.
+            if (/banned/.test(err.message)) location.reload();
         }
     };
     const stars = () => Number($(".star-picker")?.dataset.stars) || null;
@@ -486,6 +531,7 @@ async function renderOrder(id) {
         },
     };
     app.view.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => acts[b.dataset.act]()));
+    $("#fv-report").onclick = () => reportUserFlow(seller ? o.buyer : o.seller, `Formverr order #${o.id}`);
     const send = $("#fv-send");
     if (send)
         send.onsubmit = (e) => {
@@ -506,9 +552,11 @@ async function renderSeller(id) {
             <div><h2 style="margin:0">${esc(s.displayName)}</h2>
             <div>${s.rating.count ? `${starRating(s.rating.average, 18)} <b>${s.rating.average.toFixed(1)}</b> <span class="muted">(${s.rating.count} review${s.rating.count === 1 ? "" : "s"})</span>` : `<span class="muted">No reviews yet</span>`}</div>
             <div class="muted">${s.completed} order${s.completed === 1 ? "" : "s"} completed${s.unpaid ? ` · <span style="color:var(--bad)">${s.unpaid} unpaid</span>` : ""} · <a href="#/user/${s.id}">Fbay profile</a></div></div>
+            ${app.state.user && app.state.user.id !== s.id ? `<button class="btn small fv-report" id="fv-report" style="margin-left:auto">${icon("warning", { size: 16 })} Report</button>` : ""}
         </div>
         <div class="section-title">Services</div>
         ${grid(data.gigs, `${esc(s.displayName)} isn't offering anything right now.`)}
         <div class="section-title">Reviews</div>
         ${data.reviews.length ? data.reviews.map(reviewItem).join("") : `<div class="empty">No reviews yet.</div>`}`;
+    $("#fv-report") && ($("#fv-report").onclick = () => reportUserFlow(s, "Formverr profile"));
 }
