@@ -52,10 +52,39 @@ export function setSite(site) {
     if (site === "formhire") sessionStorage.setItem(LAST_KEY, location.hash);
     else sessionStorage.setItem(`${LAST_KEY}.fbay`, location.hash || "#/");
     if (root.dataset.site === site) return;
+    siteTransition(site);
     root.dataset.site = site;
     $("#css-fbay").media = site === "formhire" ? "not all" : "all";
     $("#css-formhire-base").media = site === "formhire" ? "all" : "not all";
     drawSiteSwitch();
+}
+
+/**
+ * A short loading screen between Fbay and Formhire: the other site's color sweeps in with its logo
+ * and Market hopping over a loading bar, while the page and its colors switch underneath.
+ * @param {"fbay"|"formhire"} site - The site being opened.
+ */
+function siteTransition(site) {
+    if (document.querySelector("#splash:not(.done)")) return; // The first load has its own splash.
+    document.querySelector(".site-transition")?.remove();
+    const el = document.createElement("div");
+    el.className = `site-transition to-${site}`;
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-label", site === "formhire" ? "Opening Formhire" : "Opening Fbay");
+    el.innerHTML = `<div class="st-card">
+        <div class="st-logo"><img src="/img/${site}-logo.svg" alt="${site === "formhire" ? "Formhire" : "Fbay"}">${site === "formhire" ? BETA_BADGE : ""}</div>
+        <div class="st-mascot"></div>
+        <div class="st-bar"><i></i></div>
+    </div>`;
+    if (app?.MascotRig) {
+        const rig = new app.MascotRig({ size: 70, move: "hop", quiet: true });
+        el.querySelector(".st-mascot").append(rig.el);
+    }
+    document.body.append(el);
+    sfx.play(site === "formhire" ? "slideRight" : "slideLeft");
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setTimeout(() => el.classList.add("out"), reduce ? 400 : 1100);
+    setTimeout(() => el.remove(), reduce ? 700 : 1550);
 }
 
 /** The two logos in the top-left corner. The one showing is big; tap the other to switch. */

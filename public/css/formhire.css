@@ -621,3 +621,25 @@ a.tab {
 .fv-tier-toggle { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; cursor: pointer; }
 .fv-form:not(.takes-shares) .fv-tier-share { display: none; }
 @media (max-width: 900px) { .fv-tier-edit-grid { grid-template-columns: 1fr; } }
+
+/* Switching between Fbay and Formhire: a quick loading screen in the other site's colors. */
+.site-transition { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; animation: st-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.site-transition.to-formhire { background: radial-gradient(circle at 50% 40%, #f4fdea 0%, #d9f4c4 55%, #a9e08a 100%); }
+.site-transition.to-fbay { background: radial-gradient(circle at 50% 40%, #faf5ff 0%, #eadcfb 55%, #c9a9f0 100%); }
+.site-transition.out { animation: st-out 0.42s ease-in both; }
+.st-card { display: grid; justify-items: center; gap: 14px; animation: st-pop 0.5s 0.1s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.st-logo { position: relative; }
+.st-logo img { height: 96px; display: block; }
+.st-logo .beta-badge { position: absolute; top: -8px; right: -34px; }
+.st-mascot { height: 80px; display: grid; place-items: end center; }
+.st-bar { width: 220px; height: 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15); overflow: hidden; }
+.st-bar i { display: block; height: 100%; width: 0; border-radius: inherit; animation: st-fill 0.95s 0.1s ease-out forwards; }
+.to-formhire .st-bar i { background: linear-gradient(90deg, #7ed321, #1f8f34); }
+.to-fbay .st-bar i { background: linear-gradient(90deg, #c084fc, #7b2fd0); }
+@keyframes st-in { from { clip-path: circle(0% at var(--st-x, 8%) var(--st-y, 5%)); } to { clip-path: circle(150% at var(--st-x, 8%) var(--st-y, 5%)); } }
+@keyframes st-out { to { opacity: 0; transform: scale(1.04); } }
+@keyframes st-pop { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+@keyframes st-fill { to { width: 100%; } }
+:root[data-theme="dark"] .site-transition.to-formhire { background: radial-gradient(circle at 50% 40%, #1f3a1c 0%, #132611 70%); }
+:root[data-theme="dark"] .site-transition.to-fbay { background: radial-gradient(circle at 50% 40%, #2d1d45 0%, #1a1029 70%); }
+@media (prefers-reduced-motion: reduce) { .site-transition, .st-card, .st-bar i { animation-duration: 0.01s; } }
