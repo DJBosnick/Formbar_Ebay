@@ -8,8 +8,17 @@
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet" />
-        <link rel="stylesheet" href="/css/fbay.css" />
+        <link rel="stylesheet" href="/css/fbay.css" id="css-fbay" />
+        <!-- Formhire (Fbay's services side): the same stylesheet in gold, plus formhire.css. Only one of the two is on. -->
+        <link rel="stylesheet" href="/css/fbay.css?site=formhire" id="css-formhire-base" media="not all" />
+        <link rel="stylesheet" href="/css/formhire.css" />
         <script>
+            // Formhire pages start yellow, so the Fbay purple never flashes first.
+            if (location.hash.indexOf("#/formhire") === 0) {
+                document.documentElement.dataset.site = "formhire";
+                document.getElementById("css-fbay").media = "not all";
+                document.getElementById("css-formhire-base").media = "all";
+            }
             // Apply the saved theme before the page draws, so dark mode never flashes white.
             try {
                 var saved = JSON.parse(localStorage.getItem("fbay.settings") || "{}");
@@ -34,7 +43,7 @@
 
         <div id="app">
             <header class="topbar">
-                <a class="brand" href="#/" title="Fbay home" data-sfx="homeClose"><img class="mini-logo" src="/img/fbay-logo.svg" alt="fbay home" /></a>
+                <nav class="brand site-switch" id="site-switch" aria-label="Fbay or Formhire"></nav>
                 <nav class="mainnav" id="mainnav" aria-label="Main menu"></nav>
                 <div class="topbar-right">
                     <button class="icon-btn hidden" id="btn-notifications" title="Notifications" aria-label="Notifications" data-sfx="none">

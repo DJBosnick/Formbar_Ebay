@@ -269,6 +269,62 @@ export function ratingBreakdown(fb) {
 }
 
 /**
+ * Ratings someone got, on Fbay and Formhire: the same list on both profiles, and on a
+ * service's page. Each shows who gave it, their stars, which site it's from and what it was for.
+ * @param {Object[]} list - From Market.reviewsFor (or a service's reviews).
+ * @param {{site?: boolean, empty?: string}} [opts] - site: show which site each rating is from.
+ * @returns {string}
+ */
+export function reviewList(list, { site = true, empty = "No ratings yet." } = {}) {
+    if (!list?.length) return `<div class="empty">${esc(empty)}</div>`;
+    return `<div class="review-list">${list
+        .map((r) => {
+            const where = site && r.site ? `<span class="site-chip" title="${r.site === "formhire" ? "On Formhire" : "On Fbay"}"><img src="/img/${r.site === "formhire" ? "formhire" : "fbay"}-logo.svg" alt="${r.site === "formhire" ? "Formhire" : "Fbay"}"></span>` : "";
+            const about = r.title ? `<div class="muted review-about">on ${r.href ? `<a href="${esc(r.href)}">${esc(r.title)}</a>` : esc(r.title)}</div>` : "";
+            const from = r.from?.id ? `<a href="#/user/${r.from.id}"><b>${esc(r.from.displayName)}</b></a>` : `<b>${esc(r.from?.displayName || "")}</b>`;
+            return `<div class="review${r.auto ? " penalty-row" : ""}">
+                <div class="review-head">${avatar(r.from?.displayName || "?", { small: true, url: r.from?.avatar })}${from}${starRating(r.stars, 14)}${r.auto ? `<span class="penalty-pill">Penalty</span>` : ""}${where}<span class="muted review-when">${ago(r.createdAt)}</span></div>
+                ${r.comment ? `<p>${esc(r.comment)}</p>` : ""}${about}
+            </div>`;
+        })
+        .join("")}</div>`;
+}
+
+/**
+ * The top of someone's profile, the same on Fbay and Formhire: picture, name, rating, what they
+ * do on both sites, the Fbay / Formhire switch, and the star breakdown.
+ * @param {Object} p - From Market.profile.
+ * @param {"fbay"|"formhire"} site - Which profile this is.
+ * @param {{canReport?: boolean}} [opts]
+ * @returns {string}
+ */
+export function profileHeader(p, site, { canReport = false } = {}) {
+    const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
+    const stats = [
+        `<a href="#/user/${p.id}">${plural(p.itemsSold, "item")} sold · ${fmt(p.activeListings)} for sale</a>`,
+        `<a href="#/formhire/user/${p.id}">${plural(p.jobsDone ?? 0, "job")} done · ${plural(p.services ?? 0, "service")}</a>`,
+    ];
+    return `<div class="panel profile-head">
+        <div class="profile-top">
+            ${avatar(p.displayName, { large: true, url: p.avatar, animate: true })}
+            <div class="profile-name">
+                <h2>${esc(p.displayName)}</h2>
+                <div>${feedbackBadge(p.summary)}</div>
+                <div class="muted profile-stats">${stats.join(`<span class="dot">·</span>`)}</div>
+            </div>
+            <div class="profile-actions">
+                <div class="profile-switch" role="tablist" aria-label="Profile">
+                    <a role="tab" class="${site === "fbay" ? "active" : ""}" href="#/user/${p.id}" aria-selected="${site === "fbay"}"><img src="/img/fbay-logo.svg" alt="Fbay"></a>
+                    <a role="tab" class="${site === "formhire" ? "active" : ""}" href="#/formhire/user/${p.id}" aria-selected="${site === "formhire"}"><img src="/img/formhire-logo.svg" alt="Formhire"></a>
+                </div>
+                ${canReport ? `<button class="btn small" id="report-user">${icon("warning", { size: 16 })} Report</button>` : ""}
+            </div>
+        </div>
+        ${ratingBreakdown(p.summary)}
+    </div>`;
+}
+
+/**
  * Five star buttons for picking a rating, plus a hidden-until-picked value.
  * @returns {string}
  */
@@ -565,3 +621,37 @@ export function payloadText(payload, names = {}) {
 new MutationObserver(() => {
     document.documentElement.classList.toggle("modal-open", Boolean(document.querySelector("body > .overlay")));
 }).observe(document.body, { childList: true });
+
+/**
+ * The summary at the top of My Fbay and My Formhire: who you are, then a row of numbers that link
+ * to where they're listed. Numbers marked todo are things waiting on you.
+ * @param {{who: string, stats: {n: number, label: string, href: string, todo?: boolean}[]}} opts - who is HTML.
+ */
+export function dashHeader({ who, stats }) {
+    return `<div class="panel dash-head">
+        <div class="dash-who">${who}</div>
+        <div class="dash-stats">${stats
+            .map((s) => `<a class="dash-stat${s.todo && s.n ? " todo" : ""}" href="${esc(s.href)}"><b>${fmt(s.n)}</b><span>${esc(s.label)}</span></a>`)
+            .join("")}</div>
+    </div>`;
+}
+
+/**
+ * Tabs sorted into labelled groups (Buying, Selling, ...). Each tab is [label, count]; a count
+ * shows as a badge when it's more than 0.
+ * @param {[string, Record<string, [string, number?]>][]} groups
+ * @param {string} active
+ * @param {(key: string) => string} hrefFor
+ */
+export function groupedTabs(groups, active, hrefFor) {
+    return `<div class="tab-groups">${groups
+        .map(
+            ([label, tabs]) => `<div class="tab-group"><div class="tab-group-label">${esc(label)}</div><div class="tabs">${Object.entries(tabs)
+                .map(([k, [name, n]]) => `<a class="tab${k === active ? " active" : ""}" href="${esc(hrefFor(k))}">${esc(name)}${n ? `<span class="tab-badge">${fmt(n)}</span>` : ""}</a>`)
+                .join("")}</div></div>`
+        )
+        .join("")}</div>`;
+}
+
+/** A titled part of a page, left out when it has nothing in it. */
+export const section = (title, html, count) => (html ? `<div class="section-title">${esc(title)}${count != null ? ` <span class="section-count">${fmt(count)}</span>` : ""}</div>${html}` : "");

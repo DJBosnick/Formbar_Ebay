@@ -4,7 +4,9 @@ import { getSettings, updateSettings } from "./settings.js";
 import { preloadFiles } from "./preload.js";
 import { mascotHTML, mountMascots, startBuddy, mascotReact, MascotRig } from "./mascot.js";
 import { applyColors } from "./colors.js";
-import { esc, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
+import { appealBox, drawAdminAppeals } from "./appeals.js";
+import { setupFormhire, renderFormhire, setSite, drawSiteSwitch, FORMHIRE_NAV, reportUserFlow, showFormhireGuide } from "./formhire.js";
+import { esc, dashHeader, groupedTabs, section, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, reviewList, profileHeader, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -127,13 +129,17 @@ const NAV = [
 
 /** Draw the main menu with the current section highlighted. */
 function renderNav() {
-    const section = (location.hash || "#/").slice(2).split(/[/?]/)[0];
-    const links = NAV.filter((n) => (!n.signedIn || state.user) && (!n.admin || state.user?.admin)).map((n) => {
+    const [first, second] = (location.hash || "#/").slice(2).split("?")[0].split("/");
+    // Formhire has its own menu; its sections are the part after "formhire/".
+    const formhire = first === "formhire";
+    const section = formhire ? second || "" : first.split(/[/?]/)[0];
+    const menu = formhire ? FORMHIRE_NAV : NAV;
+    const links = menu.filter((n) => (!n.signedIn || state.user) && (!n.admin || state.user?.admin)).map((n) => {
         const badge = n.href === "#/my" && state.toPay ? ` <span class="nav-badge" title="${state.toPay} waiting for you to pay">${state.toPay}</span>` : "";
         return `<a class="navlink${n.match.includes(section) ? " active" : ""}" href="${n.href}"${n.match.includes(section) ? ' aria-current="page"' : ""}>${esc(n.label)}${badge}</a>`;
     });
     // A hidden spot in the gap between Home and Shop, for people hunting for the code.
-    if (codeHuntOpen() && NAV[0].href === "#/" && NAV[1].href === "#/shop") links.splice(1, 0, `<span class="between" aria-hidden="true"></span>`);
+    if (!formhire && codeHuntOpen() && NAV[0].href === "#/" && NAV[1].href === "#/shop") links.splice(1, 0, `<span class="between" aria-hidden="true"></span>`);
     if (!state.user && section !== "login") links.push(`<a class="navlink signin" href="#/login">Sign In</a>`);
     $("#mainnav").innerHTML = links.join("");
 }
@@ -152,7 +158,7 @@ function renderNav() {
 function chrome({ title, back = "#/", backLabel = "Back", left = "", right = "", header = true }) {
     $("#page-title").textContent = title;
     document.querySelector(".pagehead").classList.toggle("hidden", !header);
-    document.title = `${title} - Fbay`;
+    document.title = `${title} - ${document.documentElement.dataset.site === "formhire" ? "Formhire" : "Fbay"}`;
     const leftEl = $("#bar-left");
     leftEl.innerHTML = (back ? `<button class="btn back" id="bar-back" data-sfx="close"><span aria-hidden="true">‹</span> ${esc(backLabel)}</button>` : "") + left;
     if (back) {
@@ -769,7 +775,7 @@ async function renderListing(id) {
         const due = new Date(l.payBy);
         if (l.isWinner) {
             actions = bigButton("pay-btn", "Pay Now", `${fmt(l.finalPrice)} Digipogs`);
-            actionNotes = `<p class="muted"><b>You won!</b> Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, the sale is canceled and you're banned from Fbay for a day for shill bidding." : " or the seller can cancel the sale."}</p>`;
+            actionNotes = `<p class="muted"><b>You won!</b> Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, you get a 1-star rating and you're banned from Fbay for shill bidding. You then have a week to pay, which lifts the ban. After that the sale is canceled and only an accepted appeal lifts it." : ". If you don't, the seller can cancel the sale and you get a 1-star rating."}</p>`;
         } else if (l.isSeller) {
             pricePanel = `<div class="panel"><h3>Waiting for payment</h3>
                 <p style="font-size:18px"><b>${esc(l.winner.displayName)}</b> owes <b>${pogs(l.finalPrice)}</b>. They have until ${due.toLocaleString()}.</p>
@@ -928,6 +934,7 @@ async function renderListing(id) {
                 <div class="dt-facts">
                     ${chips ? `<div class="row dt-chips">${chips}</div>` : ""}
                     <dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+                    ${me && !l.isSeller ? `<button class="btn small fv-report dt-report" id="report-seller" type="button">${icon("warning", { size: 16 })} Report seller</button>` : ""}
                 </div>
             </div>
             <h2 class="dt-title">${listingTitle(l)}</h2>
@@ -955,6 +962,7 @@ async function renderListing(id) {
     </div>`;
 
     $("#dt-back").onclick = goBack;
+    $("#report-seller") && ($("#report-seller").onclick = () => reportUserFlow(l.seller, `Fbay listing #${l.id}`));
     $("#dt-more-btn").onclick = () => {
         const more = $("#dt-more");
         more.hidden = !more.hidden;
@@ -1708,23 +1716,56 @@ async function renderSell() {
 async function renderMy(tab = "selling", params = new URLSearchParams()) {
     if (!requireLogin()) return;
     const data = await api("GET", "/my");
-    const tabs = { selling: "Selling", buying: `Buying${data.toPay.length ? ` (${data.toPay.length} to pay)` : ""}`, review: `Awaiting Review${data.awaitingReview.length ? ` (${data.awaitingReview.length})` : ""}`, ads: "Ads", offers: `Offers${data.offersReceived.length ? ` (${data.offersReceived.length})` : ""}`, watching: "Watching", deliveries: "Deliveries", feedback: "Ratings" };
-    chrome({ title: "My Fbay", back: null });
+    const p = data.profile;
+    const byStatus = (...statuses) => data.selling.filter((l) => statuses.includes(l.status));
+    const active = byStatus("active");
+    const sold = byStatus("sold");
+    const waiting = byStatus("awaiting_payment");
+    const ended = byStatus("ended", "canceled");
+    const pendingOffers = data.myOffers.filter((o) => o.status === "pending");
+    // Tabs sorted by what you're doing: buying, selling, or your account.
+    const groups = [
+        ["Buying", { buying: ["Buying", data.toPay.length], watching: ["Watching"], review: ["To Review", data.awaitingReview.length] }],
+        ["Selling", { selling: ["Selling", waiting.length], offers: ["Offers", data.offersReceived.length], ads: ["Ads"] }],
+        ["Account", { deliveries: ["Deliveries", data.deliveries.filter((d) => d.status === "failed").length], feedback: ["Ratings"] }],
+    ];
+    chrome({ title: "My Fbay", back: null, right: `<a class="btn primary" href="#/sell">Sell an Item</a>` });
     const cards = (list, empty) => (list.length ? `<div class="listing-list">${list.map(listingCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
+    const grid = (list) => (list.length ? `<div class="listing-list">${list.map(listingCard).join("")}</div>` : "");
+    const header = dashHeader({
+        who: `${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2>${esc(p.displayName)}</h2><div>${feedbackBadge(p.summary)} <a class="muted" href="#/user/${p.id}">View my profile ›</a></div></div>`,
+        stats: [
+            { n: data.toPay.length, label: "to pay", href: "#/my/buying", todo: true },
+            { n: data.offersReceived.length, label: "offers waiting", href: "#/my/offers", todo: true },
+            { n: data.awaitingReview.length, label: "to review", href: "#/my/review", todo: true },
+            { n: active.length, label: "for sale", href: "#/my/selling" },
+            { n: p.itemsSold, label: "sold", href: "#/my/selling" },
+            { n: data.watching.length, label: "watching", href: "#/my/watching" },
+        ],
+    });
     let body = "";
     if (tab === "selling") {
-        body = cards(data.selling, "You haven't listed anything yet.");
+        body = data.selling.length
+            ? [
+                  section("Waiting for the buyer to pay", grid(waiting), waiting.length),
+                  section("For sale now", grid(active) || `<div class="empty">Nothing for sale right now. <a href="#/sell">Sell an item</a></div>`, active.length),
+                  section("Sold", grid(sold), sold.length),
+                  section("Ended", grid(ended), ended.length),
+              ].join("")
+            : `<div class="empty"><span class="ico">${icon("tag", { size: 44 })}</span>You haven't listed anything yet.<br><a href="#/sell">Sell an item</a></div>`;
     } else if (tab === "buying") {
-        body = `${data.toPay.length ? `<div class="section-title">Waiting for you to pay</div><div class="listing-list">${data.toPay.map(listingCard).join("")}</div>` : ""}
-        <div class="section-title">Bidding</div>${
-            data.bidding.length
-                ? `<div class="listing-list">${data.bidding
-                      .map((l) => listingCard(l).replace('<div class="title">', `<div class="title">${l.highBidder?.id === state.user.id ? '<span style="color:var(--good)">Winning:</span> ' : '<span style="color:var(--bad)">Outbid:</span> '}`))
-                      .join("")}</div>`
-                : `<div class="empty">No active bids.</div>`
-        }
-        <div class="section-title">Won & bought</div>${cards(data.won, "Nothing yet. Go find something!")}
-        <div class="section-title">Your offers</div>${data.myOffers.length ? data.myOffers.map((o) => offerRow(o, false)).join("") : `<div class="empty">No offers.</div>`}`;
+        const bids = data.bidding
+            .map((l) => listingCard(l).replace('<div class="title">', `<div class="title">${l.highBidder?.id === state.user.id ? '<span style="color:var(--good)">Winning:</span> ' : '<span style="color:var(--bad)">Outbid:</span> '}`))
+            .join("");
+        const parts = [
+            section("Waiting for you to pay", grid(data.toPay), data.toPay.length),
+            section("Bidding", bids ? `<div class="listing-list">${bids}</div>` : "", data.bidding.length),
+            section("Offers you made", pendingOffers.map((o) => offerRow(o, false)).join(""), pendingOffers.length),
+            section("Bought & won", grid(data.won), data.won.length),
+        ].join("");
+        const pastOffers = data.myOffers.filter((o) => o.status !== "pending");
+        body = (parts || `<div class="empty"><span class="ico">${icon("cart", { size: 44 })}</span>You haven't bought anything yet.<br><a href="#/shop">Go find something!</a></div>`) +
+            (pastOffers.length ? `<details class="past-offers"><summary>Past offers (${pastOffers.length})</summary>${pastOffers.map((o) => offerRow(o, false)).join("")}</details>` : "");
     } else if (tab === "offers") {
         body = data.offersReceived.length ? data.offersReceived.map((o) => offerRow(o, true)).join("") : `<div class="empty"><span class="ico">${icon("inbox", { size: 44 })}</span>No offers waiting.</div>`;
     } else if (tab === "watching") {
@@ -1784,16 +1825,12 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
             }`;
         state.myAds = ads;
     } else if (tab === "feedback") {
-        const p = data.profile;
         body = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
             <div class="muted">${p.itemsSold} sold</div></div></div>${ratingBreakdown(p.summary)}</div>
             ${data.feedbackToLeave.length ? `<div class="section-title">Still to rate</div><div class="row">${data.feedbackToLeave.map((f) => `<a class="chip clickable" href="#/listing/${f.id}">${esc(f.title)}</a>`).join("")}</div>` : ""}
             <div class="section-title">Ratings about you</div>${feedbackList(p.feedback)}`;
     }
-    view.innerHTML = `<div class="filters"><div class="tabs">${Object.entries(tabs)
-        .map(([k, v]) => `<button class="tab${k === tab ? " active" : ""}" data-tab="${k}">${v}</button>`)
-        .join("")}</div></div>${body}`;
-    view.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => (location.hash = `#/my/${b.dataset.tab}`)));
+    view.innerHTML = `<div class="my-page">${header}${groupedTabs(groups, tab, (k) => `#/my/${k}`)}<div class="my-body">${body}</div></div>`;
     bindReviewForms(view, () => renderMy("review"));
     $("#make-ad") && ($("#make-ad").onclick = () => makeAdFlow(() => renderMy("ads")));
     // "Your ad here" links open the ad maker straight away, for that space.
@@ -1864,19 +1901,17 @@ function offerRow(o, asSeller) {
  * @returns {string}
  */
 function feedbackList(list) {
-    if (!list.length) return `<div class="empty">No ratings yet.</div>`;
-    return `<table class="simple">${list
-        .map((f) => `<tr><td style="width:96px">${starRating(f.stars, 16)}</td><td>${f.comment ? esc(f.comment) : `<span class="muted">No comment</span>`}<div class="muted" style="font-size:13px">${esc(f.listingTitle)}</div></td><td class="muted">${esc(f.from.displayName)}<br>${ago(f.createdAt)}</td></tr>`)
-        .join("")}</table>`;
+    return reviewList(list);
 }
 
 async function renderUser(id) {
     const [p, listings] = await Promise.all([api("GET", `/users/${id}`), api("GET", `/listings?sellerId=${id}&pageSize=50&sort=newest`)]);
     chrome({ title: p.displayName, back: () => history.back() });
-    view.innerHTML = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
-        <div class="muted">${p.itemsSold} sold · ${p.activeListings} for sale</div></div></div>${ratingBreakdown(p.summary)}</div>
+    // The same profile as on Formhire (profileHeader), with what they sell here.
+    view.innerHTML = `${profileHeader(p, "fbay", { canReport: Boolean(state.user && state.user.id !== p.id) })}
         <div class="section-title">For sale</div>${listings.listings.length ? `<div class="listing-list">${listings.listings.map(listingCard).join("")}</div>` : `<div class="empty">Nothing for sale right now.</div>`}
-        <div class="section-title">Ratings</div>${feedbackList(p.feedback)}`;
+        <div class="section-title">Ratings</div>${reviewList(p.feedback)}`;
+    $("#report-user") && ($("#report-user").onclick = () => reportUserFlow({ id: p.id, displayName: p.displayName }, "Fbay profile"));
 }
 
 /**
@@ -2371,12 +2406,15 @@ async function renderLogin(params) {
         <h2 style="font-weight:500">Sign in with Formbar</h2>
         <p class="muted">Continue to Formbar's official Release Candidate sign-in page. Fbay never asks for or receives your Formbar password.</p>
         ${message ? `<div class="panel login-message" role="alert">${esc(message)}</div>` : ""}
+        ${params.get("appeal") === "fbay" ? `<div class="login-appeal" id="login-appeal"></div>` : ""}
         <div class="stack" style="max-width:420px;margin:18px auto 0">
             <button class="btn primary big" id="formbar-login-btn" type="button" ${enabled ? "" : "disabled"} data-sfx="select">Continue to Formbar</button>
             ${enabled ? "" : `<p class="muted login-setup-note">Formbar sign-in has not been configured by the Fbay administrator yet.</p>`}
             <p class="muted login-footnote">Your Formbar session is exchanged securely on the Fbay server. Your access tokens are never sent to browser JavaScript.</p>
         </div>
     </div>`;
+    // Banned: signing in just proved who they are, so they can appeal from here (lib/appeals.js).
+    if ($("#login-appeal")) appealBox($("#login-appeal"), "fbay", api);
     const button = $("#formbar-login-btn");
     if (enabled) button.onclick = () => {
         const next = params.get("next") || "#/";
@@ -2399,7 +2437,7 @@ async function signOut() {
 const ANNOUNCE_BUTTON = `<button class="btn" id="admin-run-btn">Do the Thing</button><button class="btn" id="admin-banner-btn">Scrolling Banner</button><button class="btn primary" id="admin-announce-btn">${icon("speaker", { size: 20 })} Send Announcement</button>`;
 
 const ADMIN_STATUSES = { "": "Any status", active: "Active", awaiting_payment: "Awaiting payment", sold: "Sold", traded: "Traded", refunded: "Refunded", removed: "Removed", canceled: "Canceled", ended: "Ended", unpaid: "Unpaid" };
-const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", announce: "Announcement", banner: "Put up banner", end_banner: "Took down banner", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
+const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", formhire_ban: "Banned from Formhire", formhire_unban: "Unbanned from Formhire", formhire_auto_ban: "Banned from Formhire for not paying", formhire_remove_service: "Removed Formhire service", formhire_cancel_order: "Cancelled Formhire order", formhire_close_request: "Closed Formhire request", announce: "Announcement", banner: "Put up banner", end_banner: "Took down banner", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
 
 /**
  * Digipogs to send so the recipient gets `amount` after Formbar's 10% transfer tax (same as the server).
@@ -2586,12 +2624,13 @@ async function adminBanFlow(user, after) {
     const current = user.ban?.expiresAt ? `<p class="muted">They already have a ban that ends ${esc(new Date(user.ban.expiresAt).toLocaleString())}. This replaces it.</p>` : "";
     const values = await formDialog({
         title: `Ban ${user.displayName}?`,
-        body: `${current}<p>They are signed out and can't use Fbay until the ban ends or they're unbanned. Their active listings are removed (items go back to them), their offers are withdrawn, their bids are dropped and any sale they haven't paid for is called off.</p>
+        body: `${current}
+            <p>They are signed out and can't use Fbay or Formhire until the ban ends or they're unbanned. Their listings are removed (items go back to them), offers withdrawn, bids dropped and unpaid sales called off. On Formhire their services are paused, orders that haven't been delivered are cancelled and their open requests are closed.</p>
             <label>How long<select class="field" name="hours">${Object.entries(BAN_LENGTHS)
                 .sort(([a], [b]) => (Number(a) || Infinity) - (Number(b) || Infinity))
                 .map(([h, label]) => `<option value="${h}"${h === "24" ? " selected" : ""}>${label}</option>`)
                 .join("")}</select></label>
-            <label>Reason (shown to them when they try to sign in)<input class="field" name="reason" maxlength="200" placeholder="Optional"></label>`,
+            <label>Reason (shown to them)<input class="field" name="reason" maxlength="200" placeholder="Optional"></label>`,
         ok: "Ban",
         danger: true,
     });
@@ -2618,17 +2657,28 @@ async function adminUnbanFlow(user, after) {
     }
 }
 
+/** One line about a ban: who gave it, when, until when, and why. */
+function banLine(ban, where) {
+    return `<div class="muted" style="font-size:13px">Banned from ${where} by ${esc(ban.by.displayName)} ${ago(ban.createdAt)}${ban.expiresAt ? `, until ${esc(new Date(ban.expiresAt).toLocaleString())}` : ""}${ban.reason ? `: “${esc(ban.reason)}”` : ""}</div>`;
+}
+
 /**
  * @param {Object} u - User from /admin/users.
  * @returns {string}
  */
 function adminUserRow(u) {
-    const tags = [u.isAdmin ? `<span class="status-pill admin">admin</span>` : "", u.ban ? `<span class="status-pill banned">banned</span>` : ""].join(" ");
-    const action = u.isEscrow || u.isProtected || u.id === state.user.id ? "" : u.ban
-              ? `<button class="btn small" data-unban="${u.id}">Unban</button>${u.ban.expiresAt ? ` <button class="btn small danger" data-ban="${u.id}" title="Change how long the ban lasts">Change Ban</button>` : ""}`
-              : `<button class="btn small danger" data-ban="${u.id}">Ban</button>`;
+    const tags = [
+        u.isAdmin ? `<span class="status-pill admin">admin</span>` : "",
+        u.ban ? `<span class="status-pill banned">banned</span>` : "",
+        u.formhireBan ? `<a class="status-pill banned" href="#/formhire/admin/users" title="Managed on Formhire's admin panel">banned from Formhire</a>` : "",
+    ].join(" ");
+    let action = "";
+    if (!(u.isEscrow || u.isProtected || u.id === state.user.id)) {
+        if (u.ban) action += `<button class="btn small" data-unban="${u.id}">Unban</button>`;
+        if (!u.ban || u.ban.expiresAt) action += `<button class="btn small danger" data-ban="${u.id}"${u.ban ? ` title="Change how long the ban lasts"` : ""}>${u.ban ? "Change Ban" : "Ban"}</button>`;
+    }
     return `<tr><td class="muted">#${u.id}</td><td><a href="#/user/${u.id}"><b>${esc(u.displayName)}</b></a> ${tags}
-        ${u.ban ? `<div class="muted" style="font-size:13px">Banned by ${esc(u.ban.by.displayName)} ${ago(u.ban.createdAt)}${u.ban.expiresAt ? `, until ${esc(new Date(u.ban.expiresAt).toLocaleString())}` : ""}${u.ban.reason ? `: “${esc(u.ban.reason)}”` : ""}</div>` : ""}</td>
+        ${u.ban ? banLine(u.ban, "Fbay and Formhire") : ""}${u.formhireBan ? banLine(u.formhireBan, "Formhire") : ""}</td>
         <td>${u.activeListings ? `${u.activeListings} active` : ""}</td><td class="actions-cell">${action}</td></tr>`;
 }
 
@@ -2644,6 +2694,22 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
     if (tab === "overview") return renderAdminDashboard();
     const reload = () => renderAdmin(tab, params);
     chrome({ title: "Admin Panel", back: null, right: ANNOUNCE_BUTTON });
+    if (tab === "appeals") {
+        // Appeals of Fbay bans (Formhire bans are appealed on Formhire's panel). See public/js/appeals.js.
+        return drawAdminAppeals({
+            site: "fbay",
+            params,
+            api,
+            formDialog,
+            hashBase: "#/admin/appeals",
+            userLink: (u) => `<a href="#/user/${u.id}"><b>${esc(u.displayName)}</b></a>`,
+            reload,
+            show: (body) => {
+                view.innerHTML = adminShell(tabs, tab, body);
+                bindAdminShell();
+            },
+        });
+    }
     let body = "";
 
     if (tab === "listings") {
@@ -2758,6 +2824,61 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
         withReason("data-decline-ad", "decline", "Decline this ad?", "Decline", "Ad declined. What its owner paid isn't refunded automatically.");
         withReason("data-stop-ad", "stop", "Stop this ad?", "Stop Ad", "Ad stopped. Fbay doesn't refund it automatically.");
         bindAdminShell();
+    } else if (tab === "reports") {
+        // Reports people sent, and what the message filter caught (see lib/moderation.js).
+        const status = params.get("status") === "all" ? "all" : "open";
+        const data = await api("GET", `/admin/reports?${new URLSearchParams({ status, site: "fbay" })}`);
+        body = `<form class="filters" id="admin-search">
+                <select class="field" name="status"><option value="open"${status === "open" ? " selected" : ""}>Open reports (${data.open})</option><option value="all"${status === "all" ? " selected" : ""}>All reports</option></select>
+            </form>
+            ${
+                data.reports.length
+                    ? `<table class="simple admin-table"><tr><th>Reported</th><th>Why</th><th>By</th><th>Status</th><th></th></tr>${data.reports
+                          .map(
+                              (r) => `<tr><td><a href="#/user/${r.user.id}"><b>${esc(r.user.displayName)}</b></a><div class="muted" style="font-size:12px">${r.user.reports} report${r.user.reports === 1 ? "" : "s"} in all${r.user.ban ? " · banned" : ""}</div></td>
+                            <td><b>${esc(r.reason)}</b>${r.details ? `<div>${esc(r.details)}</div>` : ""}<div class="muted" style="font-size:12px">${esc(r.place)}${r.place ? " · " : ""}${ago(r.createdAt)}</div></td>
+                            <td>${esc(r.reporter.displayName)}</td><td><span class="status-pill ${r.status === "open" ? "pending" : "done"}">${r.status}</span></td>
+                            <td class="actions-cell">${r.status === "open" ? `<button class="btn small danger" data-ban-report="${r.id}">Ban</button><button class="btn small" data-close-report="${r.id}">Close</button>` : ""}</td></tr>`
+                          )
+                          .join("")}</table>`
+                    : `<div class="empty">No ${status === "open" ? "open " : ""}reports.</div>`
+            }
+            <div class="section-title">Caught by the message filter</div>
+            ${
+                data.flags.length
+                    ? `<table class="simple admin-table"><tr><th>Who</th><th>What they wrote</th><th>Where</th><th></th></tr>${data.flags
+                          .map(
+                              (f) => `<tr><td><a href="#/user/${f.user.id}"><b>${esc(f.user.displayName)}</b></a><div class="muted" style="font-size:12px">${ago(f.createdAt)}</div></td>
+                            <td><span class="muted">[${esc(f.kind)}]</span> ${esc(f.text)}</td><td>${esc(f.place)}</td><td>${f.banned ? `<span class="status-pill failed">banned 2h</span>` : `<span class="status-pill">blocked</span>`}</td></tr>`
+                          )
+                          .join("")}</table>`
+                    : `<div class="empty">Nothing caught yet.</div>`
+            }`;
+        view.innerHTML = adminShell(tabs, tab, body);
+        $("#admin-search [name=status]").onchange = (e) => (location.hash = `#/admin/reports?status=${e.target.value}`);
+        const find = (id) => data.reports.find((r) => r.id === Number(id));
+        view.querySelectorAll("[data-close-report]").forEach(
+            (b) =>
+                (b.onclick = async () => {
+                    try {
+                        await api("POST", `/admin/reports/${b.dataset.closeReport}/close`);
+                        reload();
+                    } catch (err) {
+                        errorDialog(err);
+                    }
+                })
+        );
+        view.querySelectorAll("[data-ban-report]").forEach(
+            (b) =>
+                (b.onclick = () => {
+                    const r = find(b.dataset.banReport);
+                    adminBanFlow({ ...r.user }, async () => {
+                        await api("POST", `/admin/reports/${r.id}/close`).catch(() => {});
+                        reload();
+                    });
+                })
+        );
+        bindAdminShell();
     } else if (tab === "users") {
         const search = params.get("search") || "";
         const data = await api("GET", `/admin/users?${new URLSearchParams({ search })}`);
@@ -2841,7 +2962,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
     }
 }
 
-const ADMIN_TABS = { overview: "Overview", listings: "Listings", refunds: "Refund Requests", ads: "Ads", users: "Users", data: "Backup & Restore" };
+const ADMIN_TABS = { overview: "Overview", listings: "Listings", refunds: "Refund Requests", ads: "Ads", reports: "Reports", appeals: "Appeals", users: "Users", data: "Backup & Restore" };
 const ADMIN_AD_FILTERS = { pending: "Waiting for approval", approved: "Approved, not paid", live: "Running", all: "All ads" };
 const REFUND_REQUEST_STATUSES = { pending: "Waiting", approved: "Refunded", declined: "Declined" };
 
@@ -2864,7 +2985,10 @@ async function render() {
     const parts = path.split("/").filter(Boolean);
     $("#drawer").classList.add("hidden");
     sfx.setMusicTrack(trackForHash());
-    const publicRoutes = ["", "shop", "listing", "user", "login", "settings", "colors"];
+    const publicRoutes = ["", "shop", "listing", "user", "login", "settings", "colors", "formhire"];
+    // Formhire pages are yellow with their own logo; the login and settings pages keep the side you came from.
+    if (parts[0] === "formhire") setSite("formhire");
+    else if (!["login", "settings"].includes(parts[0])) setSite("fbay");
     if (!state.user && !publicRoutes.includes(parts[0] || "")) return requireLogin();
     try {
         if (!parts.length) await renderHome();
@@ -2879,6 +3003,7 @@ async function render() {
         else if (parts[0] === "settings") await renderSettings();
         else if (parts[0] === "colors") await renderColorShop();
         else if (parts[0] === "admin") await renderAdmin(parts[1], params);
+        else if (parts[0] === "formhire") await renderFormhire(parts.slice(1), params);
         else errorScreen(Object.assign(new Error("There's no page at this address."), { status: 404 }));
     } catch (err) {
         if (err.status === 401) {
@@ -3653,7 +3778,7 @@ $("#btn-notifications").onclick = async () => {
     sfx.play("homeOpen");
     const data = await api("GET", "/notifications");
     drawer.innerHTML = data.notifications.length
-        ? data.notifications.map((n) => `<a class="notif${n.read ? "" : " unread"}" href="${n.listingId ? `#/listing/${n.listingId}` : "#/my"}">${esc(n.text)}<time>${ago(n.createdAt)}</time></a>`).join("")
+        ? data.notifications.map((n) => `<a class="notif${n.read ? "" : " unread"}" href="${n.listingId ? `#/listing/${n.listingId}` : String(n.type).startsWith("formhire") ? "#/formhire/orders" : "#/my"}">${esc(n.text)}<time>${ago(n.createdAt)}</time></a>`).join("")
         : `<div class="empty" style="padding:24px">No notifications yet.</div>`;
     drawer.classList.remove("hidden");
     if (data.unread) {
@@ -3669,7 +3794,7 @@ document.addEventListener("click", (e) => {
 });
 
 $("#btn-help").onclick = () =>
-    dialog({
+    document.documentElement.dataset.site === "formhire" ? showFormhireGuide() : dialog({
         title: "How Fbay works",
         left: true,
         body: `<ul class="help-list">
@@ -3707,15 +3832,18 @@ const LOADING_TIPS = [
 ];
 
 /** Music for each page (see sfx.js). Pages not listed play the "other" track. */
+// Formhire's pages and their tracks: a service and its form, orders, and the rest (home, browse).
+const FORMHIRE_MUSIC = { gig: "formhireService", new: "formhireService", orders: "formhireOrders", order: "formhireOrders", requests: "formhireService", request: "formhireService" };
 const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
 
 /**
  * Which music track belongs to the current screen.
  * @param {string} [hash]
- * @returns {"shopping"|"cart"|"listing"|"selling"|"rating"|"other"}
+ * @returns {string} A track name from sfx.js MUSIC_TRACKS.
  */
 function trackForHash(hash = location.hash) {
-    const page = (hash || "#/").slice(2).split(/[/?]/)[0];
+    const [page, sub = ""] = (hash || "#/").slice(2).split(/[/?]/);
+    if (page === "formhire") return FORMHIRE_MUSIC[sub] || "formhireShopping";
     return MUSIC_BY_PAGE[page] || "other";
 }
 
@@ -3826,6 +3954,9 @@ const loader = {
     },
 };
 
+setupFormhire({ api, chrome, state, view, requireLogin, refreshMe, loadDesigns, mountDesignPicker, MascotRig, pickListingImage, photoCredit, formDialog, adminNumber });
+drawSiteSwitch();
+
 async function boot() {
     // Shares of the bar: the three quick server steps take 5% each, and the downloads (every sound
     // and this page's music, measured in bytes) the other 85%, since they are nearly all the wait.
@@ -3845,7 +3976,7 @@ async function boot() {
         startBuddy();
         // Signed in here before but the Formbar sign-in ran out: renew it instead of showing the login page.
         if (!state.user && renewSignIn()) return;
-        if (!state.user && !location.hash.startsWith("#/login") && !location.hash.startsWith("#/shop") && !location.hash.startsWith("#/listing")) {
+        if (!state.user && !location.hash.startsWith("#/login") && !location.hash.startsWith("#/shop") && !location.hash.startsWith("#/listing") && !location.hash.startsWith("#/formhire")) {
             location.hash = "#/login";
         }
         await loader.files("Loading sounds and music...", [...sfx.soundFiles(), sfx.musicFile(trackForHash())], 85);

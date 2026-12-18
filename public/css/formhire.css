@@ -1,0 +1,687 @@
+/* Formhire: Fbay's services side. It looks like Fbay: its pages load Fbay's own stylesheet with the
+   purples turned green (fbay.css?site=formhire). This file adds the logo switch and the few things only Formhire has (the service and order pages). */
+
+:root {
+    /* Formhire green (Fbay's purple turned to the Color Shop's green). */
+    --fv-yellow: #8fd18a;
+    --fv-yellow-light: #c3e8bf;
+    --fv-yellow-pale: #ebf7e9;
+    --fv-amber: #3f9a3c;
+    --fv-ink: #183d17;
+    --fv-ink-soft: #2f6b2c;
+}
+
+/* The logo switch in the top-left corner, on both sides: the side you're on is big, the other is a
+   small button that takes you there. */
+.site-switch {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.75);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.08), inset 0 2px 5px rgba(0, 0, 0, 0.06);
+}
+
+.site-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 48px;
+    padding: 4px 14px;
+    border-radius: 999px;
+    text-decoration: none;
+    transition:
+        transform 0.12s ease,
+        opacity 0.15s ease,
+        background 0.15s ease;
+}
+
+.site-logo img {
+    display: block;
+    height: 38px;
+    width: auto;
+}
+
+.site-logo.current {
+    background: #fff;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1), 0 2px 5px rgba(0, 0, 0, 0.12);
+}
+
+.site-logo:not(.current) {
+    height: 40px;
+    padding: 4px 10px;
+    opacity: 0.55;
+    filter: saturate(0.55);
+}
+
+.site-logo:not(.current) img {
+    height: 22px;
+}
+
+.site-logo:not(.current):hover,
+.site-logo:not(.current):focus-visible {
+    opacity: 1;
+    filter: none;
+    background: #fff;
+    transform: translateY(-1px);
+    outline: none;
+}
+
+@media (max-width: 720px) {
+    .site-logo {
+        height: 40px;
+        padding: 3px 10px;
+    }
+    .site-logo img {
+        height: 30px;
+    }
+    .site-logo:not(.current) img {
+        height: 18px;
+    }
+}
+
+:root[data-theme="dark"] .site-switch {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme="dark"] .site-logo.current,
+:root[data-theme="dark"] .site-logo:not(.current):hover {
+    background: #f4f1ea;
+}
+
+/* The splash screen shows the Formhire logo when the page opens on Formhire. */
+:root[data-site="formhire"] .splash .logo {
+    content: url("/img/formhire-logo.svg");
+}
+
+/* One service */
+.fv-gig {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 24px;
+    align-items: start;
+}
+
+.fv-gig-main {
+    min-width: 0;
+}
+
+.fv-gig-cat a {
+    color: var(--fv-ink-soft);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.fv-gig-seller {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 0 14px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.fv-gig-pic {
+    border-radius: 18px;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    background: var(--fv-yellow-pale);
+}
+
+.fv-gig-pic img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.fv-desc {
+    white-space: pre-wrap;
+    line-height: 1.55;
+    font-size: 17px;
+}
+
+.fv-gig-side {
+    position: sticky;
+    top: 92px;
+}
+
+.fv-buybox {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fv-buybox-price {
+    font-size: 40px;
+    font-weight: 800;
+    color: var(--fv-ink);
+}
+
+.fv-buybox-price small {
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.fv-facts {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fv-facts li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.fv-paused-note {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--fv-yellow-pale);
+    font-weight: 600;
+}
+
+.fv-more {
+    grid-column: 1 / -1;
+}
+
+.fv-review {
+    padding: 12px 0;
+    border-bottom: 2px dotted #d5e8d2;
+}
+
+.fv-review p {
+    margin: 6px 0 0;
+}
+
+/* Offer a service */
+.fv-form .panel label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-weight: 600;
+    margin-bottom: 14px;
+}
+
+.fv-form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+
+/* Orders */
+.fv-orders {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fv-order {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    text-decoration: none;
+    color: inherit;
+}
+
+.fv-order.todo {
+    border-color: var(--fv-amber);
+    box-shadow: 0 0 0 3px rgba(63, 154, 60, 0.25);
+}
+
+.fv-order-pic {
+    width: 72px;
+    height: 54px;
+    border-radius: 10px;
+    object-fit: cover;
+    flex: none;
+}
+
+.fv-order-pic.big {
+    width: 120px;
+    height: 90px;
+}
+
+.fv-order-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.fv-order-title {
+    font-weight: 700;
+    font-size: 17px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.fv-status {
+    flex: none;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    background: #eee;
+    color: #555;
+}
+
+.fv-status.requested,
+.fv-status.delivered {
+    background: var(--fv-yellow);
+    color: var(--fv-ink);
+}
+
+.fv-status.active {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.fv-status.completed {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.fv-status.unpaid,
+.fv-status.declined {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.fv-order-head {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.fv-steps {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin: 16px 0;
+}
+
+.fv-steps span {
+    text-align: center;
+    padding: 8px 4px;
+    border-radius: 999px;
+    background: #e4ede2;
+    color: #6f8a6c;
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.fv-steps span.on {
+    background: var(--fv-yellow-light);
+    color: var(--fv-ink);
+}
+
+.fv-steps span.now {
+    background: var(--fv-yellow);
+    box-shadow: 0 0 0 2px #3f9a3c;
+}
+
+.fv-action p {
+    margin-top: 0;
+    font-size: 17px;
+}
+
+.fv-action .field {
+    width: 100%;
+    margin-bottom: 10px;
+}
+
+.fv-rate {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-weight: 600;
+}
+
+.fv-thread {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 520px;
+    overflow-y: auto;
+    padding: 4px;
+}
+
+.fv-msg {
+    max-width: 80%;
+    padding: 10px 14px;
+    border-radius: 16px;
+    background: #fff;
+    border: 2px solid #d5e8d2;
+}
+
+.fv-msg.mine {
+    align-self: flex-end;
+    background: var(--fv-yellow-pale);
+    border-color: #a9d8a4;
+}
+
+.fv-msg.delivery {
+    border-color: #4ade80;
+    background: #f0fdf4;
+}
+
+.fv-msg.revision {
+    border-color: var(--fv-amber);
+}
+
+.fv-msg.system {
+    align-self: center;
+    max-width: 100%;
+    background: transparent;
+    border: none;
+    padding: 2px;
+    font-size: 14px;
+    color: #777;
+    text-align: center;
+}
+
+.fv-msg-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    margin-bottom: 4px;
+}
+
+.fv-msg-tag {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--fv-yellow);
+    color: var(--fv-ink);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.fv-msg-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.fv-msg-link {
+    margin-top: 8px;
+}
+
+.fv-send {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.fv-send .field {
+    flex: 1;
+}
+
+.fv-seller {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+/* Dark mode for the Formhire screens */
+:root[data-theme="dark"] .fv-msg {
+    background: #18231a;
+    border-color: #2e4a2c;
+    color: #e3f2e1;
+}
+
+:root[data-theme="dark"] .fv-msg.mine,
+:root[data-theme="dark"] .fv-paused-note {
+    background: #1e3a1d;
+    color: #e3f2e1;
+}
+
+:root[data-theme="dark"] .fv-msg.delivery {
+    background: #10291a;
+}
+
+:root[data-theme="dark"] .fv-price,
+:root[data-theme="dark"] .fv-buybox-price {
+    color: var(--fv-yellow);
+}
+
+:root[data-theme="dark"] .fv-price small {
+    color: #a8d4a3;
+}
+
+:root[data-theme="dark"] .fv-steps span {
+    background: #1c241b;
+    color: #6f8a6c;
+}
+
+:root[data-theme="dark"] .fv-steps span.on {
+    background: #2e5a2b;
+    color: #dff5dc;
+}
+
+:root[data-theme="dark"] .fv-steps span.now {
+    background: var(--fv-yellow);
+    color: var(--fv-ink);
+}
+
+@media (max-width: 820px) {
+    .fv-gig {
+        grid-template-columns: 1fr;
+    }
+    .fv-gig-side {
+        position: static;
+    }
+    .fv-order {
+        flex-wrap: wrap;
+    }
+    .fv-order-head {
+        flex-wrap: wrap;
+    }
+}
+
+.fv-order-btn {
+    font-size: 18px;
+    font-weight: 700;
+    min-height: 58px;
+    padding: 12px 14px;
+    white-space: nowrap;
+}
+
+.fv-order-info a,
+.fv-seller a {
+    color: var(--fv-ink-soft);
+}
+
+:root[data-theme="dark"] .fv-order-info a,
+:root[data-theme="dark"] .fv-seller a {
+    color: var(--fv-yellow);
+}
+
+a.tab {
+    text-decoration: none;
+}
+
+
+.fv-report {
+    align-self: flex-start;
+    color: #777;
+}
+
+.fv-report-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: 6px 0;
+}
+
+.report-reasons {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    width: fit-content;
+    margin: 0 auto;
+    text-align: left;
+}
+
+/* Formhire is in beta: a badge on its logo and a note on every page. */
+.beta-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e0453a;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.5;
+    vertical-align: middle;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.site-logo {
+    position: relative;
+}
+
+.site-logo .beta-badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    padding: 0 6px;
+    font-size: 10px;
+}
+
+.site-logo:not(.current) .beta-badge {
+    top: -4px;
+    right: -8px;
+    font-size: 9px;
+}
+
+.wii-menu-title .beta-badge {
+    font-size: 16px;
+    padding: 4px 12px;
+    margin-left: 10px;
+}
+
+.beta-note {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    margin-bottom: 14px;
+    border-radius: 14px;
+    border: 2px dashed #f0a9a3;
+    background: #fff4f3;
+    color: #7a2a24;
+    font-size: 15px;
+}
+
+:root[data-theme="dark"] .beta-note {
+    background: #2a1716;
+    border-color: #7a2a24;
+    color: #f5c9c5;
+}
+
+#app > .beta-note {
+    margin: 10px 28px 0;
+}
+
+:root:not([data-site="formhire"]) #app > .beta-note {
+    display: none;
+}
+
+/* Pool shares: a service can also take shares of a Formbar pool. */
+.fv-card-shares { margin-top: 4px; }
+.fv-shares-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--accent-dark, var(--accent)); background: color-mix(in oklch, var(--accent) 10%, transparent); border-radius: 999px; padding: 2px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fv-buybox-shares { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 16px; color: var(--accent-dark, var(--accent)); }
+.fv-paywith { display: grid; gap: 6px; margin: 12px 0 0; text-align: left; }
+.fv-paywith label { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 2px solid var(--line, #ddd); border-radius: 12px; cursor: pointer; }
+.fv-paywith label:has(input:checked) { border-color: var(--accent); background: color-mix(in oklch, var(--accent) 8%, transparent); }
+.dt-report { margin-top: 10px; }
+
+/* Tiers (Basic, Standard, Premium), like Fiverr's packages. */
+.fv-tier-tabs { display: flex; margin: -6px -6px 14px; border-bottom: 2px solid var(--wii-line, #ddd); }
+.fv-tier-tab { flex: 1; border: none; background: none; padding: 10px 4px; font-size: 16px; font-weight: 600; color: var(--wii-text-light); border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; }
+.fv-tier-tab.active { color: var(--accent-dark); border-bottom-color: var(--accent); }
+.fv-tier-details { margin: 6px 0 8px; font-size: 16px; white-space: pre-wrap; }
+.fv-tier-days { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 6px; }
+.fv-tier-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: color-mix(in oklch, var(--accent) 14%, transparent); color: var(--accent-dark); vertical-align: middle; }
+.fv-tier-edit-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.fv-tier-edit { display: grid; gap: 8px; align-content: start; transition: opacity 0.2s; }
+.fv-tier-edit.off { opacity: 0.45; }
+.fv-tier-edit.off label:not(.fv-tier-toggle) { pointer-events: none; }
+.fv-tier-edit-head { display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+.fv-tier-toggle { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.fv-form:not(.takes-shares) .fv-tier-share { display: none; }
+@media (max-width: 900px) { .fv-tier-edit-grid { grid-template-columns: 1fr; } }
+
+/* Switching between Fbay and Formhire: a quick loading screen in the other site's colors. */
+.site-transition { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; animation: st-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.site-transition.to-formhire { background: radial-gradient(circle at 50% 40%, #f4fdea 0%, #d9f4c4 55%, #a9e08a 100%); }
+.site-transition.to-fbay { background: radial-gradient(circle at 50% 40%, #faf5ff 0%, #eadcfb 55%, #c9a9f0 100%); }
+.site-transition.out { animation: st-out 0.42s ease-in both; }
+.st-card { display: grid; justify-items: center; gap: 14px; animation: st-pop 0.5s 0.1s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.st-logo { position: relative; }
+.st-logo img { height: 96px; display: block; }
+.st-logo .beta-badge { position: absolute; top: -8px; right: -34px; }
+.st-mascot { height: 80px; display: grid; place-items: end center; }
+.st-bar { width: 220px; height: 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15); overflow: hidden; }
+.st-bar i { display: block; height: 100%; width: 0; border-radius: inherit; animation: st-fill 1.55s 0.1s ease-out forwards; }
+.to-formhire .st-bar i { background: linear-gradient(90deg, #7ed321, #1f8f34); }
+.to-fbay .st-bar i { background: linear-gradient(90deg, #c084fc, #7b2fd0); }
+@keyframes st-in { from { clip-path: circle(0% at var(--st-x, 8%) var(--st-y, 5%)); } to { clip-path: circle(150% at var(--st-x, 8%) var(--st-y, 5%)); } }
+@keyframes st-out { to { opacity: 0; transform: scale(1.04); } }
+@keyframes st-pop { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+@keyframes st-fill { to { width: 100%; } }
+:root[data-theme="dark"] .site-transition.to-formhire { background: radial-gradient(circle at 50% 40%, #1f3a1c 0%, #132611 70%); }
+:root[data-theme="dark"] .site-transition.to-fbay { background: radial-gradient(circle at 50% 40%, #2d1d45 0%, #1a1029 70%); }
+@media (prefers-reduced-motion: reduce) { .site-transition, .st-card, .st-bar i { animation-duration: 0.01s; } }
+
+/* Requests: post a task with a reward, people send in entries, the poster picks a winner. */
+.fv-wide-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.fv-wide-row .wii-wide { width: 100%; gap: 2px; }
+.fv-wide-row .wii-wide small { font-size: 14px; opacity: 0.7; }
+.rq-intro { display: flex; align-items: center; gap: 14px; }
+.rq-intro-icon { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #fef3c7; color: #b45309; }
+.rq-tabs { margin: 14px 0 6px; }
+.rq-reward { display: inline-flex; align-items: center; gap: 4px; }
+.rq-reward b { font-size: 1.15em; }
+.fv-status.rq-open { background: #dbeafe; color: #1e40af; }
+.fv-status.rq-choosing { background: var(--fv-yellow); color: var(--fv-ink); }
+.fv-status.rq-completed { background: #dcfce7; color: #166534; }
+.fv-status.rq-unpaid { background: #fee2e2; color: #991b1b; }
+.rq-box-label { display: flex; align-items: center; gap: 6px; font-weight: 700; color: #b45309; }
+.rq-entry { display: grid; gap: 10px; margin-bottom: 10px; }
+.rq-entry.mine { border-left: 4px solid var(--accent); }
+.rq-entry.winner { border: 2px solid #eab308; background: linear-gradient(180deg, #fffbeb, transparent 70%); }
+.rq-entry-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rq-entry-head .muted { margin-left: auto; font-size: 14px; }
+.rq-win { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; background: #fde047; color: #713f12; font-size: 13px; font-weight: 700; }
+.rq-hidden { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.rq-entry-text { white-space: pre-wrap; }
+.rq-entry > .btn { justify-self: start; }
+.rq-entry-actions { display: flex; justify-content: flex-end; }
+.rq-box .btn + .btn, .rq-box p + .btn { margin-top: 8px; }
+:root[data-theme="dark"] .rq-entry.winner { background: linear-gradient(180deg, #3a2f0b, transparent 70%); }
+.rq-entry-head a { color: inherit; text-decoration: none; }
+.rq-entry-head a:hover { text-decoration: underline; }
+.rq-entry-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+#rq-link { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
+
+/* Not paying: a 1-star penalty rating, and a week-long Formhire ban. */
+.fv-ban-note { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; padding: 14px 16px; border: 2px solid #fca5a5; border-radius: 14px; background: #fef2f2; color: #7f1d1d; }
+.fv-ban-note svg { flex: none; margin-top: 2px; }
+:root[data-theme="dark"] .fv-ban-note { background: #3b1414; color: #fecaca; border-color: #7f1d1d; }
+.fv-owed { display: inline-grid; gap: 6px; margin: 0 auto; padding: 0; list-style: none; text-align: left; }
+.fv-owed a { font-weight: 700; color: var(--accent-deep, #166534); }
+
+/* The Formhire ban screen: everything centered, so the appeal box sits in the middle. */
+.fv-banned .wii-error-body { padding-left: 7.5%; padding-right: 7.5%; text-align: center; }
+.fv-banned .wii-error-mascot { margin-left: auto; margin-right: auto; }

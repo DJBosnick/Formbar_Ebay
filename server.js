@@ -11,6 +11,11 @@ const { Admin } = require("./lib/admin");
 const { Ads } = require("./lib/ads");
 const { ColorShop, accentHue } = require("./lib/colors");
 const { recolorCss, PURPLE_HUE } = require("./lib/accent");
+const { Formhire } = require("./lib/formhire");
+const { Moderation } = require("./lib/moderation");
+
+/** The OKLCH hue Fbay's purples turn to on Formhire: green (the Color Shop's green accent). */
+const FORMHIRE_HUE = 145;
 const fs = require("node:fs");
 const { createApiRouter } = require("./lib/routes");
 const appConfig = require("./config");
@@ -133,7 +138,9 @@ async function main() {
     const uploads = new Uploads({ db, dir: path.join(path.dirname(path.resolve(dbPath)), "uploads") });
     const ads = new Ads({ market, formbar, admin, uploads });
     const colorShop = new ColorShop({ market, formbar, prices: appConfig.colorShop });
-    app.use("/api", createApiRouter({ market, formbar, admin, stock, ads, uploads, colorShop }));
+    const moderation = new Moderation({ market, admin });
+    const formhire = new Formhire({ market, formbar, moderation });
+    app.use("/api", createApiRouter({ market, formbar, admin, stock, ads, uploads, colorShop, formhire, moderation }));
     app.use(
         "/uploads",
         express.static(uploads.dir, {
@@ -156,7 +163,10 @@ async function main() {
     const recolored = new Map();
     app.get([/\.css$/, "/img/fbay-logo.svg"], (req, res, next) => {
         res.set({ "Cache-Control": "no-cache", Vary: "Cookie" });
-        const hue = accentHue(colorShop.wearing(req.session?.user?.id).accent);
+        // Formhire (the services side, see lib/formhire.js) is green for everyone: its pages
+        // load the stylesheets with ?site=formhire.
+        const formhireSheet = req.query.site === "formhire" && req.path.endsWith(".css");
+        const hue = formhireSheet ? FORMHIRE_HUE : accentHue(colorShop.wearing(req.session?.user?.id).accent);
         if (hue === PURPLE_HUE) return next();
         const file = path.join(publicDir, path.normalize(decodeURIComponent(req.path)));
         if (!file.startsWith(publicDir + path.sep)) return next();
@@ -180,6 +190,14 @@ async function main() {
     setInterval(() => market.closeExpiredAuctions().catch((err) => console.error("[fbay] auction close failed", err)), 2000);
     // Auction winners who don't pay in time lose the item and are banned for a day.
     setInterval(() => admin.banUnpaidWinners().catch((err) => console.error("[fbay] unpaid winner check failed", err)), 10_000);
+    // Formhire requests past their deadline move on (and unpaid ones get their penalty) even if nobody opens them.
+    setInterval(() => {
+        try {
+            formhire.requests.sweep();
+        } catch (err) {
+            console.error("[fbay] formhire request check failed", err);
+        }
+    }, 60_000).unref?.();
     setInterval(() => market.processPayouts().catch((err) => console.error("[fbay] payouts failed", err)), 5000);
     market.processPayouts().catch((err) => console.error("[fbay] payouts failed", err));
     setInterval(() => {

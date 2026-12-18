@@ -5007,3 +5007,76 @@ body:has(.dt) .bottombar {
 :root[data-theme="dark"] .color-stage-info h2 {
     color: var(--accent);
 }
+
+/* My Fbay / My Formhire: a summary on top, tabs sorted into groups, and lists split into parts. */
+.my-page { display: grid; gap: 16px; }
+.dash-head { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.dash-who { display: flex; align-items: center; gap: 14px; min-width: 240px; }
+.dash-who h2 { margin: 0 0 2px; font-size: 24px; }
+.dash-stats { display: grid; grid-template-columns: repeat(6, minmax(86px, 1fr)); gap: 8px; flex: 1; }
+.dash-stat { display: flex; flex-direction: column; align-items: center; padding: 10px 6px; border-radius: 12px; background: var(--wii-fill); box-shadow: inset 0 0 0 2px var(--wii-edge), var(--wii-drop); color: var(--wii-text); text-decoration: none; position: relative; }
+.dash-stat b { font-size: 26px; font-weight: 500; color: var(--accent-dark); line-height: 1.1; }
+.dash-stat span { font-size: 13px; color: var(--wii-text-light); text-align: center; }
+.dash-stat:hover { box-shadow: var(--wii-hover-glow); }
+.dash-stat.todo { box-shadow: inset 0 0 0 2px var(--bad), var(--wii-drop); }
+.dash-stat.todo b { color: var(--bad); }
+.dash-stat.todo::after { content: ""; position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
+.tab-groups { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
+.tab-group-label { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--wii-text-light); margin: 0 0 4px 14px; }
+.tab-groups .tab { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.tab-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--bad); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.section-count { font-size: 15px; color: var(--wii-text-light); background: rgba(0, 0, 0, 0.05); border-radius: 999px; padding: 1px 9px; }
+.my-body > .section-title:not(:first-child) { margin-top: 18px; }
+.past-offers { margin-top: 18px; }
+.past-offers summary { cursor: pointer; color: var(--wii-text-light); font-size: 17px; margin-bottom: 8px; }
+:root[data-theme="dark"] .dash-stat { background: rgba(255, 255, 255, 0.06); color: inherit; }
+:root[data-theme="dark"] .section-count { background: rgba(255, 255, 255, 0.1); }
+@media (max-width: 900px) { .dash-stats { grid-template-columns: repeat(3, 1fr); } }
+
+/* A 1-star rating Fbay gave for not paying or shill bidding (lib/penalties.js). */
+.penalty-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 700; vertical-align: middle; }
+
+/* Profiles: one account across Fbay and Formhire, so both profile pages share this header. */
+.profile-head { display: grid; gap: 14px; }
+.profile-top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.profile-name { flex: 1; min-width: 220px; display: grid; gap: 4px; }
+.profile-name h2 { margin: 0; }
+.profile-stats { display: flex; flex-wrap: wrap; gap: 6px; font-size: 15px; }
+.profile-stats a { color: inherit; text-decoration: none; }
+.profile-stats a:hover { text-decoration: underline; }
+.profile-actions { display: grid; justify-items: end; gap: 10px; }
+.profile-switch { display: flex; padding: 4px; gap: 4px; border: 2px solid var(--line, #ddd); border-radius: 999px; background: #fff; }
+.profile-switch a { display: grid; place-items: center; height: 38px; padding: 0 14px; border-radius: 999px; opacity: 0.45; filter: grayscale(0.6); transition: opacity 0.15s, background 0.15s; }
+.profile-switch a img { height: 24px; display: block; }
+.profile-switch a:hover { opacity: 0.8; }
+.profile-switch a.active { opacity: 1; filter: none; background: color-mix(in oklch, var(--accent) 14%, white); box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--accent) 45%, white); }
+.review-list { display: grid; gap: 0; }
+.review { padding: 12px 0; border-bottom: 2px dotted var(--line, #ddd); }
+.review p { margin: 6px 0 0; white-space: pre-wrap; }
+.review-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.review-head a { color: inherit; text-decoration: none; }
+.review-head a:hover { text-decoration: underline; }
+.review-when { margin-left: auto; font-size: 14px; }
+.review-about { font-size: 13px; margin-top: 4px; }
+.site-chip { display: inline-grid; place-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.05); }
+.site-chip img { height: 14px; display: block; }
+:root[data-theme="dark"] .profile-switch { background: #1d1d26; }
+@media (max-width: 640px) { .profile-actions { justify-items: start; } }
+.review-about a { color: inherit; }
+.admin-fh-stats { margin-bottom: 14px; }
+a.admin-stat { color: inherit; text-decoration: none; }
+.admin-fh-kinds { margin-bottom: 10px; }
+
+/* Ban appeals (public/js/appeals.js): on the sign-in page, Formhire's ban screen, and the admin panels. */
+.appeal-box { max-width: 520px; margin: 16px auto 0; padding: 16px 18px; text-align: left; display: grid; gap: 8px; }
+.appeal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 17px; }
+.appeal-box p { margin: 0; }
+.appeal-box textarea { width: 100%; resize: vertical; }
+.appeal-owed-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 6px; border-top: 1px dashed var(--line, #ddd); }
+.appeal-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.appeal-text { font-style: italic; white-space: pre-wrap; }
+.appeal-meta { font-size: 13px; }
+.appeal-note { padding: 8px 10px; border-radius: 10px; background: var(--accent-soft, rgba(0, 0, 0, 0.04)); }
+.appeal-table .appeal-msg { max-width: 340px; white-space: pre-wrap; }
+.wii-error .appeal-box { color: var(--wii-text); font-size: 16px; line-height: 1.45; margin: 22px auto 0; width: 100%; max-width: 560px; }
+.wii-error .appeal-box .muted { font-size: 15px; }
