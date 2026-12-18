@@ -121,6 +121,7 @@ const NAV = [
     { href: "#/shop", label: "Shop", match: ["shop", "listing", "cart", "user"] },
     { href: "#/sell", label: "Sell", match: ["sell"], signedIn: true },
     { href: "#/my", label: "My Fbay", match: ["my"], signedIn: true },
+    { href: "#/colors", label: "Color Shop", match: ["colors"] },
     { href: "#/admin", label: "Admin", match: ["admin"], admin: true },
 ];
 
@@ -2194,7 +2195,8 @@ async function renderColorShop() {
         star.talk();
     });
     view.querySelectorAll(".color-card-market").forEach((slot) => {
-        const rig = new MascotRig({ size: 58, move: "idle", turn: Number(slot.dataset.turn) });
+        const turn = slot.dataset.turn === "rainbow" ? "rainbow" : Number(slot.dataset.turn);
+        const rig = new MascotRig({ size: 58, move: "idle", turn });
         slot.appendChild(rig.el);
     });
     view.querySelectorAll(".color-card").forEach((btn) => {

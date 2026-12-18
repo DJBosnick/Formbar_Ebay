@@ -58,6 +58,16 @@ test("buying a color pays the pool with the buyer's PIN, then puts it on; it's k
     assert.equal(shop.catalog(5).mascot.find((c) => c.id === "green").owned, false);
 });
 
+test("Rainbow Market costs twice as much and keeps cycling", async () => {
+    const { formbar, shop, users } = await setup();
+    const rainbow = shop.catalog(4).mascot.find((c) => c.id === "rainbow");
+    assert.equal(rainbow.price, 100);
+    const start = pogs(formbar, 4);
+    const after = await shop.buy(users[4], "mascot", "rainbow", "1234");
+    assert.equal(pogs(formbar, 4), start - 100);
+    assert.equal(after.wearing.mascotTurn, "rainbow");
+});
+
 test("you can't buy a color you can't afford", async () => {
     const { formbar, shop, users } = await setup();
     formbar.db.prepare("UPDATE mock_users SET digipogs = 20 WHERE id = 4").run();

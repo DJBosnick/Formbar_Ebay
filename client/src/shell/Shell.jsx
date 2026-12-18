@@ -15,6 +15,7 @@ const NAV = [
     { href: "#/shop", label: "Shop", match: ["shop", "listing", "cart", "user", "checkout"] },
     { href: "#/sell", label: "Sell", match: ["sell"], signedIn: true },
     { href: "#/my", label: "My Fbay", match: ["my"], signedIn: true },
+    { href: "#/colors", label: "Color Shop", match: ["colors"] },
     { href: "#/admin", label: "Admin", match: ["admin"], admin: true },
 ];
 

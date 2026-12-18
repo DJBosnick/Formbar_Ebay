@@ -78,13 +78,13 @@ function shiftPixels(px, turn) {
     }
 }
 
-/** @typedef {{mascot: string, accent: string, mascotTurn: number}} Wearing */
+/** @typedef {{mascot: string, accent: string, mascotTurn: number|"rainbow"}} Wearing */
 
 /** What this browser last wore, so Market shows up in her color before Fbay answers. */
 export function savedColors() {
     try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-        return saved && typeof saved.mascotTurn === "number" ? saved : { mascot: "purple", accent: "purple", mascotTurn: 0 };
+        return saved && (typeof saved.mascotTurn === "number" || saved.mascotTurn === "rainbow") ? saved : { mascot: "purple", accent: "purple", mascotTurn: 0 };
     } catch {
         return { mascot: "purple", accent: "purple", mascotTurn: 0 };
     }
@@ -106,7 +106,7 @@ export function currentColors() {
 export function applyColors(wearing) {
     if (!wearing) return;
     const before = current;
-    current = { mascot: wearing.mascot, accent: wearing.accent, mascotTurn: Number(wearing.mascotTurn) || 0 };
+    current = { mascot: wearing.mascot, accent: wearing.accent, mascotTurn: wearing.mascotTurn === "rainbow" ? "rainbow" : Number(wearing.mascotTurn) || 0 };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
     if (before.accent !== current.accent) reloadAccent(current.accent);
     if (before.mascotTurn !== current.mascotTurn || before.accent !== current.accent) window.dispatchEvent(new CustomEvent("fbay:colors", { detail: current }));
@@ -137,7 +137,7 @@ function reloadAccent(accent) {
 function paintFavicon() {
     const icon = document.querySelector('link[rel="icon"]');
     if (!icon) return;
-    hueShifted("/img/mascot", current.mascotTurn)
+    hueShifted("/img/mascot", current.mascotTurn === "rainbow" ? 0 : current.mascotTurn)
         .then((url) => (icon.href = url))
         .catch(() => {});
 }

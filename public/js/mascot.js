@@ -199,12 +199,14 @@ export class MascotRig {
 }
 
 /**
- * Show a mascot's pictures hue shifted by `turn` degrees (the originals at 0).
+ * Show a mascot's pictures hue shifted by `turn` degrees (the originals at 0). "rainbow" keeps
+ * cycling through every hue (see the rainbow loop below).
  * @param {HTMLElement} el - A .mascot-rig.
- * @param {number} turn
+ * @param {number|"rainbow"} turn
  */
 function paintRig(el, turn) {
     el.dataset.painting = String(turn);
+    if (turn === "rainbow") return startRainbow();
     el.querySelectorAll("img[data-part]").forEach((part) => {
         hueShifted(part.dataset.part, turn)
             .then((url) => {
@@ -212,6 +214,43 @@ function paintRig(el, turn) {
             })
             .catch(() => {});
     });
+}
+
+/* Rainbow Market: one loop for every rainbow mascot on the page. Her pictures are hue shifted in
+   RAINBOW_STEP-degree steps (made once, then reused) and she steps through them. */
+const RAINBOW_STEP = 20;
+const RAINBOW_MS = 110;
+/** @type {Map<string, string>} "<part>|<turn>" -> URL, once it's made */
+const rainbowReady = new Map();
+let rainbowTimer = 0;
+let rainbowAt = 0;
+let rainbowIdle = 0;
+
+function startRainbow() {
+    if (rainbowTimer) return;
+    rainbowTimer = setInterval(() => {
+        const rigs = document.querySelectorAll('.mascot-rig[data-painting="rainbow"]');
+        // Stop once no rainbow mascot has been on the page for a few seconds.
+        if (!rigs.length && ++rainbowIdle > 30) {
+            rainbowIdle = 0;
+            clearInterval(rainbowTimer);
+            rainbowTimer = 0;
+            return;
+        }
+        if (rigs.length) rainbowIdle = 0;
+        rainbowAt = (rainbowAt + RAINBOW_STEP) % 360;
+        rigs.forEach((el) =>
+            el.querySelectorAll("img[data-part]").forEach((part) => {
+                const key = `${part.dataset.part}|${rainbowAt}`;
+                const url = rainbowReady.get(key);
+                if (url) part.src = url;
+                else if (!rainbowReady.has(key)) {
+                    rainbowReady.set(key, "");
+                    hueShifted(part.dataset.part, rainbowAt).then((u) => rainbowReady.set(key, u), () => rainbowReady.delete(key));
+                }
+            })
+        );
+    }, RAINBOW_MS);
 }
 
 // When the worn color changes, every mascot that follows it changes too.
