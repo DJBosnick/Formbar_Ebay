@@ -2433,7 +2433,7 @@ async function signOut() {
 const ANNOUNCE_BUTTON = `<button class="btn" id="admin-run-btn">Do the Thing</button><button class="btn" id="admin-banner-btn">Scrolling Banner</button><button class="btn primary" id="admin-announce-btn">${icon("speaker", { size: 20 })} Send Announcement</button>`;
 
 const ADMIN_STATUSES = { "": "Any status", active: "Active", awaiting_payment: "Awaiting payment", sold: "Sold", traded: "Traded", refunded: "Refunded", removed: "Removed", canceled: "Canceled", ended: "Ended", unpaid: "Unpaid" };
-const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", formhire_ban: "Banned from Formhire", formhire_unban: "Unbanned from Formhire", formhire_auto_ban: "Banned from Formhire for not paying", announce: "Announcement", banner: "Put up banner", end_banner: "Took down banner", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
+const ADMIN_ACTION_LABELS = { pool_deposit: "Added to pool", remove_listing: "Removed listing", refund: "Refunded", ban: "Banned", unban: "Unbanned", auto_ban: "Banned for not paying", formhire_ban: "Banned from Formhire", formhire_unban: "Unbanned from Formhire", formhire_auto_ban: "Banned from Formhire for not paying", formhire_remove_service: "Removed Formhire service", formhire_cancel_order: "Cancelled Formhire order", formhire_close_request: "Closed Formhire request", announce: "Announcement", banner: "Put up banner", end_banner: "Took down banner", run: "Did the Thing", decline_refund: "Declined refund", restart_hunt: "Restarted code hunt", approve_ad: "Approved ad", decline_ad: "Declined ad", stop_ad: "Stopped ad" };
 
 /**
  * Digipogs to send so the recipient gets `amount` after Formbar's 10% transfer tax (same as the server).
@@ -2747,6 +2747,81 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
         view.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => adminRemoveFlow(find(b.dataset.remove), reload)));
         view.querySelectorAll("[data-refund]").forEach((b) => (b.onclick = () => adminRefundFlow(find(b.dataset.refund), reload)));
         bindAdminShell();
+    } else if (tab === "formhire") {
+        // Formhire's services, orders and requests: the same kind of table as Listings.
+        const kind = params.get("kind") || "services";
+        const search = params.get("search") || "";
+        const status = params.get("status") || "";
+        const page = Number(params.get("page") || 1);
+        const data = await api("GET", `/admin/formhire?${new URLSearchParams({ kind, search, status, page })}`);
+        const c = data.counts;
+        const n = (t, st) => st.reduce((sum, k) => sum + (c[t][k] || 0), 0);
+        const adminStat = (label, value, href) => `<${href ? `a href="${href}"` : "article"} class="panel admin-stat"><span>${label}</span><b>${adminNumber(value)}</b><small>Right now</small></${href ? "a" : "article"}>`;
+        const stats = `<div class="admin-stat-grid admin-fh-stats">
+            ${adminStat("Live services", n("formhire_gigs", ["active"]))}
+            ${adminStat("Orders going", n("formhire_orders", ["requested", "active", "delivered"]))}
+            ${adminStat("Unpaid orders", n("formhire_orders", ["unpaid"]))}
+            ${adminStat("Open requests", n("formhire_requests", ["open", "choosing"]))}
+            ${adminStat("Banned from Formhire", data.bans, "#/admin/users")}
+        </div>`;
+        const KINDS = { services: "Services", orders: "Orders", requests: "Requests" };
+        const link = (changes) => `#/admin/formhire?${new URLSearchParams({ kind, search, status, page: 1, ...changes })}`;
+        const pill = (st, label) => `<span class="status-pill ${st}">${esc(label || st)}</span>`;
+        const who = (u) => (u ? `<a href="#/formhire/user/${u.id}">${esc(u.displayName)}</a>` : "");
+        const rows = {
+            services: (g) => `<tr><td class="muted">${g.id}</td><td><a href="#/formhire/gig/${g.id}"><b>${esc(g.title)}</b></a><div class="muted" style="font-size:13px">${esc(g.categoryLabel)} · ${g.orders} done</div></td>
+                <td>${who(g.seller)}</td><td>${g.tiers?.length > 1 ? "From " : ""}${pogs(g.price)}</td><td>${pill(g.status)}</td>
+                <td class="actions-cell">${g.canRemove ? `<button class="btn small danger" data-fh-remove="${g.id}">Remove</button>` : ""}</td></tr>`,
+            orders: (o) => `<tr><td class="muted">${o.id}</td><td><a href="#/formhire/gig/${o.gigId}"><b>${esc(o.title)}</b></a><div class="muted" style="font-size:13px">${o.tier?.name ? `${esc(o.tier.name)} · ` : ""}${ago(o.createdAt)}</div></td>
+                <td>${who(o.seller)}</td><td>${who(o.buyer)}</td><td>${esc(o.priceText || "")}</td><td>${pill(o.status, o.statusLabel)}</td>
+                <td class="actions-cell">${o.canCancel ? `<button class="btn small danger" data-fh-cancel="${o.id}">Cancel</button>` : ""}</td></tr>`,
+            requests: (r) => `<tr><td class="muted">${r.id}</td><td><a href="#/formhire/request/${r.id}"><b>${esc(r.title)}</b></a><div class="muted" style="font-size:13px">${esc(r.categoryLabel)} · ${r.entries} entr${r.entries === 1 ? "y" : "ies"}</div></td>
+                <td>${who(r.poster)}</td><td>${r.winner ? who(r.winner) : ""}</td><td>${pogs(r.reward)}</td><td>${pill(r.status, r.statusLabel)}</td>
+                <td class="actions-cell">${r.canClose ? `<button class="btn small danger" data-fh-close="${r.id}">Close</button>` : ""}</td></tr>`,
+        }[data.kind];
+        const head = { services: "<th>#</th><th>Service</th><th>Seller</th><th>Price</th><th>Status</th><th></th>", orders: "<th>#</th><th>Order</th><th>Seller</th><th>Buyer</th><th>Price</th><th>Status</th><th></th>", requests: "<th>#</th><th>Request</th><th>Posted by</th><th>Winner</th><th>Reward</th><th>Status</th><th></th>" }[data.kind];
+        body = `${stats}
+            <div class="tabs admin-fh-kinds">${Object.entries(KINDS).map(([k, l]) => `<a class="tab${k === data.kind ? " active" : ""}" href="#/admin/formhire?kind=${k}">${l}</a>`).join("")}</div>
+            <form class="filters" id="admin-search">
+                <input class="field search" name="search" type="search" placeholder="Title, person, or ID" value="${esc(search)}" style="flex:1;min-width:220px">
+                <select class="field" name="status"><option value="">Any status</option>${data.statuses.map((st) => `<option value="${st}"${st === status ? " selected" : ""}>${st}</option>`).join("")}</select>
+                <button class="btn" type="submit">${icon("search", { size: 20 })} Search</button>
+            </form>
+            ${
+                data.items.length
+                    ? `<table class="simple admin-table"><tr>${head}</tr>${data.items.map(rows).join("")}</table>
+                    <div class="row" style="justify-content:center;margin-top:12px">
+                        <button class="btn small" id="admin-prev" ${data.page <= 1 ? "disabled" : ""}>Previous</button>
+                        <span class="muted">Page ${data.page} of ${data.pages} · ${data.total} ${KINDS[data.kind].toLowerCase()}</span>
+                        <button class="btn small" id="admin-next" ${data.page >= data.pages ? "disabled" : ""}>Next</button>
+                    </div>`
+                    : `<div class="empty">No ${KINDS[data.kind].toLowerCase()} match.</div>`
+            }`;
+        view.innerHTML = adminShell(tabs, tab, body);
+        $("#admin-search").onsubmit = (e) => {
+            e.preventDefault();
+            const f = new FormData(e.target);
+            location.hash = link({ search: String(f.get("search")).trim(), status: f.get("status") });
+        };
+        $("#admin-prev") && ($("#admin-prev").onclick = () => (location.hash = link({ page: data.page - 1 })));
+        $("#admin-next") && ($("#admin-next").onclick = () => (location.hash = link({ page: data.page + 1 })));
+        const find = (id) => data.items.find((x) => x.id === Number(id));
+        const act = async (item, { title, text, ok, path, done }) => {
+            const values = await formDialog({ title, body: `<p><b>${esc(item.title)}</b>. ${text}</p><label>Reason (shown to them)<input class="field" name="reason" maxlength="200" placeholder="Optional"></label>`, ok, danger: true });
+            if (!values) return;
+            try {
+                await api("POST", path, { reason: values.reason });
+                sfx.play("reverb");
+                toast(done, item.title, { sound: false });
+                reload();
+            } catch (err) {
+                errorDialog(err);
+            }
+        };
+        view.querySelectorAll("[data-fh-remove]").forEach((b) => (b.onclick = () => act(find(b.dataset.fhRemove), { title: "Remove this service?", text: "Nobody can order it any more. Orders already placed carry on.", ok: "Remove Service", path: `/admin/formhire/services/${b.dataset.fhRemove}/remove`, done: "Service removed" })));
+        view.querySelectorAll("[data-fh-cancel]").forEach((b) => (b.onclick = () => act(find(b.dataset.fhCancel), { title: "Cancel this order?", text: "It hasn't been delivered, so nothing was charged. The buyer and seller are told.", ok: "Cancel Order", path: `/admin/formhire/orders/${b.dataset.fhCancel}/cancel`, done: "Order cancelled" })));
+        view.querySelectorAll("[data-fh-close]").forEach((b) => (b.onclick = () => act(find(b.dataset.fhClose), { title: "Close this request?", text: "No winner is paid. The poster and everyone who entered are told.", ok: "Close Request", path: `/admin/formhire/requests/${b.dataset.fhClose}/close`, done: "Request closed" })));
+        bindAdminShell();
     } else if (tab === "refunds") {
         const status = params.get("status") === "all" ? "all" : "pending";
         const data = await api("GET", `/admin/refund-requests?${new URLSearchParams({ status })}`);
@@ -2957,7 +3032,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
     }
 }
 
-const ADMIN_TABS = { overview: "Overview", listings: "Listings", refunds: "Refund Requests", ads: "Ads", reports: "Reports", users: "Users", data: "Backup & Restore" };
+const ADMIN_TABS = { overview: "Overview", listings: "Listings", formhire: "Formhire", refunds: "Refund Requests", ads: "Ads", reports: "Reports", users: "Users", data: "Backup & Restore" };
 const ADMIN_AD_FILTERS = { pending: "Waiting for approval", approved: "Approved, not paid", live: "Running", all: "All ads" };
 const REFUND_REQUEST_STATUSES = { pending: "Waiting", approved: "Refunded", declined: "Declined" };
 

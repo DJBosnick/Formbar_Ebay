@@ -5063,3 +5063,6 @@ body:has(.dt) .bottombar {
 :root[data-theme="dark"] .profile-switch { background: #1d1d26; }
 @media (max-width: 640px) { .profile-actions { justify-items: start; } }
 .review-about a { color: inherit; }
+.admin-fh-stats { margin-bottom: 14px; }
+a.admin-stat { color: inherit; text-decoration: none; }
+.admin-fh-kinds { margin-bottom: 10px; }
