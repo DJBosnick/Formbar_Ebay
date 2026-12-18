@@ -3922,7 +3922,7 @@ const loader = {
     },
 };
 
-setupFormhire({ api, chrome, state, view, requireLogin, refreshMe, loadDesigns, mountDesignPicker, MascotRig });
+setupFormhire({ api, chrome, state, view, requireLogin, refreshMe, loadDesigns, mountDesignPicker, MascotRig, pickListingImage, photoCredit });
 drawSiteSwitch();
 
 async function boot() {

@@ -131,3 +131,13 @@ test("buyers can pay in pool shares when the seller takes them", async () => {
     assert.equal((await fv.updateGig(users[6], g.id, { ...gigInput, shareItemId: "" })).shares, null);
     await assert.rejects(fv.placeOrder(users[3], g.id, { requirements: "x", pin: "1234", payWith: "shares" }), /only takes digipogs/);
 });
+
+test("services take the same pictures as Fbay listings", async () => {
+    const { fv, users } = await setup();
+    const g = await fv.createGig(users[4], { ...gigInput, photos: ["design:game:green", "design:star:blue"] });
+    assert.equal(g.photos.length, 2);
+    assert.match(g.image, /^data:|svg|design/);
+    await assert.rejects(fv.createGig(users[4], { ...gigInput, photos: ["https://evil.example/x.png"] }), /Fbay photo library/);
+    await assert.rejects(fv.createGig(users[4], { ...gigInput, photos: ["design:a:b", "design:b:c", "design:c:d", "design:d:e", "design:e:f"] }), /up to/);
+    assert.equal((await fv.updateGig(users[4], g.id, { ...gigInput, photos: [] })).photos.length, 0);
+});

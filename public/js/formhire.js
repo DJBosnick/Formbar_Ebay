@@ -81,7 +81,7 @@ const orderPrice = (o) => (o.shares ? `<span class="fv-price">${fmt(o.shares.qua
 function gigCard(g) {
     const rating = g.rating.count ? feedbackBadge(g.rating) : `<span class="muted">New</span>`;
     return `<a class="card hoverable listing-card" href="#/formhire/gig/${g.id}">
-        ${art({ name: g.title, image: g.image })}
+        ${art({ name: g.title, image: g.image, gif: g.gif })}
         <div class="info">
             <div class="title">${esc(g.title)}</div>
             <div class="meta">
@@ -95,7 +95,7 @@ function gigCard(g) {
 }
 
 /** Small tile for the home screen, like Fbay's. */
-const miniGig = (g) => `<a class="card hoverable mini-card" href="#/formhire/gig/${g.id}">${art({ name: g.title, image: g.image })}<div class="t">${esc(g.title)}</div><div class="p">${fmt(g.price)} Digipogs</div></a>`;
+const miniGig = (g) => `<a class="card hoverable mini-card" href="#/formhire/gig/${g.id}">${art({ name: g.title, image: g.image, gif: g.gif })}<div class="t">${esc(g.title)}</div><div class="p">${fmt(g.price)} Digipogs</div></a>`;
 
 const grid = (gigs, empty) => (gigs.length ? `<div class="listing-list">${gigs.map(gigCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
 
@@ -324,7 +324,9 @@ async function renderGig(id) {
         <div class="fv-gig-main">
             <div class="fv-gig-cat"><a href="#/formhire/browse?category=${esc(g.category)}">${esc(g.categoryLabel)}</a></div>
             <a class="fv-gig-seller" href="#/formhire/user/${s.id}">${avatar(s.displayName, { url: s.avatar })}<span><b>${esc(s.displayName)}</b><br>${s.rating.count ? `${starRating(s.rating.average, 13)} ${s.rating.average.toFixed(1)} <span class="muted">(${s.rating.count})</span>` : `<span class="muted">No reviews yet</span>`}</span></a>
-            <div class="fv-gig-pic"><img src="${esc(g.image)}" alt=""></div>
+            <div class="fv-gig-pic" id="fv-gig-main"><img src="${esc(g.photos[0]?.url || g.image)}" alt=""></div>
+            ${g.photos.length ? `<div class="photo-credit" id="fv-gig-credit">${app.photoCredit(g.photos[0])}</div>` : ""}
+            ${g.photos.length > 1 ? `<div class="gallery-thumbs">${g.photos.map((p, i) => `<button class="gallery-thumb${i === 0 ? " active" : ""}" data-photo="${i}" aria-label="Picture ${i + 1}"><img src="${esc(p.thumb)}" alt=""></button>`).join("")}</div>` : ""}
             <div class="section-title">About this service</div>
             <div class="panel fv-desc">${esc(g.description)}</div>
             <div class="section-title">Reviews ${g.rating.count ? `<span class="muted" style="font-size:16px">${starRating(g.rating.average, 16)} ${g.rating.average.toFixed(1)} (${g.rating.count})</span>` : ""}</div>
@@ -346,6 +348,15 @@ async function renderGig(id) {
         ${data.moreFromSeller.length ? `<div class="fv-more"><div class="section-title">More from ${esc(s.displayName)}</div>${grid(data.moreFromSeller, "")}</div>` : ""}
     </div>`;
     $("#fv-order") && ($("#fv-order").onclick = () => orderFlow(g));
+    app.view.querySelectorAll("[data-photo]").forEach(
+        (b) =>
+            (b.onclick = () => {
+                const p = g.photos[Number(b.dataset.photo)];
+                $("#fv-gig-main").innerHTML = `<img src="${esc(p.url)}" alt="">`;
+                $("#fv-gig-credit").innerHTML = app.photoCredit(p);
+                app.view.querySelectorAll("[data-photo]").forEach((x) => x.classList.toggle("active", x === b));
+            })
+    );
     $("#fv-report") && ($("#fv-report").onclick = () => reportUserFlow(s, `Formhire service #${g.id}`));
     $("#fv-pause") &&
         ($("#fv-pause").onclick = async () => {
@@ -419,7 +430,6 @@ async function renderGigForm(id) {
         right: `<button class="btn primary" id="fv-save">${editing ? "Save" : "Post Service"}</button>`,
     });
     const idea = IDEAS[Math.floor(Math.random() * IDEAS.length)];
-    const [, startSymbol = "star", startColor = "yellow"] = (g?.picture || "").split(":");
     app.view.innerHTML = `<form class="fv-form" id="fv-form">
         <div class="panel">
             <label>Title<input class="field" name="title" maxlength="80" required value="${esc(g?.title || "")}" placeholder="${esc(idea)}"></label>
@@ -431,12 +441,41 @@ async function renderGigForm(id) {
             </div>
             <p class="muted" style="font-size:14px;margin:0">Fbay's ${app.state.config.taxPercent ?? 10}% sales tax comes out of the price when the buyer pays, like any sale on Fbay.</p>
         </div>
+        <div class="section-title">Pictures</div>
+        <div class="panel"><div class="photos-label">Up to 4 photos from the ${esc(app.state.config.stockPhotos || "stock")} photo library, symbols and colors, or GIFs, like an Fbay listing. The first one is the cover. <span class="muted">(optional)</span></div><div class="photo-strip" id="fv-photo-strip"></div></div>
         <div class="section-title">Pool shares</div>
         <div class="panel" id="fv-shares-panel"><p class="muted">Checking your Formbar inventory...</p></div>
-        <div class="section-title">Picture</div>
-        <div class="panel" id="fv-picture"></div>
     </form>`;
-    let picture = `design:${startSymbol}:${startColor}`;
+    // Pictures work just like an Fbay listing's, with the same picker (photos, symbols, GIFs).
+    const photos = [...(g?.photos || [])];
+    const drawPhotos = () => {
+        $("#fv-photo-strip").innerHTML =
+            photos
+                .map(
+                    (p, i) => `<div class="photo-slot" title="${esc(p.gif ? `GIF from ${p.source?.name || "the web"}` : p.credit ? `${p.alt || "Photo"} (by ${p.credit.name})` : p.alt || "Symbol and color")}"><img src="${esc(p.thumb)}" alt="Picture ${i + 1}">${i === 0 ? `<span class="cover-tag">Cover</span>` : ""}
+                    <button type="button" class="photo-remove" data-remove="${i}" aria-label="Remove picture ${i + 1}">${icon("close", { size: 16 })}</button></div>`
+                )
+                .join("") + (photos.length < 4 ? `<button type="button" class="btn photo-add" id="fv-photo-add">${icon("picture", { size: 30 })}<span>Add picture</span></button>` : "");
+        $("#fv-photo-add") &&
+            ($("#fv-photo-add").onclick = async () => {
+                const typed = $("#fv-form").elements.title.value.replace(/^i will /i, "").trim();
+                const photo = await app.pickListingImage(typed || cats[$("#fv-form").elements.category.value] || "", photos.map((p) => p.id));
+                if (photo && photos.length < 4 && !photos.some((p) => p.id === photo.id)) {
+                    photos.push(photo);
+                    drawPhotos();
+                }
+            });
+        $("#fv-photo-strip")
+            .querySelectorAll("[data-remove]")
+            .forEach(
+                (b) =>
+                    (b.onclick = () => {
+                        photos.splice(Number(b.dataset.remove), 1);
+                        drawPhotos();
+                    })
+            );
+    };
+    drawPhotos();
     // Buyers can also pay in shares of a pool. The seller picks which pool's shares they take.
     app.api("GET", "/formhire/my-shares")
         .then(({ shares }) => {
@@ -451,13 +490,14 @@ async function renderGigForm(id) {
                 : `<p class="muted" style="margin:0">To take pool shares, you need at least one share of that pool in your Formbar inventory. You don't have any right now, so this service takes digipogs only.</p>`;
         })
         .catch(() => ($("#fv-shares-panel").innerHTML = `<p class="muted" style="margin:0">Couldn't check your pool shares right now. You can add them later by editing the service.</p>`));
-    app.mountDesignPicker($("#fv-picture"), { symbol: startSymbol, color: startColor }, (d) => (picture = `design:${d.symbol}:${d.color}`));
     $("#fv-save").onclick = async () => {
         const form = $("#fv-form");
         if (!form.reportValidity()) return;
         const f = Object.fromEntries(new FormData(form));
         try {
-            const body = { ...f, price: Number(f.price), deliveryDays: Number(f.deliveryDays), picture };
+            // With no pictures, the card shows the category's symbol.
+            const picture = g?.picture || `design:${CATEGORY_SYMBOLS[f.category] || "star"}:green`;
+            const body = { ...f, price: Number(f.price), deliveryDays: Number(f.deliveryDays), picture, photos: photos.map((p) => p.id) };
             if (!$("[name=shareItemId]") && g?.shares) Object.assign(body, { shareItemId: g.shares.itemId, sharePrice: g.shares.price });
             const { gig } = await app.api(editing ? "PUT" : "POST", editing ? `/formhire/gigs/${id}` : "/formhire/gigs", body);
             sfx.play("success");
