@@ -84,3 +84,18 @@ test("accent colors turn only Fbay's purples, keeping their lightness", () => {
     assert.match(green, /#43b02a/, "other colors stay");
     assert.match(green, /, 0\.4\)/, "see-through colors stay see-through");
 });
+
+test("the rainbow accent costs twice as much and keeps cycling every purple", async () => {
+    const { shop } = await setup();
+    assert.equal(shop.catalog(4).accent.find((c) => c.id === "rainbow").price, 200);
+    const css = recolorCss("a{color:#9b4dea;background:rgba(155, 77, 234, 0.4)}.ok{color:#43b02a}", accentHue("rainbow"));
+    assert.match(css, /oklch\(from #9b4dea l c calc\(h \+ var\(--fbay-rainbow, 0\)\)\)/);
+    assert.match(css, /oklch\(from rgb\(155 77 234 \/ 0\.4\)/);
+    assert.match(css, /#43b02a/);
+    assert.match(css, /@keyframes fbay-rainbow/);
+    assert.match(css, /prefers-reduced-motion/);
+    const svg = recolorCss('<svg><path fill="#7a2ee0"/><path fill="#ff3d9a"/></svg>', "rainbow", "svg");
+    assert.match(svg, /style="fill: oklch\(from #7a2ee0/);
+    assert.match(svg, /fill="#ff3d9a"/);
+    assert.match(svg, /<style>[\s\S]*@keyframes/);
+});

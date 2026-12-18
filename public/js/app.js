@@ -2169,7 +2169,7 @@ async function renderColorShop() {
             : `<button class="btn primary" id="color-buy">Buy for ${pogs(picked.price)}</button>`;
     view.innerHTML = `<div class="color-shop">
         <div class="panel color-stage">
-            <div class="color-stage-market" id="color-stage-market"${pickedKind === "accent" ? ` style="--stage:${picked.swatch}"` : ""}></div>
+            <div class="color-stage-market" id="color-stage-market"${pickedKind === "accent" && picked.swatch.startsWith("#") ? ` style="--stage:${picked.swatch}"` : ""}></div>
             <div class="color-stage-info">
                 <div class="muted">${pickedKind === "mascot" ? "Market in" : "Accent color"}</div>
                 <h2>${esc(picked.label)}</h2>

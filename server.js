@@ -168,7 +168,7 @@ async function main() {
             if (req.get("if-none-match") === etag) return res.status(304).end();
             if (!recolored.has(key)) {
                 if (recolored.size > 64) recolored.clear();
-                recolored.set(key, recolorCss(fs.readFileSync(file, "utf8"), hue));
+                recolored.set(key, recolorCss(fs.readFileSync(file, "utf8"), hue, file.endsWith(".svg") ? "svg" : "css"));
             }
             res.send(recolored.get(key));
         });

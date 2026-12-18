@@ -107,7 +107,7 @@ export default function Colors() {
             <main id="view">
                 <div className="color-shop">
                     <motion.div className="panel color-stage" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
-                        <div className="color-stage-market" style={kind === "accent" ? { "--stage": picked.swatch } : undefined}>
+                        <div className="color-stage-market" style={kind === "accent" && picked.swatch.startsWith("#") ? { "--stage": picked.swatch } : undefined}>
                             <Mascot key={`${kind}-${picked.id}`} size={150} mood="hop" turn={kind === "mascot" ? picked.turn : wornTurn} quiet />
                         </div>
                         <div className="color-stage-info">
