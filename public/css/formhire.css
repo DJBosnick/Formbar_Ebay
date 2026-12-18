@@ -596,3 +596,12 @@ a.tab {
 :root:not([data-site="formhire"]) #app > .beta-note {
     display: none;
 }
+
+/* Pool shares: a service can also take shares of a Formbar pool. */
+.fv-card-shares { margin-top: 4px; }
+.fv-shares-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--accent-dark, var(--accent)); background: color-mix(in oklch, var(--accent) 10%, transparent); border-radius: 999px; padding: 2px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fv-buybox-shares { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 16px; color: var(--accent-dark, var(--accent)); }
+.fv-paywith { display: grid; gap: 6px; margin: 12px 0 0; text-align: left; }
+.fv-paywith label { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 2px solid var(--line, #ddd); border-radius: 12px; cursor: pointer; }
+.fv-paywith label:has(input:checked) { border-color: var(--accent); background: color-mix(in oklch, var(--accent) 8%, transparent); }
+.dt-report { margin-top: 10px; }

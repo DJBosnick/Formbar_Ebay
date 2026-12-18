@@ -5,7 +5,7 @@ import { preloadFiles } from "./preload.js";
 import { mascotHTML, mountMascots, startBuddy, mascotReact, MascotRig } from "./mascot.js";
 import { applyColors } from "./colors.js";
 import { setupFormhire, renderFormhire, setSite, drawSiteSwitch, FORMHIRE_NAV, reportUserFlow, showFormhireGuide } from "./formhire.js";
-import { esc, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
+import { esc, dashHeader, groupedTabs, section, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -933,6 +933,7 @@ async function renderListing(id) {
                 <div class="dt-facts">
                     ${chips ? `<div class="row dt-chips">${chips}</div>` : ""}
                     <dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+                    ${me && !l.isSeller ? `<button class="btn small fv-report dt-report" id="report-seller" type="button">${icon("warning", { size: 16 })} Report seller</button>` : ""}
                 </div>
             </div>
             <h2 class="dt-title">${listingTitle(l)}</h2>
@@ -960,6 +961,7 @@ async function renderListing(id) {
     </div>`;
 
     $("#dt-back").onclick = goBack;
+    $("#report-seller") && ($("#report-seller").onclick = () => reportUserFlow(l.seller, `Fbay listing #${l.id}`));
     $("#dt-more-btn").onclick = () => {
         const more = $("#dt-more");
         more.hidden = !more.hidden;
@@ -1713,23 +1715,56 @@ async function renderSell() {
 async function renderMy(tab = "selling", params = new URLSearchParams()) {
     if (!requireLogin()) return;
     const data = await api("GET", "/my");
-    const tabs = { selling: "Selling", buying: `Buying${data.toPay.length ? ` (${data.toPay.length} to pay)` : ""}`, review: `Awaiting Review${data.awaitingReview.length ? ` (${data.awaitingReview.length})` : ""}`, ads: "Ads", offers: `Offers${data.offersReceived.length ? ` (${data.offersReceived.length})` : ""}`, watching: "Watching", deliveries: "Deliveries", feedback: "Ratings" };
-    chrome({ title: "My Fbay", back: null });
+    const p = data.profile;
+    const byStatus = (...statuses) => data.selling.filter((l) => statuses.includes(l.status));
+    const active = byStatus("active");
+    const sold = byStatus("sold");
+    const waiting = byStatus("awaiting_payment");
+    const ended = byStatus("ended", "canceled");
+    const pendingOffers = data.myOffers.filter((o) => o.status === "pending");
+    // Tabs sorted by what you're doing: buying, selling, or your account.
+    const groups = [
+        ["Buying", { buying: ["Buying", data.toPay.length], watching: ["Watching"], review: ["To Review", data.awaitingReview.length] }],
+        ["Selling", { selling: ["Selling", waiting.length], offers: ["Offers", data.offersReceived.length], ads: ["Ads"] }],
+        ["Account", { deliveries: ["Deliveries", data.deliveries.filter((d) => d.status === "failed").length], feedback: ["Ratings"] }],
+    ];
+    chrome({ title: "My Fbay", back: null, right: `<a class="btn primary" href="#/sell">Sell an Item</a>` });
     const cards = (list, empty) => (list.length ? `<div class="listing-list">${list.map(listingCard).join("")}</div>` : `<div class="empty">${empty}</div>`);
+    const grid = (list) => (list.length ? `<div class="listing-list">${list.map(listingCard).join("")}</div>` : "");
+    const header = dashHeader({
+        who: `${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2>${esc(p.displayName)}</h2><div>${feedbackBadge(p.summary)} <a class="muted" href="#/user/${p.id}">View my profile ›</a></div></div>`,
+        stats: [
+            { n: data.toPay.length, label: "to pay", href: "#/my/buying", todo: true },
+            { n: data.offersReceived.length, label: "offers waiting", href: "#/my/offers", todo: true },
+            { n: data.awaitingReview.length, label: "to review", href: "#/my/review", todo: true },
+            { n: active.length, label: "for sale", href: "#/my/selling" },
+            { n: p.itemsSold, label: "sold", href: "#/my/selling" },
+            { n: data.watching.length, label: "watching", href: "#/my/watching" },
+        ],
+    });
     let body = "";
     if (tab === "selling") {
-        body = cards(data.selling, "You haven't listed anything yet.");
+        body = data.selling.length
+            ? [
+                  section("Waiting for the buyer to pay", grid(waiting), waiting.length),
+                  section("For sale now", grid(active) || `<div class="empty">Nothing for sale right now. <a href="#/sell">Sell an item</a></div>`, active.length),
+                  section("Sold", grid(sold), sold.length),
+                  section("Ended", grid(ended), ended.length),
+              ].join("")
+            : `<div class="empty"><span class="ico">${icon("tag", { size: 44 })}</span>You haven't listed anything yet.<br><a href="#/sell">Sell an item</a></div>`;
     } else if (tab === "buying") {
-        body = `${data.toPay.length ? `<div class="section-title">Waiting for you to pay</div><div class="listing-list">${data.toPay.map(listingCard).join("")}</div>` : ""}
-        <div class="section-title">Bidding</div>${
-            data.bidding.length
-                ? `<div class="listing-list">${data.bidding
-                      .map((l) => listingCard(l).replace('<div class="title">', `<div class="title">${l.highBidder?.id === state.user.id ? '<span style="color:var(--good)">Winning:</span> ' : '<span style="color:var(--bad)">Outbid:</span> '}`))
-                      .join("")}</div>`
-                : `<div class="empty">No active bids.</div>`
-        }
-        <div class="section-title">Won & bought</div>${cards(data.won, "Nothing yet. Go find something!")}
-        <div class="section-title">Your offers</div>${data.myOffers.length ? data.myOffers.map((o) => offerRow(o, false)).join("") : `<div class="empty">No offers.</div>`}`;
+        const bids = data.bidding
+            .map((l) => listingCard(l).replace('<div class="title">', `<div class="title">${l.highBidder?.id === state.user.id ? '<span style="color:var(--good)">Winning:</span> ' : '<span style="color:var(--bad)">Outbid:</span> '}`))
+            .join("");
+        const parts = [
+            section("Waiting for you to pay", grid(data.toPay), data.toPay.length),
+            section("Bidding", bids ? `<div class="listing-list">${bids}</div>` : "", data.bidding.length),
+            section("Offers you made", pendingOffers.map((o) => offerRow(o, false)).join(""), pendingOffers.length),
+            section("Bought & won", grid(data.won), data.won.length),
+        ].join("");
+        const pastOffers = data.myOffers.filter((o) => o.status !== "pending");
+        body = (parts || `<div class="empty"><span class="ico">${icon("cart", { size: 44 })}</span>You haven't bought anything yet.<br><a href="#/shop">Go find something!</a></div>`) +
+            (pastOffers.length ? `<details class="past-offers"><summary>Past offers (${pastOffers.length})</summary>${pastOffers.map((o) => offerRow(o, false)).join("")}</details>` : "");
     } else if (tab === "offers") {
         body = data.offersReceived.length ? data.offersReceived.map((o) => offerRow(o, true)).join("") : `<div class="empty"><span class="ico">${icon("inbox", { size: 44 })}</span>No offers waiting.</div>`;
     } else if (tab === "watching") {
@@ -1789,16 +1824,12 @@ async function renderMy(tab = "selling", params = new URLSearchParams()) {
             }`;
         state.myAds = ads;
     } else if (tab === "feedback") {
-        const p = data.profile;
         body = `<div class="panel"><div class="row">${avatar(p.displayName, { url: p.avatar, animate: true })}<div><h2 style="margin:0">${esc(p.displayName)} ${feedbackBadge(p.summary)}</h2>
             <div class="muted">${p.itemsSold} sold</div></div></div>${ratingBreakdown(p.summary)}</div>
             ${data.feedbackToLeave.length ? `<div class="section-title">Still to rate</div><div class="row">${data.feedbackToLeave.map((f) => `<a class="chip clickable" href="#/listing/${f.id}">${esc(f.title)}</a>`).join("")}</div>` : ""}
             <div class="section-title">Ratings about you</div>${feedbackList(p.feedback)}`;
     }
-    view.innerHTML = `<div class="filters"><div class="tabs">${Object.entries(tabs)
-        .map(([k, v]) => `<button class="tab${k === tab ? " active" : ""}" data-tab="${k}">${v}</button>`)
-        .join("")}</div></div>${body}`;
-    view.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => (location.hash = `#/my/${b.dataset.tab}`)));
+    view.innerHTML = `<div class="my-page">${header}${groupedTabs(groups, tab, (k) => `#/my/${k}`)}<div class="my-body">${body}</div></div>`;
     bindReviewForms(view, () => renderMy("review"));
     $("#make-ad") && ($("#make-ad").onclick = () => makeAdFlow(() => renderMy("ads")));
     // "Your ad here" links open the ad maker straight away, for that space.

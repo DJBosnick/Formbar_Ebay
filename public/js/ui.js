@@ -565,3 +565,37 @@ export function payloadText(payload, names = {}) {
 new MutationObserver(() => {
     document.documentElement.classList.toggle("modal-open", Boolean(document.querySelector("body > .overlay")));
 }).observe(document.body, { childList: true });
+
+/**
+ * The summary at the top of My Fbay and My Formhire: who you are, then a row of numbers that link
+ * to where they're listed. Numbers marked todo are things waiting on you.
+ * @param {{who: string, stats: {n: number, label: string, href: string, todo?: boolean}[]}} opts - who is HTML.
+ */
+export function dashHeader({ who, stats }) {
+    return `<div class="panel dash-head">
+        <div class="dash-who">${who}</div>
+        <div class="dash-stats">${stats
+            .map((s) => `<a class="dash-stat${s.todo && s.n ? " todo" : ""}" href="${esc(s.href)}"><b>${fmt(s.n)}</b><span>${esc(s.label)}</span></a>`)
+            .join("")}</div>
+    </div>`;
+}
+
+/**
+ * Tabs sorted into labelled groups (Buying, Selling, ...). Each tab is [label, count]; a count
+ * shows as a badge when it's more than 0.
+ * @param {[string, Record<string, [string, number?]>][]} groups
+ * @param {string} active
+ * @param {(key: string) => string} hrefFor
+ */
+export function groupedTabs(groups, active, hrefFor) {
+    return `<div class="tab-groups">${groups
+        .map(
+            ([label, tabs]) => `<div class="tab-group"><div class="tab-group-label">${esc(label)}</div><div class="tabs">${Object.entries(tabs)
+                .map(([k, [name, n]]) => `<a class="tab${k === active ? " active" : ""}" href="${esc(hrefFor(k))}">${esc(name)}${n ? `<span class="tab-badge">${fmt(n)}</span>` : ""}</a>`)
+                .join("")}</div></div>`
+        )
+        .join("")}</div>`;
+}
+
+/** A titled part of a page, left out when it has nothing in it. */
+export const section = (title, html, count) => (html ? `<div class="section-title">${esc(title)}${count != null ? ` <span class="section-count">${fmt(count)}</span>` : ""}</div>${html}` : "");

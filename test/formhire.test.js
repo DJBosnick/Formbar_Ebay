@@ -102,3 +102,32 @@ test("cancelling, declining and reporting an unpaid buyer", async () => {
     const mine = fv.myOrders(users[5]);
     assert.equal(mine.buying.length, 3);
 });
+
+test("buyers can pay in pool shares when the seller takes them", async () => {
+    const { formbar, fv, users } = await setup();
+    const qty = (id, item) => formbar.db.prepare("SELECT quantity FROM mock_inventory WHERE user_id = ? AND item_id = ?").get(id, item)?.quantity ?? 0;
+    // Only shares the seller owns can be picked, and only things that are pool shares.
+    await assert.rejects(fv.createGig(users[4], { ...gigInput, shareItemId: 10, sharePrice: 5 }), /pool share/);
+    await assert.rejects(fv.createGig(users[6], { ...gigInput, shareItemId: 7, sharePrice: 5 }), /pool share/);
+    assert.deepEqual((await fv.myShares(users[6])).map((s) => s.id), [10]);
+    const g = await fv.createGig(users[6], { ...gigInput, shareItemId: 10, sharePrice: 5 });
+    assert.deepEqual(g.shares, { itemId: 10, name: "Robotics Club Share", price: 5 });
+    // Someone without the shares can't order with them, but can still pay digipogs.
+    await assert.rejects(fv.placeOrder(users[5], g.id, { requirements: "A cat", pin: "1234", payWith: "shares" }), /only have 0/);
+    const pogsBefore = [pogs(formbar, 3), pogs(formbar, 6)];
+    let o = await fv.placeOrder(users[3], g.id, { requirements: "A robot", pin: "1234", payWith: "shares" });
+    assert.equal(o.payWith, "shares");
+    assert.equal(o.tax, 0);
+    fv.respond(users[6], o.id, "accept");
+    await fv.deliver(users[6], o.id, { text: "Done!" });
+    o = await fv.approve(users[3], o.id, { pin: "1234" });
+    assert.equal(o.status, "completed");
+    assert.equal(qty(3, 10), 15);
+    assert.equal(qty(6, 10), 20);
+    // No digipogs moved.
+    assert.deepEqual([pogs(formbar, 3), pogs(formbar, 6)], pogsBefore);
+    // Editing without touching the share keeps it; clearing it means digipogs only.
+    assert.equal((await fv.updateGig(users[6], g.id, { ...gigInput, shareItemId: 10, sharePrice: 8 })).shares.price, 8);
+    assert.equal((await fv.updateGig(users[6], g.id, { ...gigInput, shareItemId: "" })).shares, null);
+    await assert.rejects(fv.placeOrder(users[3], g.id, { requirements: "x", pin: "1234", payWith: "shares" }), /only takes digipogs/);
+});

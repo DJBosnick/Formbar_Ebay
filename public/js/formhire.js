@@ -2,7 +2,7 @@
 // digipogs. Its own look (yellow) and its own logo; the switch in the top bar moves between Fbay and
 // Formhire. Money works like Fbay: nothing is charged until the buyer approves the delivery.
 import * as sfx from "./sfx.js";
-import { esc, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
+import { esc, dashHeader, groupedTabs, section, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
 
 /** Filled in by setupFormhire() with app.js helpers (api, chrome, state...). */
 let app = null;
@@ -72,6 +72,12 @@ export function drawSiteSwitch() {
 /* Bits */
 
 /** A service, drawn like an Fbay listing card. */
+/** "or 5 Robotics Club Share", for a service that also takes pool shares. */
+const sharesLine = (g) => (g.shares ? `<span class="fv-shares-chip" title="Also takes pool shares">${icon("pog", { size: 14 })} or ${fmt(g.shares.price)} × ${esc(g.shares.name)}</span>` : "");
+
+/** What an order costs, in digipogs or pool shares. */
+const orderPrice = (o) => (o.shares ? `<span class="fv-price">${fmt(o.shares.quantity)} <small>× ${esc(o.shares.name)}</small></span>` : `<span class="fv-price">${fmt(o.price)} <small>Digipogs</small></span>`);
+
 function gigCard(g) {
     const rating = g.rating.count ? feedbackBadge(g.rating) : `<span class="muted">New</span>`;
     return `<a class="card hoverable listing-card" href="#/formhire/gig/${g.id}">
@@ -83,6 +89,7 @@ function gigCard(g) {
                 <div><span class="type-chip">${esc(g.categoryLabel)}</span>${g.status === "paused" ? ` <span class="type-chip status">paused</span>` : ""} <span class="muted">Delivered in ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}</span></div>
             </div>
             <div class="bottom-row"><span class="muted">${g.orders ? `${g.orders} done` : ""}</span><span class="price"><b>${fmt(g.price)}</b> Digipogs</span></div>
+            ${g.shares ? `<div class="fv-card-shares">${sharesLine(g)}</div>` : ""}
         </div>
     </a>`;
 }
@@ -112,7 +119,7 @@ function orderRow(o) {
         <img class="fv-order-pic" src="${esc(o.image)}" alt="">
         <div class="fv-order-info"><div class="fv-order-title">${esc(o.title)}</div><div class="muted">${who} · ${when}</div></div>
         ${statusPill(o)}
-        <span class="fv-price">${fmt(o.price)} <small>Digipogs</small></span>
+        ${orderPrice(o)}
     </a>`;
 }
 
@@ -327,6 +334,7 @@ async function renderGig(id) {
             <div class="panel fv-buybox">
                 ${g.status === "paused" ? `<div class="fv-paused-note">This service is paused. ${data.mine ? "Nobody can order it until you start it again." : ""}</div>` : ""}
                 <div class="fv-buybox-price">${fmt(g.price)} <small>Digipogs</small></div>
+                ${g.shares ? `<div class="fv-buybox-shares">${icon("pog", { size: 18 })} or pay <b>${fmt(g.shares.price)} × ${esc(g.shares.name)}</b></div>` : ""}
                 <ul class="fv-facts">
                     <li>${icon("box", { size: 18 })} Delivered in ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}</li>
                     <li>${icon("lock", { size: 18 })} Pay only when you approve the work</li>
@@ -363,17 +371,25 @@ async function renderGig(id) {
 
 async function orderFlow(g) {
     let requirements = "";
+    let payWith = "digipogs";
+    const cost = () => (payWith === "shares" ? `${fmt(g.shares.price)} × ${esc(g.shares.name)}` : pogs(g.price));
     const result = await dialog({
         title: `Order "${g.title}"`,
         className: "fv-dialog",
         body: `<p>Tell ${esc(g.seller.displayName)} what you need. They'll accept the order, do the work and deliver it within ${g.deliveryDays} day${g.deliveryDays === 1 ? "" : "s"}.</p>
             <textarea class="field" id="fv-req" rows="5" maxlength="500" placeholder="Details, ideas, links to examples..."></textarea>
-            <p class="muted" style="font-size:14px">Nothing is charged now. You pay <b>${pogs(g.price)}</b> when you approve the delivery. Your PIN is checked so the seller knows you can pay.</p>`,
+            ${g.shares ? `<div class="fv-paywith"><b>Pay with</b>
+                <label><input type="radio" name="fv-pay" value="digipogs" checked> ${pogs(g.price)}</label>
+                <label><input type="radio" name="fv-pay" value="shares"> <span>${fmt(g.shares.price)} × ${esc(g.shares.name)}<br><small class="muted">Pool shares from your Formbar inventory. Not taxed.</small></span></label></div>` : ""}
+            <p class="muted" style="font-size:14px">Nothing is charged now. You pay <b id="fv-cost">${cost()}</b> when you approve the delivery. Your PIN is checked so the seller knows you can pay.</p>`,
         actions: [
             { label: "Cancel", value: null },
             { label: "Next", value: "next", primary: true },
         ],
-        onMount: (el) => (el.querySelector("#fv-req").oninput = (e) => (requirements = e.target.value)),
+        onMount: (el) => {
+            el.querySelector("#fv-req").oninput = (e) => (requirements = e.target.value);
+            el.querySelectorAll("[name=fv-pay]").forEach((r) => (r.onchange = () => ((payWith = r.value), (el.querySelector("#fv-cost").innerHTML = cost()))));
+        },
     });
     if (result !== "next") return;
     if (!requirements.trim()) return errorDialog(new Error("Tell the seller what you need first."));
@@ -381,7 +397,7 @@ async function orderFlow(g) {
     if (!pin) return;
     const wait = progress("Placing your order...", "Checking with Formbar.");
     try {
-        const { order } = await app.api("POST", `/formhire/gigs/${g.id}/order`, { requirements, pin });
+        const { order } = await app.api("POST", `/formhire/gigs/${g.id}/order`, { requirements, pin, payWith });
         await wait.finish();
         sfx.play("success");
         location.hash = `#/formhire/order/${order.id}`;
@@ -415,10 +431,26 @@ async function renderGigForm(id) {
             </div>
             <p class="muted" style="font-size:14px;margin:0">Fbay's ${app.state.config.taxPercent ?? 10}% sales tax comes out of the price when the buyer pays, like any sale on Fbay.</p>
         </div>
+        <div class="section-title">Pool shares</div>
+        <div class="panel" id="fv-shares-panel"><p class="muted">Checking your Formbar inventory...</p></div>
         <div class="section-title">Picture</div>
         <div class="panel" id="fv-picture"></div>
     </form>`;
     let picture = `design:${startSymbol}:${startColor}`;
+    // Buyers can also pay in shares of a pool. The seller picks which pool's shares they take.
+    app.api("GET", "/formhire/my-shares")
+        .then(({ shares }) => {
+            const current = g?.shares;
+            if (current && !shares.some((x) => x.id === current.itemId)) shares.unshift({ id: current.itemId, name: current.name, quantity: 0 });
+            $("#fv-shares-panel").innerHTML = shares.length
+                ? `<p style="margin-top:0">Let buyers pay in shares of a Formbar pool instead of digipogs. Pool shares aren't taxed.</p>
+                <div class="fv-form-row">
+                    <label>Also take<select class="field" name="shareItemId"><option value="">Digipogs only</option>${shares.map((x) => `<option value="${x.id}"${current?.itemId === x.id ? " selected" : ""}>${esc(x.name)}${x.quantity ? ` (you have ${fmt(x.quantity)})` : ""}</option>`).join("")}</select></label>
+                    <label>Price in shares<input class="field" name="sharePrice" type="number" min="1" max="100000" value="${current?.price ?? 1}"></label>
+                </div>`
+                : `<p class="muted" style="margin:0">To take pool shares, you need at least one share of that pool in your Formbar inventory. You don't have any right now, so this service takes digipogs only.</p>`;
+        })
+        .catch(() => ($("#fv-shares-panel").innerHTML = `<p class="muted" style="margin:0">Couldn't check your pool shares right now. You can add them later by editing the service.</p>`));
     app.mountDesignPicker($("#fv-picture"), { symbol: startSymbol, color: startColor }, (d) => (picture = `design:${d.symbol}:${d.color}`));
     $("#fv-save").onclick = async () => {
         const form = $("#fv-form");
@@ -426,6 +458,7 @@ async function renderGigForm(id) {
         const f = Object.fromEntries(new FormData(form));
         try {
             const body = { ...f, price: Number(f.price), deliveryDays: Number(f.deliveryDays), picture };
+            if (!$("[name=shareItemId]") && g?.shares) Object.assign(body, { shareItemId: g.shares.itemId, sharePrice: g.shares.price });
             const { gig } = await app.api(editing ? "PUT" : "POST", editing ? `/formhire/gigs/${id}` : "/formhire/gigs", body);
             sfx.play("success");
             toast(editing ? "Saved!" : "Your service is up!", editing ? "" : "People can order it now.");
@@ -439,23 +472,54 @@ async function renderGigForm(id) {
 async function renderOrders(tab) {
     if (!app.requireLogin()) return;
     const data = await app.api("GET", "/formhire/orders");
+    const me = app.state.user;
     app.chrome({ title: "My Formhire", back: null, right: `<a class="btn primary" href="#/formhire/new">Offer a Service</a>` });
-    const tabs = {
-        buying: `Buying${data.todo.buyer ? ` (${data.todo.buyer} to approve)` : ""}`,
-        selling: `Selling${data.todo.seller ? ` (${data.todo.seller} to do)` : ""}`,
-        services: `My Services (${data.gigs.length})`,
-    };
+    const is = (...statuses) => (o) => statuses.includes(o.status);
+    const rows = (list) => list.map(orderRow).join("");
+    const done = data.selling.filter(is("completed"));
+    const header = dashHeader({
+        who: `${avatar(me.displayName, { url: me.avatar })}<div><h2>${esc(me.displayName)}</h2><div><a class="muted" href="#/formhire/user/${me.id}">View my Formhire profile ›</a></div></div>`,
+        stats: [
+            { n: data.todo.buyer, label: "to approve", href: "#/formhire/orders?tab=buying", todo: true },
+            { n: data.selling.filter(is("requested")).length, label: "new requests", href: "#/formhire/orders?tab=selling", todo: true },
+            { n: data.selling.filter(is("active")).length, label: "to deliver", href: "#/formhire/orders?tab=selling", todo: true },
+            { n: data.open, label: "orders going", href: `#/formhire/orders?tab=${tab}` },
+            { n: data.gigs.length, label: "services", href: "#/formhire/orders?tab=services" },
+            { n: done.length, label: "jobs done", href: "#/formhire/orders?tab=selling" },
+        ],
+    });
+    const groups = [
+        ["Buying", { buying: ["My Orders", data.todo.buyer] }],
+        ["Selling", { selling: ["Orders for Me", data.todo.seller], services: ["My Services"] }],
+    ];
     let body;
     if (tab === "selling") {
-        body = data.selling.length ? data.selling.map(orderRow).join("") : `<div class="empty"><span class="ico">${icon("inbox", { size: 44 })}</span>No orders yet. Orders for your services show up here.</div>`;
+        body = data.selling.length
+            ? [
+                  section("New requests", rows(data.selling.filter(is("requested")))),
+                  section("Working on", rows(data.selling.filter(is("active")))),
+                  section("Waiting for payment", rows(data.selling.filter(is("delivered", "unpaid")))),
+                  section("Done", rows(done)),
+                  section("Cancelled", rows(data.selling.filter(is("cancelled", "declined")))),
+              ].join("")
+            : `<div class="empty"><span class="ico">${icon("inbox", { size: 44 })}</span>No orders yet. Orders for your services show up here.</div>`;
     } else if (tab === "services") {
-        body = grid(data.gigs, `You aren't offering anything yet.<br><a href="#/formhire/new">Offer a service</a>`);
+        const live = data.gigs.filter((g) => g.status === "active");
+        const paused = data.gigs.filter((g) => g.status === "paused");
+        body = data.gigs.length
+            ? section("Taking orders", grid(live, "None right now."), live.length) + section("Paused", paused.length ? grid(paused, "") : "", paused.length)
+            : `<div class="empty"><span class="ico">${icon("star", { size: 44 })}</span>You aren't offering anything yet.<br><a href="#/formhire/new">Offer a service</a></div>`;
     } else {
-        body = data.buying.length ? data.buying.map(orderRow).join("") : `<div class="empty"><span class="ico">${icon("cart", { size: 44 })}</span>You haven't ordered anything yet.<br><a href="#/formhire/browse">Find a service</a></div>`;
+        body = data.buying.length
+            ? [
+                  section("Ready for you to check", rows(data.buying.filter(is("delivered", "unpaid")))),
+                  section("In progress", rows(data.buying.filter(is("requested", "active")))),
+                  section("Done", rows(data.buying.filter(is("completed")))),
+                  section("Cancelled", rows(data.buying.filter(is("cancelled", "declined")))),
+              ].join("")
+            : `<div class="empty"><span class="ico">${icon("cart", { size: 44 })}</span>You haven't ordered anything yet.<br><a href="#/formhire/browse">Find a service</a></div>`;
     }
-    app.view.innerHTML = `<div class="tabs">${Object.entries(tabs)
-        .map(([k, l]) => `<a class="tab${k === tab ? " active" : ""}" href="#/formhire/orders?tab=${k}">${esc(l)}</a>`)
-        .join("")}</div><div class="fv-orders">${body}</div>`;
+    app.view.innerHTML = `<div class="my-page">${header}${groupedTabs(groups, tab, (k) => `#/formhire/orders?tab=${k}`)}<div class="fv-orders my-body">${body}</div></div>`;
 }
 
 function messageItem(m) {
@@ -474,6 +538,7 @@ async function renderOrder(id) {
     const seller = o.role === "seller";
     app.chrome({ title: `Order #${o.id}`, back: `#/formhire/orders?tab=${seller ? "selling" : "buying"}`, backLabel: "My Formhire" });
     const open = !["cancelled", "declined"].includes(o.status);
+    const cost = o.shares ? `${fmt(o.shares.quantity)} × ${o.shares.name}` : `${fmt(o.price)} Digipogs`;
     let panel = "";
     if (seller && o.status === "requested") {
         panel = `<p><b>${esc(o.buyer.displayName)}</b> wants this service. Accept to start the clock (${o.deliveryDays} day${o.deliveryDays === 1 ? "" : "s"}).</p>
@@ -490,16 +555,16 @@ async function renderOrder(id) {
         panel = `<p>${o.status === "requested" ? `Waiting for ${esc(o.seller.displayName)} to accept your order.` : `${esc(o.seller.displayName)} is working on it. Due in <span class="countdown" data-ends="${esc(o.dueAt)}">${timeLeft(o.dueAt)}</span>.`} Nothing has been charged.</p>
             <button class="btn danger" data-act="cancel">Cancel order</button>`;
     } else if (!seller && ["delivered", "unpaid"].includes(o.status)) {
-        panel = `<p><b>Your work is here!</b> If you're happy with it, approve it and pay <b>${pogs(o.price)}</b>. If not, ask for changes.</p>
+        panel = `<p><b>Your work is here!</b> If you're happy with it, approve it and pay <b>${esc(cost)}</b>. If not, ask for changes.</p>
             <div class="fv-rate"><span>Rate ${esc(o.seller.displayName)}</span> ${starPicker()}</div>
             <input class="field" id="fv-review" maxlength="500" placeholder="Write a review (optional)">
-            <div class="row"><button class="btn primary" data-act="approve">Approve &amp; pay ${fmt(o.price)}</button><button class="btn" data-act="changes">Ask for changes</button></div>`;
+            <div class="row"><button class="btn primary" data-act="approve">Approve &amp; pay</button><button class="btn" data-act="changes">Ask for changes</button></div>`;
     } else if (!seller && o.status === "completed" && !o.review) {
         panel = `<p>Paid and done. How did it go?</p><div class="fv-rate">${starPicker()}</div>
             <input class="field" id="fv-review" maxlength="500" placeholder="Write a review (optional)">
             <div class="row"><button class="btn primary" data-act="review">Leave review</button></div>`;
     } else if (o.status === "completed") {
-        panel = `<p>Completed ${ago(o.completedAt)}. ${seller ? `You got ${pogs(o.price - o.tax)} after Fbay's sales tax.` : ""}</p>${o.review ? `<div>${starRating(o.review.stars, 18)} ${esc(o.review.text)}</div>` : ""}`;
+        panel = `<p>Completed ${ago(o.completedAt)}. ${seller ? (o.shares ? `You got ${esc(cost)}.` : `You got ${pogs(o.price - o.tax)} after Fbay's sales tax.`) : ""}</p>${o.review ? `<div>${starRating(o.review.stars, 18)} ${esc(o.review.text)}</div>` : ""}`;
     } else {
         panel = `<p>This order is ${esc(o.statusLabel.toLowerCase())}. Nothing was charged.</p>`;
     }
@@ -511,7 +576,7 @@ async function renderOrder(id) {
                 <div class="muted">${seller ? `Buyer: <b>${esc(o.buyer.displayName)}</b>` : `Seller: <a href="#/formhire/user/${o.seller.id}"><b>${esc(o.seller.displayName)}</b></a>`} · ordered ${ago(o.createdAt)}</div>
             </div>
             ${statusPill(o)}
-            <span class="fv-price">${fmt(o.price)} <small>Digipogs</small></span>
+            ${orderPrice(o)}
         </div>
         <div class="fv-steps">${["requested", "active", "delivered", "completed"]
             .map((s, i, all) => {
@@ -562,8 +627,11 @@ async function renderOrder(id) {
         approve: async () => {
             const s = stars();
             const review = $("#fv-review").value;
-            if (!(await confirm(`Pay ${pogs(o.price)}?`, `<p>${esc(o.seller.displayName)} gets <b>${pogs(o.price - o.tax)}</b> and ${pogs(o.tax)} goes to the Fbay pool as sales tax.</p>`, "Approve & pay", "Not yet"))) return;
-            const pin = await pinPad(`Enter your Formbar PIN to pay ${pogs(o.price)}.`);
+            const note = o.shares
+                ? `<p>${esc(o.seller.displayName)} gets <b>${esc(cost)}</b> from your Formbar inventory. Pool shares aren't taxed.</p>`
+                : `<p>${esc(o.seller.displayName)} gets <b>${pogs(o.price - o.tax)}</b> and ${pogs(o.tax)} goes to the Fbay pool as sales tax.</p>`;
+            if (!(await confirm(`Pay ${cost}?`, note, "Approve & pay", "Not yet"))) return;
+            const pin = await pinPad(`Enter your Formbar PIN to pay ${cost}.`);
             if (!pin) return;
             const wait = progress("Paying...", "Talking to Formbar. Please don't close this page.");
             try {
