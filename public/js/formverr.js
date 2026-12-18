@@ -164,6 +164,48 @@ export async function reportUserFlow(user, place = "") {
     }
 }
 
+/** Formverr's guide, the same kind as Fbay's "How Fbay works" (the top bar's ? button opens it on Formverr). */
+export function showFormverrGuide() {
+    const c = app.state.config || {};
+    return dialog({
+        title: "How Formverr works",
+        left: true,
+        body: `<ul class="help-list">
+            <li><b>Services</b>: people offer to work on your Formbar games, draw you things, make sprites, code or music, for digipogs. Each service has a price and a delivery time.</li>
+            <li><b>Ordering</b>: tap Order and tell the seller what you need. <b>Nothing is charged when you order.</b> Your PIN is only checked so the seller knows you can pay.</li>
+            <li><b>The seller accepts or declines.</b> Once they accept, the delivery clock starts. Either of you can cancel before the work is delivered, and nothing is charged.</li>
+            <li><b>Messages</b>: each order has its own chat, so you can share ideas and answer questions while the work is being done.</li>
+            <li><b>Delivery</b>: the seller sends the finished work with a note and a link to it.</li>
+            <li><b>Approve and pay, or ask for changes.</b> If you're happy, approve it and pay with your PIN. If not, ask for changes and the order goes back to the seller.</li>
+            <li>Buyers have <b>${c.paymentHours ?? 24} hours</b> to pay after a delivery. After that, the seller can report it and the order shows as unpaid on the buyer's profile.</li>
+            <li>Every payment includes the <b>${c.taxPercent ?? 10}% Fbay sales tax</b>, paid into Formbar pool #${c.taxPoolId ?? 77}. Formbar also takes its own ${c.formbarTransferTaxPercent ?? 10}% on every digipog transfer.</li>
+            <li><b>Rate the seller</b> when you pay, so others know who to trust.</li>
+            <li><b>Keep it friendly.</b> Messages are checked. Anything inappropriate isn't sent, and the sender is banned from Fbay for 2 hours. Phone numbers and email addresses can't be sent either.</li>
+            <li>Someone being rude or not doing the work? Use <b>Report</b> on their profile, service or order and the Fbay admins will look at it.</li>
+            <li>Check <b>My Formverr</b> for everything you're buying and selling, and use <b>Offer a Service</b> to start earning.</li>
+        </ul>`,
+    });
+}
+
+const WELCOMED_KEY = "formverr.welcomed";
+
+/** The first time someone opens Formverr: welcome them and warn them it's in beta. */
+async function welcomeOnce() {
+    if (localStorage.getItem(WELCOMED_KEY)) return;
+    localStorage.setItem(WELCOMED_KEY, "1");
+    const pick = await dialog({
+        title: "Welcome to Formverr!",
+        body: `<p>${BETA_BADGE}</p>
+            <p><b>Formverr is in beta testing, so be warned!</b> Things might change, break or get reset while we work on it.</p>
+            <p>Here people work on your Formbar games, draw you stuff and more, for digipogs.</p>`,
+        actions: [
+            { label: "How It Works", value: "guide" },
+            { label: "Let's Go!", value: true, primary: true },
+        ],
+    });
+    if (pick === "guide") showFormverrGuide();
+}
+
 /* Pages */
 
 /**
@@ -174,6 +216,7 @@ export async function reportUserFlow(user, place = "") {
 export async function renderFormverr(parts, params) {
     await app.loadDesigns().catch(() => null);
     await drawPage(parts, params);
+    welcomeOnce();
 }
 
 async function drawPage(parts, params) {
@@ -220,11 +263,7 @@ async function renderHome() {
         </div>
         ${data.gigs.length ? `<div class="ending-strip"><div class="section-title">New Services</div><div class="mini-grid">${data.gigs.slice(0, 4).map(miniGig).join("")}</div></div>` : ""}
     </div>`;
-    $("#fv-guide").onclick = () =>
-        dialog({
-            title: "How Formverr works",
-            body: `<p>People offer to work on your Formbar games or draw things for you, for digipogs.</p><p>When you order one, nothing is charged. The seller does the work and delivers it, then you approve it and pay with your PIN, or ask for changes.</p>`,
-        });
+    $("#fv-guide").onclick = showFormverrGuide;
 }
 
 async function renderBrowse(params) {

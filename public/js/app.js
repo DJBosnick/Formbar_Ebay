@@ -4,7 +4,7 @@ import { getSettings, updateSettings } from "./settings.js";
 import { preloadFiles } from "./preload.js";
 import { mascotHTML, mountMascots, startBuddy, mascotReact, MascotRig } from "./mascot.js";
 import { applyColors } from "./colors.js";
-import { setupFormverr, renderFormverr, setSite, drawSiteSwitch, FORMVERR_NAV, reportUserFlow } from "./formverr.js";
+import { setupFormverr, renderFormverr, setSite, drawSiteSwitch, FORMVERR_NAV, reportUserFlow, showFormverrGuide } from "./formverr.js";
 import { esc, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -3734,7 +3734,7 @@ document.addEventListener("click", (e) => {
 });
 
 $("#btn-help").onclick = () =>
-    dialog({
+    document.documentElement.dataset.site === "formverr" ? showFormverrGuide() : dialog({
         title: "How Fbay works",
         left: true,
         body: `<ul class="help-list">
