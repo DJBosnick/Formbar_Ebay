@@ -52,8 +52,9 @@ export function setSite(site) {
     if (site === "formhire") sessionStorage.setItem(LAST_KEY, location.hash);
     else sessionStorage.setItem(`${LAST_KEY}.fbay`, location.hash || "#/");
     if (root.dataset.site === site) return;
-    siteTransition(site);
     root.dataset.site = site;
+    siteTransition(site);
+    window.dispatchEvent(new CustomEvent("fbay:site", { detail: { site } }));
     $("#css-fbay").media = site === "formhire" ? "not all" : "all";
     $("#css-formhire-base").media = site === "formhire" ? "all" : "not all";
     drawSiteSwitch();

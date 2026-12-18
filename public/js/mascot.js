@@ -205,6 +205,8 @@ export class MascotRig {
  * @param {number|"rainbow"} turn
  */
 function paintRig(el, turn) {
+    // On Formhire, Market (in her usual purple) is green with a blue bow.
+    if (turn === 0 && document.documentElement.dataset.site === "formhire" && !el.dataset.turn) turn = "formhire";
     el.dataset.painting = String(turn);
     if (turn === "rainbow") return startRainbow();
     el.querySelectorAll("img[data-part]").forEach((part) => {
@@ -252,6 +254,11 @@ function startRainbow() {
         );
     }, RAINBOW_MS);
 }
+
+// Switching between Fbay and Formhire repaints her too.
+window.addEventListener("fbay:site", () => {
+    document.querySelectorAll(".mascot-rig:not([data-turn])").forEach((el) => paintRig(el, currentColors().mascotTurn));
+});
 
 // When the worn color changes, every mascot that follows it changes too.
 window.addEventListener("fbay:colors", (e) => {

@@ -18,9 +18,30 @@ const shifted = new Map();
  * @returns {Promise<string>} URL of the copy.
  */
 export function hueShifted(src, turn) {
+    if (turn === "formhire") return recolored(src, "formhire", formhirePixels);
     turn = ((Math.round(turn) % 360) + 360) % 360;
     if (!turn) return Promise.resolve(src);
-    const key = `${src}|${turn}`;
+    return recolored(src, turn, (px) => shiftPixels(px, turn / 360));
+}
+
+/**
+ * Formhire's Market: her purple body turns green and her pink bow turns blue. Her bow's hue
+ * (about 290-300) sits just past her body's (about 260-280), so each pixel goes by its own hue.
+ * @param {Uint8ClampedArray} px
+ */
+function formhirePixels(px) {
+    shiftPixels(px, (h) => (h * 360 >= 283 && h * 360 < 340 ? (212 - 293) / 360 : (128 - 270) / 360));
+}
+
+/**
+ * A recolored copy of a picture, made once and reused.
+ * @param {string} src
+ * @param {number|string} tag - What makes this copy different from others of the same picture.
+ * @param {(px: Uint8ClampedArray) => void} paint
+ * @returns {Promise<string>} URL of the copy.
+ */
+function recolored(src, tag, paint) {
+    const key = `${src}|${tag}`;
     if (!shifted.has(key)) {
         shifted.set(
             key,
@@ -33,7 +54,7 @@ export function hueShifted(src, turn) {
                     const ctx = canvas.getContext("2d");
                     ctx.drawImage(img, 0, 0);
                     const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                    shiftPixels(data.data, turn / 360);
+                    paint(data.data);
                     ctx.putImageData(data, 0, 0);
                     canvas.toBlob((blob) => (blob ? resolve(URL.createObjectURL(blob)) : reject(new Error("Couldn't recolor"))), "image/png");
                 };
@@ -51,9 +72,11 @@ export function hueShifted(src, turn) {
 /**
  * Turn the hue of every pixel in RGBA data, keeping its saturation, lightness and alpha.
  * @param {Uint8ClampedArray} px
- * @param {number} turn - Fraction of a full turn (0-1).
+ * @param {number|((hue: number) => number)} turn - Fraction of a full turn (0-1), or one per pixel
+ *   from its hue (0-1).
  */
 function shiftPixels(px, turn) {
+    const turnFor = typeof turn === "function" ? turn : () => turn;
     for (let i = 0; i < px.length; i += 4) {
         if (!px[i + 3]) continue;
         const r = px[i] / 255;
@@ -66,7 +89,8 @@ function shiftPixels(px, turn) {
         const l = (max + min) / 2;
         const s = d / (1 - Math.abs(2 * l - 1));
         let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-        h = (h / 6 + turn + 1) % 1;
+        h = (h + 6) % 6 / 6;
+        h = (h + turnFor(h) + 2) % 1;
         const c = (1 - Math.abs(2 * l - 1)) * s;
         const x = c * (1 - Math.abs(((h * 6) % 2) - 1));
         const m = l - c / 2;
