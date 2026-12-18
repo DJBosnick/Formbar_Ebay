@@ -325,6 +325,19 @@ export function setMusicTrack(name) {
 }
 
 /**
+ * A loading screen is showing again (switching between Fbay and Formhire): play the loading
+ * track from the top until loadingDone(), then go on to the page's own track.
+ */
+export function loadingStart() {
+    const page = pendingTrack || currentTrack;
+    onLoadingScreen = false;
+    if (musicPlayers.loading && currentTrack !== "loading") musicPlayers.loading.currentTime = 0;
+    setMusicTrack("loading");
+    onLoadingScreen = true;
+    pendingTrack = page === "loading" ? null : page;
+}
+
+/**
  * The loading screen is gone: fade from the loading track to the page's own.
  * @param {keyof MUSIC_TRACKS} [name] - The page's track, if setMusicTrack hasn't been told it yet.
  */

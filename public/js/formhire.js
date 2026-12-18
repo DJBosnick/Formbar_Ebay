@@ -65,9 +65,11 @@ export function setSite(site) {
  * and Market hopping over a loading bar, while the page and its colors switch underneath.
  * @param {"fbay"|"formhire"} site - The site being opened.
  */
+let transitionId = 0;
 function siteTransition(site) {
     if (document.querySelector("#splash:not(.done)")) return; // The first load has its own splash.
     document.querySelector(".site-transition")?.remove();
+    const id = ++transitionId;
     const el = document.createElement("div");
     el.className = `site-transition to-${site}`;
     el.setAttribute("role", "status");
@@ -83,9 +85,15 @@ function siteTransition(site) {
     }
     document.body.append(el);
     sfx.play(site === "formhire" ? "slideRight" : "slideLeft");
+    // The loading screen's music plays while it shows, then the new site's music fades in.
+    sfx.loadingStart();
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setTimeout(() => el.classList.add("out"), reduce ? 400 : 1100);
-    setTimeout(() => el.remove(), reduce ? 700 : 1550);
+    setTimeout(() => el.classList.add("out"), reduce ? 400 : 1700);
+    setTimeout(() => {
+        el.remove();
+        // A newer switch has its own loading screen and finishes the music itself.
+        if (id === transitionId) sfx.loadingDone();
+    }, reduce ? 700 : 2150);
 }
 
 /** The two logos in the top-left corner. The one showing is big; tap the other to switch. */

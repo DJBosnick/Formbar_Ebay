@@ -633,7 +633,7 @@ a.tab {
 .st-logo .beta-badge { position: absolute; top: -8px; right: -34px; }
 .st-mascot { height: 80px; display: grid; place-items: end center; }
 .st-bar { width: 220px; height: 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15); overflow: hidden; }
-.st-bar i { display: block; height: 100%; width: 0; border-radius: inherit; animation: st-fill 0.95s 0.1s ease-out forwards; }
+.st-bar i { display: block; height: 100%; width: 0; border-radius: inherit; animation: st-fill 1.55s 0.1s ease-out forwards; }
 .to-formhire .st-bar i { background: linear-gradient(90deg, #7ed321, #1f8f34); }
 .to-fbay .st-bar i { background: linear-gradient(90deg, #c084fc, #7b2fd0); }
 @keyframes st-in { from { clip-path: circle(0% at var(--st-x, 8%) var(--st-y, 5%)); } to { clip-path: circle(150% at var(--st-x, 8%) var(--st-y, 5%)); } }
