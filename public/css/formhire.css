@@ -674,3 +674,8 @@ a.tab {
 .rq-entry-head a:hover { text-decoration: underline; }
 .rq-entry-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 #rq-link { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
+
+/* Not paying: a 1-star penalty rating, and a week-long Formhire ban. */
+.fv-ban-note { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; padding: 14px 16px; border: 2px solid #fca5a5; border-radius: 14px; background: #fef2f2; color: #7f1d1d; }
+.fv-ban-note svg { flex: none; margin-top: 2px; }
+:root[data-theme="dark"] .fv-ban-note { background: #3b1414; color: #fecaca; border-color: #7f1d1d; }

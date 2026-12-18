@@ -5032,3 +5032,6 @@ body:has(.dt) .bottombar {
 :root[data-theme="dark"] .dash-stat { background: rgba(255, 255, 255, 0.06); color: inherit; }
 :root[data-theme="dark"] .section-count { background: rgba(255, 255, 255, 0.1); }
 @media (max-width: 900px) { .dash-stats { grid-template-columns: repeat(3, 1fr); } }
+
+/* A 1-star rating Fbay gave for not paying or shill bidding (lib/penalties.js). */
+.penalty-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 700; vertical-align: middle; }

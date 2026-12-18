@@ -190,6 +190,14 @@ async function main() {
     setInterval(() => market.closeExpiredAuctions().catch((err) => console.error("[fbay] auction close failed", err)), 2000);
     // Auction winners who don't pay in time lose the item and are banned for a day.
     setInterval(() => admin.banUnpaidWinners().catch((err) => console.error("[fbay] unpaid winner check failed", err)), 10_000);
+    // Formhire requests past their deadline move on (and unpaid ones get their penalty) even if nobody opens them.
+    setInterval(() => {
+        try {
+            formhire.requests.sweep();
+        } catch (err) {
+            console.error("[fbay] formhire request check failed", err);
+        }
+    }, 60_000).unref?.();
     setInterval(() => market.processPayouts().catch((err) => console.error("[fbay] payouts failed", err)), 5000);
     market.processPayouts().catch((err) => console.error("[fbay] payouts failed", err));
     setInterval(() => {

@@ -67,6 +67,8 @@ test("deadlines: no entries closes it; entries give the poster time to pick, the
     rq.sweep();
     assert.equal(rq.detail(b.id).request.status, "unpaid");
     assert.equal(rq.unpaidCount(4), 1);
+    assert.equal(rq.market.penalties.count(4), 1, "not picking a winner in time gives a 1-star rating");
+    assert.ok(rq.market.penalties.formhireBanOf(4), "and a week off Formhire");
     const d = await rq.pick(users[4], b.id, { entryId: rq.detail(b.id, 4).entries[0].id, pin: "1234" });
     assert.equal(d.request.status, "completed");
 });

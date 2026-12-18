@@ -167,8 +167,8 @@ function orderRow(o) {
 }
 
 function reviewItem(r) {
-    return `<div class="fv-review">
-        <div class="row" style="gap:8px;align-items:center">${avatar(r.buyer.displayName, { small: true })}<b>${esc(r.buyer.displayName)}</b>${starRating(r.stars, 14)}<span class="muted">${ago(r.createdAt)}</span></div>
+    return `<div class="fv-review${r.auto ? " penalty-row" : ""}">
+        <div class="row" style="gap:8px;align-items:center">${avatar(r.buyer.displayName, { small: true })}<b>${esc(r.buyer.displayName)}</b>${starRating(r.stars, 14)}${r.auto ? `<span class="penalty-pill">Penalty</span>` : ""}<span class="muted">${ago(r.createdAt)}</span></div>
         ${r.gigTitle ? `<div class="muted" style="font-size:13px">on <a href="#/formhire/gig/${r.gigId}">${esc(r.gigTitle)}</a></div>` : ""}
         ${r.text ? `<p>${esc(r.text)}</p>` : ""}
     </div>`;
@@ -227,7 +227,7 @@ export function showFormhireGuide() {
             <li><b>Messages</b>: each order has its own chat, so you can share ideas and answer questions while the work is being done.</li>
             <li><b>Delivery</b>: the seller sends the finished work with a note and a link to it.</li>
             <li><b>Approve and pay, or ask for changes.</b> If you're happy, approve it and pay with your PIN. If not, ask for changes and the order goes back to the seller.</li>
-            <li>Buyers have <b>${c.paymentHours ?? 24} hours</b> to pay after a delivery. After that, the seller can report it and the order shows as unpaid on the buyer's profile.</li>
+            <li>Buyers have <b>${c.paymentHours ?? 24} hours</b> to pay after a delivery. After that, the seller can report it: the order shows as unpaid on the buyer's profile, the buyer gets a <b>1-star rating</b>, and they <b>can't order, offer services or post requests on Formhire for a week</b>. The same goes for not picking a winner on your request in time.</li>
             <li>Every payment includes the <b>${c.taxPercent ?? 10}% Fbay sales tax</b>, paid into Formbar pool #${c.taxPoolId ?? 77}. Formbar also takes its own ${c.formbarTransferTaxPercent ?? 10}% on every digipog transfer.</li>
             <li><b>Rate the seller</b> when you pay, so others know who to trust.</li>
             <li><b>Keep it friendly.</b> Messages are checked. Anything inappropriate isn't sent, and the sender is banned from Fbay for 2 hours. Phone numbers and email addresses can't be sent either.</li>
@@ -257,6 +257,17 @@ async function welcomeOnce() {
     if (pick === "guide") showFormhireGuide();
 }
 
+/** Someone banned from Formhire for not paying sees why and until when, above every page. */
+async function showBanNotice() {
+    if (!app.state.user) return;
+    const { ban } = await app.api("GET", "/formhire/me/ban").catch(() => ({ ban: null }));
+    if (!ban) return;
+    app.view.insertAdjacentHTML(
+        "afterbegin",
+        `<div class="fv-ban-note">${icon("warning", { size: 22 })}<div><b>You're banned from Formhire until ${esc(new Date(ban.expiresAt).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}.</b> ${esc(ban.reason)} You can't order, offer services or post or enter requests until then, but you can still pay what you owe and finish orders you already have.</div></div>`
+    );
+}
+
 /* Pages */
 
 /**
@@ -267,6 +278,7 @@ async function welcomeOnce() {
 export async function renderFormhire(parts, params) {
     await app.loadDesigns().catch(() => null);
     await drawPage(parts, params);
+    await showBanNotice();
     welcomeOnce();
 }
 

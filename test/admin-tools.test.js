@@ -172,6 +172,8 @@ test("auction winner who doesn't pay in time loses the item and is banned for a 
     const hours = (new Date(ban.expiresAt).getTime() - Date.now()) / 3600000;
     assert.ok(hours > 23.9 && hours <= 24, `ban lasts a day (${hours}h)`);
     assert.equal(admin.users({}).banned[0].ban.by.displayName, "Fbay");
+    assert.equal(market.feedbackSummary(2).breakdown[1], 1, "shill bidding gives a 1-star rating");
+    assert.match(market.profile(2).feedback[0].comment, /Shill bidding/);
     assert.equal(await admin.banUnpaidWinners(), 0, "only banned once");
 
     // An admin can make it permanent.

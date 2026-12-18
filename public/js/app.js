@@ -774,7 +774,7 @@ async function renderListing(id) {
         const due = new Date(l.payBy);
         if (l.isWinner) {
             actions = bigButton("pay-btn", "Pay Now", `${fmt(l.finalPrice)} Digipogs`);
-            actionNotes = `<p class="muted"><b>You won!</b> Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, the sale is canceled and you're banned from Fbay for a day for shill bidding." : " or the seller can cancel the sale."}</p>`;
+            actionNotes = `<p class="muted"><b>You won!</b> Pay by ${due.toLocaleString()} (<span class="countdown" data-ends="${esc(l.payBy)}">${timeLeft(l.payBy)}</span> left)${l.type === "auction" ? ". If you don't pay in time, the sale is canceled, you get a 1-star rating and you're banned from Fbay for a day for shill bidding." : ". If you don't, the seller can cancel the sale and you get a 1-star rating."}</p>`;
         } else if (l.isSeller) {
             pricePanel = `<div class="panel"><h3>Waiting for payment</h3>
                 <p style="font-size:18px"><b>${esc(l.winner.displayName)}</b> owes <b>${pogs(l.finalPrice)}</b>. They have until ${due.toLocaleString()}.</p>
@@ -1902,7 +1902,7 @@ function offerRow(o, asSeller) {
 function feedbackList(list) {
     if (!list.length) return `<div class="empty">No ratings yet.</div>`;
     return `<table class="simple">${list
-        .map((f) => `<tr><td style="width:96px">${starRating(f.stars, 16)}</td><td>${f.comment ? esc(f.comment) : `<span class="muted">No comment</span>`}<div class="muted" style="font-size:13px">${esc(f.listingTitle)}</div></td><td class="muted">${esc(f.from.displayName)}<br>${ago(f.createdAt)}</td></tr>`)
+        .map((f) => `<tr${f.auto ? ` class="penalty-row"` : ""}><td style="width:96px">${starRating(f.stars, 16)}</td><td>${f.auto ? `<span class="penalty-pill">Penalty</span> ` : ""}${f.comment ? esc(f.comment) : `<span class="muted">No comment</span>`}<div class="muted" style="font-size:13px">${esc(f.listingTitle)}</div></td><td class="muted">${esc(f.from.displayName)}<br>${ago(f.createdAt)}</td></tr>`)
         .join("")}</table>`;
 }
 
