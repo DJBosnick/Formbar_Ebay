@@ -298,7 +298,7 @@ async function renderHome() {
                 <span class="wii-menu-hello">${user ? `Welcome back, ${esc(user.displayName)}!` : "Get your games worked on and art drawn for you"}</span>
             </div>
             <div class="wii-tiles">
-                ${tile("games", "Get help building your game")}
+                ${tile("music", "Songs, sound effects, jingles")}
                 ${tile("art", "Drawings, avatars, logos")}
                 ${tile("sprites", "Characters, items, tiles")}
             </div>
