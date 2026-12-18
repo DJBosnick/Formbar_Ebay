@@ -27,6 +27,6 @@ module.exports = {
     // order: a whole cart checkout counts as one use). Restart Fbay after changing this list.
     // The Color Shop: what each color costs, in digipogs (paid to the pool above). Purple is
     // always free. "mascot" is a color for Market, "accent" is a color for the whole site.
-    colorShop: { mascot: 50, accent: 100 },
+    colorShop: { mascot: 20, accent: 40 },
     promoCodes: [{ code: "CHRISTMAS10", percent: 10, label: "Christmas sale: 10% off" }],
 };
