@@ -52,6 +52,43 @@ test("buy it now: item via escrow, 90% to seller, 10% sales tax to pool 77", asy
     await assert.rejects(market.buyNow(users[5], listing.id, "1234"), /ended/);
 });
 
+test("sales tax that fails is tried again, kept as owed, and collected with the next tax", async () => {
+    const { market, formbar, users } = await setup();
+    const transfer = formbar.transfer.bind(formbar);
+    let poolDown = true;
+    let tries = 0;
+    formbar.transfer = async (args) => {
+        if (args.toType === "pool" && poolDown) {
+            tries++;
+            throw new Error("Formbar is busy");
+        }
+        return transfer(args);
+    };
+    const first = await market.createListing(users[2], { type: "sale", itemId: 4, quantity: 1, price: 450, pin: "1234" });
+    await market.buyNow(users[4], first.id, "1234");
+    assert.equal(tries, 3, "tried three times");
+    assert.equal(market.db.prepare("SELECT status FROM taxes WHERE listing_id = ?").get(first.id).status, "failed");
+    poolDown = false;
+    const second = await market.createListing(users[2], { type: "sale", itemId: 6, quantity: 1, price: 100, pin: "1234" });
+    await market.buyNow(users[4], second.id, "1234");
+    assert.equal(market.db.prepare("SELECT COUNT(*) AS n FROM taxes WHERE status = 'failed'").get().n, 0, "the owed tax is paid too");
+    assert.equal(poolPogs(formbar, TAX_POOL), afterFormbarTax(10) + afterFormbarTax(45));
+});
+test("the price check shows what an item recently sold for, per one", async () => {
+    const { market, users } = await setup();
+    assert.deepEqual(market.priceCheck(4, "collectibles").item, null);
+    const a = await market.createListing(users[2], { type: "sale", itemId: 4, quantity: 1, price: 450, category: "collectibles", pin: "1234" });
+    await market.buyNow(users[4], a.id, "1234");
+    const b = await market.createListing(users[2], { type: "sale", itemId: 6, quantity: 2, price: 100, category: "collectibles", pin: "1234" });
+    await market.buyNow(users[4], b.id, "1234");
+    const check = market.priceCheck(4, "collectibles");
+    assert.equal(check.item.count, 1);
+    assert.equal(check.item.typical, 450);
+    assert.equal(check.category.count, 2);
+    assert.equal(check.category.low, 50, "two for 100 is 50 each");
+    assert.equal(check.category.high, 450);
+    assert.equal(market.priceCheck("x", "nope").category, null);
+});
 test("not enough digipogs is refused before anything moves", async () => {
     const { market, formbar, users } = await setup();
     const listing = await market.createListing(users[2], { type: "sale", itemId: 4, quantity: 1, price: 1000, pin: "1234" });

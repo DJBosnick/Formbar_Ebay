@@ -30,6 +30,7 @@ export const FORMHIRE_NAV = [
     { href: "#/formhire/requests", label: "Requests", match: ["requests", "request"] },
     { href: "#/formhire/new", label: "Offer a Service", match: ["new", "edit"], signedIn: true },
     { href: "#/formhire/orders", label: "My Formhire", match: ["orders", "order"], signedIn: true },
+    { href: "#/formhire/colors", label: "Color Shop", match: ["colors"] },
     { href: "#/formhire/admin", label: "Admin", match: ["admin"], admin: true },
 ];
 
@@ -74,7 +75,8 @@ export function setSite(site) {
  */
 let transitionId = 0;
 function siteTransition(site) {
-    if (document.querySelector("#splash:not(.done)")) return; // The first load has its own splash.
+    // The first load has its own splash (app.js starts Formhire's jingle for it).
+    if (document.querySelector("#splash:not(.done)")) return;
     document.querySelector(".site-transition")?.remove();
     const id = ++transitionId;
     const el = document.createElement("div");
@@ -92,8 +94,9 @@ function siteTransition(site) {
     }
     document.body.append(el);
     sfx.play(site === "formhire" ? "slideRight" : "slideLeft");
-    // The loading screen's music plays while it shows, then the new site's music fades in.
-    sfx.loadingStart();
+    // The loading screen's music (Formhire's jingle when opening Formhire) plays while it shows,
+    // then the new site's music comes in.
+    sfx.loadingStart(site === "formhire" ? "formhireJingle" : "loading");
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     setTimeout(() => el.classList.add("out"), reduce ? 400 : 1700);
     setTimeout(() => {
@@ -336,7 +339,7 @@ async function renderHome() {
             </div>
             <div class="wii-tiles">
                 ${tile("music", "Songs, sound effects, jingles")}
-                ${tile("art", "Drawings, avatars, logos")}
+                ${tile("art", "Commissions, drawings, avatars, logos")}
                 ${tile("sprites", "Characters, items, tiles")}
             </div>
             <div class="fv-wide-row">
@@ -346,6 +349,7 @@ async function renderHome() {
             <div class="wii-pills">
                 <a class="wii-pill-btn" href="#/formhire/orders">My Formhire</a>
                 <a class="wii-pill-btn" href="#/formhire/new">Offer a Service</a>
+                <a class="wii-pill-btn" href="#/formhire/colors">Color Shop</a>
                 <a class="wii-pill-btn" href="#/settings">Settings</a>
             </div>
             <div class="wii-menu-foot">

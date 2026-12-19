@@ -34,7 +34,7 @@ const PUBLIC_PAGES = ["", "shop", "listing", "user", "login", "settings", "color
 const OWN_POINTS = ["", "checkout", "listing"];
 
 /** Which music goes with a page (the same as the classic pages). */
-const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
+const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating", my: "myFbay", colors: "myFbay" };
 const trackFor = (page) => MUSIC_BY_PAGE[page] || "other";
 
 /** One key per screen: changing tabs or filters inside a screen doesn't swap the whole page. */

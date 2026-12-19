@@ -89,8 +89,9 @@ const sfxMaster = () => (getSettings().sfx ? (0.4 * getSettings().sfxVolume) / 1
 //  listing  - a listing's page
 //  selling  - putting an item up for sale
 //  rating   - a user's profile, with their ratings
-//  other    - sign-in, settings, My Fbay, admin and everything else
-//  formhire* - Formhire's own three tracks (home and browse, a service, orders)
+//  myFbay   - My Fbay and the Color Shop
+//  other    - sign-in, settings, admin and everything else
+//  formhire* - Formhire's three tracks (home and browse, a service, orders)
 // Each loops quietly under the sound effects once audio is allowed, and they fade into each other.
 const MUSIC_TRACKS = {
     loading: "/music/loading.mp3",
@@ -100,11 +101,20 @@ const MUSIC_TRACKS = {
     selling: "/music/selling.mp3",
     rating: "/music/rating.mp3",
     other: "/music/other.mp3",
-    // Formhire uses Fbay's original music, from before the soundtrack was redone.
+    myFbay: "/music/my-fbay.mp3",
+    // Formhire's own shopping music; its service and order pages use Fbay's original music.
     formhireShopping: "/music/formhire/shopping.mp3",
     formhireService: "/music/formhire/listing.mp3",
     formhireOrders: "/music/formhire/orders.mp3",
+    // Formhire's jingle, for its loading screen. It plays once instead of looping.
+    formhireJingle: "/music/formhire/jingle.mp3",
 };
+/** Tracks that play once through: the next track waits for one to finish instead of cutting it off. */
+const JINGLES = new Set(["formhireJingle"]);
+/** The track the page wants once the jingle playing now has finished. */
+let afterJingle = null;
+/** The track playing on the loading screen. */
+let loadingTrack = "loading";
 // Settings volume 50 (the default) gives a music volume of 0.15.
 const musicVolume = () => (0.3 * getSettings().musicVolume) / 100;
 const musicAllowed = () => !muted && !silenced && unlocked && !document.hidden && getSettings().music;
@@ -241,6 +251,7 @@ export function unlock() {
     unlocked = true;
     for (const def of Object.values(SOUNDS)) base(def.src);
     for (const src of [...KEY_SOUNDS.map((k) => k.src), ...PHONE_SOUNDS]) base(src);
+    for (const name of JINGLES) musicPlayer(name);
     setTimeout(startMusic, MUSIC_DELAY_MS);
 }
 
@@ -252,7 +263,15 @@ export function unlock() {
 function musicPlayer(name) {
     if (!musicPlayers[name]) {
         const audio = new Audio(MUSIC_TRACKS[name]);
-        audio.loop = true;
+        audio.loop = !JINGLES.has(name);
+        // When a jingle finishes, the page's own track comes in.
+        if (JINGLES.has(name))
+            audio.addEventListener("ended", () => {
+                if (currentTrack !== name || !afterJingle) return;
+                const next = afterJingle;
+                afterJingle = null;
+                switchTrack(next);
+            });
         audio.preload = "auto";
         audio.volume = musicVolume();
         musicPlayers[name] = audio;
@@ -304,10 +323,22 @@ function stopMusic() {
  */
 export function setMusicTrack(name) {
     if (!MUSIC_TRACKS[name]) return;
-    if (onLoadingScreen && name !== "loading") {
+    if (onLoadingScreen && name !== loadingTrack) {
         pendingTrack = name;
         return;
     }
+    // A jingle that's playing finishes first.
+    const jingle = JINGLES.has(currentTrack) ? musicPlayers[currentTrack] : null;
+    if (jingle && !jingle.paused && !jingle.ended && name !== currentTrack) {
+        afterJingle = name;
+        return;
+    }
+    switchTrack(name);
+}
+
+/** @param {keyof MUSIC_TRACKS} name */
+function switchTrack(name) {
+    afterJingle = null;
     if (name === currentTrack) return;
     const previous = musicPlayers[currentTrack];
     currentTrack = name;
@@ -326,15 +357,18 @@ export function setMusicTrack(name) {
 
 /**
  * A loading screen is showing again (switching between Fbay and Formhire): play the loading
- * track from the top until loadingDone(), then go on to the page's own track.
+ * track from the top until loadingDone(), then go on to the page's own track. A jingle plays to
+ * its end first.
+ * @param {keyof MUSIC_TRACKS} [track] - "loading", or "formhireJingle" for Formhire's.
  */
-export function loadingStart() {
-    const page = pendingTrack || currentTrack;
+export function loadingStart(track = "loading") {
+    const page = afterJingle || pendingTrack || currentTrack;
     onLoadingScreen = false;
-    if (musicPlayers.loading && currentTrack !== "loading") musicPlayers.loading.currentTime = 0;
-    setMusicTrack("loading");
+    if (musicPlayers[track] && currentTrack !== track) musicPlayers[track].currentTime = 0;
+    loadingTrack = track;
+    switchTrack(track);
     onLoadingScreen = true;
-    pendingTrack = page === "loading" ? null : page;
+    pendingTrack = page === "loading" || JINGLES.has(page) ? null : page;
 }
 
 /**

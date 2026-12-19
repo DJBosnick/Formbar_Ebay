@@ -1829,10 +1829,12 @@ table.simple th {
    and turned, never stretched or squashed. The whole mascot is scaled evenly (--m-k). Never any text. */
 .mascot-rig {
     --m-k: 1;
+    --m-w: 91px;
+    --m-h: 120px;
     display: inline-block;
     position: relative;
-    width: calc(91px * var(--m-k));
-    height: calc(120px * var(--m-k));
+    width: calc(var(--m-w) * var(--m-k));
+    height: calc(var(--m-h) * var(--m-k));
     line-height: 0;
     vertical-align: bottom;
     cursor: pointer;
@@ -1848,8 +1850,8 @@ table.simple th {
     position: absolute;
     left: 0;
     top: 0;
-    width: 91px;
-    height: 120px;
+    width: var(--m-w);
+    height: var(--m-h);
     transform: scale(var(--m-k));
     transform-origin: 0 0;
 }
@@ -1886,7 +1888,9 @@ table.simple th {
 .mascot-rig[data-eyes="x"] .m-eyes[data-eyes="x"],
 .mascot-rig[data-mouth="w"] .m-mouth[data-mouth="w"],
 .mascot-rig[data-mouth="o"] .m-mouth[data-mouth="o"],
-.mascot-rig[data-mouth="smile"] .m-mouth[data-mouth="smile"] {
+.mascot-rig[data-mouth="smile"] .m-mouth[data-mouth="smile"],
+.mascot-rig[data-mouth="frown"] .m-mouth[data-mouth="frown"],
+.mascot-rig[data-mouth="squiggle"] .m-mouth[data-mouth="squiggle"] {
     display: block !important;
 }
 
@@ -1899,6 +1903,10 @@ table.simple th {
     border-radius: 50%;
     background: #2e1065;
     opacity: 0.16;
+}
+
+.mascot-rig[data-char="hire"] .m-shadow {
+    background: #064e3b;
 }
 
 /* talking: a little bounce in time with her voice (no text, ever). */
@@ -2083,6 +2091,121 @@ table.simple th {
     margin: 4px 0 -6px;
 }
 
+/* Color Shop achievements (app.js renderColorShop). */
+.color-tag.locked {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    opacity: 0.75;
+}
+
+.color-unlock-note {
+    margin: 8px 0 0;
+}
+
+.color-unlock-note > svg {
+    vertical-align: -2px;
+    margin-right: 4px;
+    color: #f5b301;
+}
+
+.achievement-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+.achievement {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.achievement-badge {
+    flex: none;
+    color: var(--muted, #888);
+}
+
+.achievement.earned .achievement-badge {
+    color: #f5b301;
+}
+
+.achievement-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.achievement-bar {
+    display: block;
+    height: 6px;
+    border-radius: 3px;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    overflow: hidden;
+}
+
+.achievement-bar i {
+    display: block;
+    height: 100%;
+    background: var(--accent, #9b4dea);
+}
+
+.achievement-reward {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 64px;
+    text-align: center;
+}
+
+.achievement-reward i {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.achievement:not(.earned) .achievement-reward i {
+    filter: grayscale(0.6);
+    opacity: 0.6;
+}
+
+/* The Sell page's price check (app.js priceCheckHTML, Sell.jsx PriceCheck). */
+.price-check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border: 1px dashed var(--accent, #9b4dea);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--accent, #9b4dea) 7%, transparent);
+}
+
+.price-check:empty {
+    display: none;
+}
+
+.price-check > svg {
+    flex: none;
+    color: var(--accent, #9b4dea);
+}
+
+.price-check > div {
+    flex: 1;
+}
+
+.price-check p {
+    margin: 2px 0 0;
+}
 /* Toasts */
 #toasts {
     position: fixed;

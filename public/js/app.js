@@ -99,6 +99,7 @@ async function refreshMe() {
     state.toPay = me.toPay || 0;
     state.cartCount = me.cartCount || 0;
     applyColors(me.colors || { mascot: "purple", accent: "purple", mascotTurn: 0 });
+    applyColors(me.formhireColors || { mascot: "purple", accent: "purple", mascotTurn: 0 }, "formhire");
     renderChromeStatus();
 }
 
@@ -130,8 +131,9 @@ const NAV = [
 /** Draw the main menu with the current section highlighted. */
 function renderNav() {
     const [first, second] = (location.hash || "#/").slice(2).split("?")[0].split("/");
-    // Formhire has its own menu; its sections are the part after "formhire/".
-    const formhire = first === "formhire";
+    // Formhire has its own menu; its sections are the part after "formhire/". The login and
+    // settings pages keep the menu of the site you came from.
+    const formhire = first === "formhire" || (["login", "settings"].includes(first) && document.documentElement.dataset.site === "formhire");
     const section = formhire ? second || "" : first.split(/[/?]/)[0];
     const menu = formhire ? FORMHIRE_NAV : NAV;
     const links = menu.filter((n) => (!n.signedIn || state.user) && (!n.admin || state.user?.admin)).map((n) => {
@@ -1543,6 +1545,31 @@ async function tradeOfferFlow(l) {
 
 /* Sell wizard */
 
+/**
+ * The Sell page's price check: what this item recently sold for, or failing that its category.
+ * @param {{days: number, item: Object|null, category: Object|null}} check - From /price-check.
+ * @param {string} itemName
+ * @param {string} categoryName
+ * @param {boolean} offerUse - Show a button that puts the usual price in the price box.
+ */
+function priceCheckHTML(check, itemName, categoryName, offerUse) {
+    const range = (c) => (c.low === c.high ? `${pogs(c.typical)} each` : `${pogs(c.low)} to ${pogs(c.high)} each, usually about <b>${pogs(c.typical)}</b>`);
+    const use = (c) => (offerUse ? `<button type="button" class="btn small" data-use-price="${c.typical}">Use ${fmt(c.typical)}</button>` : "");
+    const times = (n) => (n === 1 ? "once" : `${n} times`);
+    let text;
+    let pick = null;
+    if (check.item) {
+        pick = check.item;
+        text = `<b>${esc(itemName)}</b> sold ${times(check.item.count)} in the last ${check.days} days for ${range(check.item)}.`;
+    } else if (check.category) {
+        pick = check.category;
+        text = `No ${esc(itemName)} sold in the last ${check.days} days. Other ${esc(categoryName || "items")} sold ${times(check.category.count)} for ${range(check.category)}.`;
+    } else {
+        text = `Nothing like this sold in the last ${check.days} days, so there's no price to compare yet.`;
+    }
+    return `${icon("tag", { size: 22 })}<div><b class="price-check-title">Price check</b><p>${text}</p></div>${pick ? use(pick) : ""}`;
+}
+
 async function renderSell() {
     if (!requireLogin()) return;
     if (!state.config.tradingEnabled) {
@@ -1622,12 +1649,26 @@ async function renderSell() {
                 .map(([k, v]) => `<option value="${k}">${v}</option>`)
                 .join("")}</select></label>
             ${typeFields[s.type]}
+            ${s.type === "trade" ? "" : `<div class="full price-check" id="price-check" aria-live="polite"></div>`}
             <div class="full"><div class="photos-label">Tags <span class="muted">(up to ${state.config.maxSellerTags}, optional)</span></div>${tagPicker(s.tags || [])}</div>
             <label class="full">Description<textarea class="field" name="description" maxlength="2000" placeholder="Tell buyers about it"></textarea></label>
             <label class="check full"><input type="checkbox" name="private"${s.private ? " checked" : ""}> Private listing <span class="muted">(only the user IDs you pick can see it)</span></label>
             <label class="full" id="private-ids"${s.private ? "" : " hidden"}>Who can see it (user IDs, separated by commas, up to ${state.config.maxAllowedViewers})<input class="field" name="allowedIds" placeholder="e.g. 12, 34" value="${esc(s.allowedIds || "")}"></label>
             <div class="full"><div class="photos-label">Pictures <span class="muted">(up to 4 photos from the ${esc(state.config.stockPhotos || "stock")} photo library or symbols and colors, optional; the first one is the cover)</span></div><div class="photo-strip" id="photo-strip"></div></div>
         </form>`;
+        if (s.type !== "trade") {
+            const drawPriceCheck = async () => {
+                const category = $("#sell-form [name=category]").value;
+                const check = await api("GET", `/price-check?itemId=${encodeURIComponent(it.id)}&category=${encodeURIComponent(category)}`).catch(() => null);
+                const box = $("#price-check");
+                if (!box || !check) return;
+                box.innerHTML = priceCheckHTML(check, it.name, CATEGORY_LABELS[category], s.type === "sale");
+                const use = box.querySelector("[data-use-price]");
+                if (use) use.onclick = () => ($("#sell-form [name=price]").value = use.dataset.usePrice);
+            };
+            $("#sell-form [name=category]").addEventListener("change", drawPriceCheck);
+            drawPriceCheck();
+        }
         s.photos ??= [];
         const renderPhotoStrip = () => {
             $("#photo-strip").innerHTML =
@@ -1948,6 +1989,8 @@ function bindReviewForms(root, after) {
 async function renderSettings() {
     chrome({ title: "Settings", back: () => (history.length > 1 ? history.back() : (location.hash = "#/")) });
     const s = getSettings();
+    // Opened from Formhire, its Color Shop link goes to Formhire's shop.
+    const formhireSide = document.documentElement.dataset.site === "formhire";
     const themes = [
         ["light", "Light"],
         ["dark", "Dark"],
@@ -1960,9 +2003,9 @@ async function renderSettings() {
                 <div class="tabs">${themes.map(([v, label]) => `<button class="tab${s.theme === v ? " active" : ""}" data-theme-choice="${v}">${label}</button>`).join("")}</div>
             </div>
         </div>
-        <a class="panel setting-link" href="#/colors">
+        <a class="panel setting-link" href="${formhireSide ? "#/formhire/colors" : "#/colors"}">
             <span class="setting-link-mascot">${mascotHTML({ size: 44 })}</span>
-            <span><b>Color Shop</b><span class="muted">Change Market's color and Fbay's accent color.</span></span>
+            <span><b>Color Shop</b><span class="muted">${formhireSide ? "Change Gigi's color and Formhire's accent color." : "Change Market's color and Fbay's accent color."}</span></span>
             <span class="setting-link-go" aria-hidden="true">›</span>
         </a>
         <div class="panel"><h3>Sound</h3>
@@ -2175,20 +2218,30 @@ async function loadAdminActivity() {
     });
 }
 
-/* The Color Shop: colors for Market (the mascot) and Fbay's accent color (lib/colors.js). */
+/* The Color Shops: colors for the mascot and the accent color (lib/colors.js). Fbay and Formhire
+   each have their own, with their own colors on; a color bought in one is owned in both. */
 
 /** The color picked on the Color Shop page, kept while it redraws. */
 const colorPick = { kind: "mascot", id: null };
 
 async function renderColorShop() {
     chrome({ title: "Color Shop", back: () => (history.length > 1 ? history.back() : (location.hash = "#/")) });
-    const shop = await api("GET", "/colors");
+    const formhire = document.documentElement.dataset.site === "formhire";
+    const site = formhire ? "formhire" : "fbay";
+    const q = formhire ? "?site=formhire" : "";
+    const [shop, earned] = await Promise.all([api("GET", `/colors${q}`), state.user ? api("GET", "/achievements").catch(() => null) : null]);
     const list = (kind) => shop[kind];
     if (!colorPick.id) Object.assign(colorPick, { kind: "mascot", id: shop.wearing.mascot });
     const picked = list(colorPick.kind).find((c) => c.id === colorPick.id) || list("mascot")[0];
     const wearing = (kind, id) => shop.wearing[kind] === id;
     const priceTag = (kind, c) =>
-        wearing(kind, c.id) ? `<span class="color-tag wearing">Wearing</span>` : c.owned ? `<span class="color-tag owned">Owned</span>` : `<span class="color-tag">${pogs(c.price)}</span>`;
+        wearing(kind, c.id)
+            ? `<span class="color-tag wearing">Wearing</span>`
+            : c.owned
+              ? `<span class="color-tag owned">Owned</span>`
+              : c.unlock
+                ? `<span class="color-tag locked">${icon("lock", { size: 13 })} Achievement</span>`
+                : `<span class="color-tag">${pogs(c.price)}</span>`;
     const card = (kind, c) => `<button class="color-card${colorPick.kind === kind && colorPick.id === c.id ? " picked" : ""}" type="button" data-kind="${kind}" data-id="${c.id}" aria-pressed="${colorPick.kind === kind && colorPick.id === c.id}">
             ${kind === "mascot" ? `<span class="color-card-market" data-turn="${c.turn}"></span>` : `<span class="color-card-accent" style="--sw:${c.swatch}"><i></i><b>Buy It Now</b></span>`}
             <span class="color-card-name">${esc(c.label)}</span>
@@ -2196,29 +2249,53 @@ async function renderColorShop() {
         </button>`;
     const pickedKind = colorPick.kind;
     const action = !state.user
-        ? `<a class="btn primary" href="#/login?next=${encodeURIComponent("#/colors")}">Sign in to buy colors</a>`
+        ? `<a class="btn primary" href="#/login?next=${encodeURIComponent(formhire ? "#/formhire/colors" : "#/colors")}">${picked.unlock ? "Sign in to earn this color" : "Sign in to buy colors"}</a>`
         : wearing(pickedKind, picked.id)
           ? `<button class="btn" disabled>You're wearing ${esc(picked.label)}</button>`
           : picked.owned
             ? `<button class="btn primary" id="color-wear">Wear ${esc(picked.label)}</button>`
-            : `<button class="btn primary" id="color-buy">Buy for ${pogs(picked.price)}</button>`;
+            : picked.unlock
+              ? `<button class="btn" disabled>${icon("lock", { size: 16 })} Not for sale</button>`
+              : `<button class="btn primary" id="color-buy">Buy for ${pogs(picked.price)}</button>`;
+    const unlockNote = picked.unlock && !picked.owned ? `<p class="color-unlock-note">${icon("star", { size: 16 })} Unlocked by the <b>${esc(picked.unlock.label)}</b> achievement: ${esc(picked.unlock.text)}</p>` : "";
+    // Each achievement with progress, and a swatch of the color it unlocks.
+    const swatchOf = (r) => list(r.kind).find((c) => c.id === r.color);
+    const achievementsHTML = earned
+        ? `<div class="section-title">Achievements</div>
+        <div class="achievement-list">${earned.achievements
+            .map((a) => {
+                const c = swatchOf(a.reward);
+                return `<button type="button" class="panel achievement${a.earned ? " earned" : ""}" data-kind="${a.reward.kind}" data-id="${a.reward.color}">
+                <span class="achievement-badge">${icon(a.earned ? "star" : "starOutline", { size: 26 })}</span>
+                <span class="achievement-body"><b>${esc(a.label)}</b><span class="muted">${esc(a.text)}</span>
+                    <span class="achievement-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${a.goal}" aria-valuenow="${a.progress}"><i style="width:${Math.round((a.progress / a.goal) * 100)}%"></i></span>
+                    <small class="muted">${a.earned ? "Earned" : `${a.progress} of ${a.goal}`}</small></span>
+                <span class="achievement-reward" title="Unlocks ${esc(c?.label || "")}"><i style="background:${c?.swatch || "#888"}"></i><small>${esc(c?.label || "")}${a.reward.kind === "accent" ? " accent" : ""}</small></span>
+            </button>`;
+            })
+            .join("")}</div>`
+        : "";
     view.innerHTML = `<div class="color-shop">
         <div class="panel color-stage">
             <div class="color-stage-market" id="color-stage-market"${pickedKind === "accent" && picked.swatch.startsWith("#") ? ` style="--stage:${picked.swatch}"` : ""}></div>
             <div class="color-stage-info">
-                <div class="muted">${pickedKind === "mascot" ? "Market in" : "Accent color"}</div>
+                <div class="muted">${pickedKind === "mascot" ? (formhire ? "Gigi in" : "Market in") : "Accent color"}</div>
                 <h2>${esc(picked.label)}</h2>
                 <p class="muted">${pickedKind === "mascot"
-                    ? "Market wears this color everywhere on Fbay: in the corner, on pop-ups, and on the tab."
-                    : "Buttons, tiles, borders and the logo all change to this color. Dark mode changes too."}</p>
+                    ? formhire
+                        ? "Gigi wears this color everywhere on Formhire: in the corner and on pop-ups."
+                        : "Market wears this color everywhere on Fbay: in the corner, on pop-ups, and on the tab."
+                    : `Buttons, tiles, borders${formhire ? "" : " and the logo"} all change to this color on ${formhire ? "Formhire" : "Fbay"}. Dark mode changes too.`}</p>
                 <div class="row">${action}</div>
-                ${state.user ? `<p class="muted color-stage-note">Colors you buy are yours to keep, and switching between them is free.${picked.price && !picked.owned ? " Digipogs go to the Fbay pool." : ""}</p>` : ""}
+                ${unlockNote}
+                ${state.user ? `<p class="muted color-stage-note">Colors you buy are yours to keep at both Fbay and Formhire, and switching between them is free. Each site has its own colors on.${picked.price && !picked.owned && !picked.unlock ? " Digipogs go to the Fbay pool." : ""}</p>` : ""}
             </div>
         </div>
-        <div class="section-title">Market's Colors</div>
+        <div class="section-title">${formhire ? "Gigi's Colors" : "Market's Colors"}</div>
         <div class="color-grid">${list("mascot").map((c) => card("mascot", c)).join("")}</div>
         <div class="section-title">Accent Colors</div>
         <div class="color-grid">${list("accent").map((c) => card("accent", c)).join("")}</div>
+        ${achievementsHTML}
     </div>`;
 
     // Market on the stage, in the picked color (or her worn one while looking at accents).
@@ -2230,28 +2307,29 @@ async function renderColorShop() {
         star.talk();
     });
     view.querySelectorAll(".color-card-market").forEach((slot) => {
-        const turn = slot.dataset.turn === "rainbow" ? "rainbow" : Number(slot.dataset.turn);
+        const turn = /^-?\d+$/.test(slot.dataset.turn) ? Number(slot.dataset.turn) : slot.dataset.turn;
         const rig = new MascotRig({ size: 58, move: "idle", turn });
         slot.appendChild(rig.el);
     });
-    view.querySelectorAll(".color-card").forEach((btn) => {
+    view.querySelectorAll(".color-card, .achievement").forEach((btn) => {
         btn.onclick = () => {
             Object.assign(colorPick, { kind: btn.dataset.kind, id: btn.dataset.id });
             renderColorShop().then(() => {
                 const again = view.querySelector(`.color-card[data-kind="${btn.dataset.kind}"][data-id="${btn.dataset.id}"]`);
                 again?.focus({ preventScroll: true });
+                if (btn.classList.contains("achievement")) window.scrollTo({ top: 0, behavior: "smooth" });
             });
             sfx.play("select");
         };
     });
     const put = (result) => {
-        applyColors(result.wearing);
+        applyColors(result.wearing, site);
         renderColorShop().then(() => mascotReact("bought"));
     };
     $("#color-wear") &&
         ($("#color-wear").onclick = async () => {
             try {
-                put(await api("POST", `/colors/${pickedKind}/${picked.id}/wear`));
+                put(await api("POST", `/colors/${pickedKind}/${picked.id}/wear${q}`));
                 sfx.play("success");
             } catch (err) {
                 errorDialog(err);
@@ -2261,10 +2339,10 @@ async function renderColorShop() {
         ($("#color-buy").onclick = async () => {
             const result = await secureAction({
                 confirmTitle: `Buy ${picked.label}?`,
-                confirmBody: `<p>${pickedKind === "mascot" ? `Market will be <b>${esc(picked.label)}</b>` : `Fbay's accent color will be <b>${esc(picked.label)}</b>`} for <b>${pogs(picked.price)}</b>. You keep it for good and can switch back any time.</p>`,
+                confirmBody: `<p>${pickedKind === "mascot" ? `${formhire ? "Gigi" : "Market"} will be <b>${esc(picked.label)}</b>` : `${formhire ? "Formhire" : "Fbay"}'s accent color will be <b>${esc(picked.label)}</b>`} for <b>${pogs(picked.price)}</b>. You keep it for good, at both Fbay and Formhire, and can switch back any time.</p>`,
                 pinText: `Enter your Formbar PIN to pay ${pogs(picked.price)}.`,
                 waitTitle: "Buying...",
-                run: (pin) => api("POST", `/colors/${pickedKind}/${picked.id}/buy`, { pin }),
+                run: (pin) => api("POST", `/colors/${pickedKind}/${picked.id}/buy${q}`, { pin }),
                 doneTitle: "It's yours!",
                 doneText: `${esc(picked.label)} is on now.`,
             });
@@ -3003,7 +3081,9 @@ async function render() {
         else if (parts[0] === "settings") await renderSettings();
         else if (parts[0] === "colors") await renderColorShop();
         else if (parts[0] === "admin") await renderAdmin(parts[1], params);
-        else if (parts[0] === "formhire") await renderFormhire(parts.slice(1), params);
+        // Formhire's own Color Shop (the same page, with Formhire's colors on).
+    else if (parts[0] === "formhire" && parts[1] === "colors") await renderColorShop();
+    else if (parts[0] === "formhire") await renderFormhire(parts.slice(1), params);
         else errorScreen(Object.assign(new Error("There's no page at this address."), { status: 404 }));
     } catch (err) {
         if (err.status === 401) {
@@ -3833,8 +3913,8 @@ const LOADING_TIPS = [
 
 /** Music for each page (see sfx.js). Pages not listed play the "other" track. */
 // Formhire's pages and their tracks: a service and its form, orders, and the rest (home, browse).
-const FORMHIRE_MUSIC = { gig: "formhireService", new: "formhireService", orders: "formhireOrders", order: "formhireOrders", requests: "formhireService", request: "formhireService" };
-const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating" };
+const FORMHIRE_MUSIC = { colors: "myFbay", gig: "formhireService", new: "formhireService", orders: "formhireOrders", order: "formhireOrders", requests: "formhireService", request: "formhireService" };
+const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating", my: "myFbay", colors: "myFbay" };
 
 /**
  * Which music track belongs to the current screen.
@@ -3963,6 +4043,8 @@ async function boot() {
     loader.total = 100;
     loader.start();
     sfx.attachGlobalSounds();
+    // Opening Formhire, its loading screen plays Formhire's jingle.
+    if (location.hash.startsWith("#/formhire")) sfx.loadingStart("formhireJingle");
     // Browsers only allow audio after the first click or key press; music starts then.
     const unlockAudio = () => sfx.unlock();
     document.addEventListener("pointerdown", unlockAudio, { once: true, capture: true });

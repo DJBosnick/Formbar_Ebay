@@ -19,7 +19,7 @@ async function setup() {
         market.rememberUser(u.id, u.displayName);
         users[u.id] = { id: u.id, displayName: u.displayName, auth: `demo-${u.id}` };
     }
-    return { formbar, shop, users };
+    return { formbar, shop, users, market };
 }
 
 const pogs = (formbar, id) => formbar.db.prepare("SELECT digipogs FROM mock_users WHERE id = ?").get(id).digipogs;
@@ -68,6 +68,62 @@ test("Rainbow Market costs twice as much and keeps cycling", async () => {
     assert.equal(after.wearing.mascotTurn, "rainbow");
 });
 
+test("Fbay and Formhire are two shops: each has its own colors on, but a color is only bought once", async () => {
+    const { formbar, shop, users } = await setup();
+    // At Formhire the free colors are its own green.
+    const fh = shop.catalog(4, "formhire");
+    assert.equal(fh.site, "formhire");
+    assert.equal(fh.mascot.find((c) => c.id === "purple").label, "Formhire Green");
+    assert.equal(accentHue("purple", "formhire"), 145);
+    assert.equal(accentHue("purple"), PURPLE_HUE);
+    // Bought at Fbay: worn at Fbay only, and owned at Formhire too.
+    const start = pogs(formbar, 4);
+    await shop.buy(users[4], "accent", "blue", "1234");
+    assert.equal(shop.wearing(4).accent, "blue");
+    assert.equal(shop.wearing(4, "formhire").accent, "purple");
+    assert.equal(shop.catalog(4, "formhire").accent.find((c) => c.id === "blue").owned, true);
+    // Wearing it at Formhire costs nothing more, and Fbay keeps its own.
+    await shop.buy(users[4], "accent", "blue", "1234", "formhire");
+    assert.equal(pogs(formbar, 4), start - 100);
+    assert.equal(shop.wearing(4, "formhire").accent, "blue");
+    assert.equal(accentHue(shop.wearing(4, "formhire").accent, "formhire"), accentHue("blue"));
+    shop.wear(4, "accent", "purple");
+    assert.equal(shop.wearing(4).accent, "purple");
+    assert.equal(shop.wearing(4, "formhire").accent, "blue");
+    // Bought at Formhire: put on there only.
+    await shop.buy(users[4], "mascot", "red", "1234", "formhire");
+    assert.equal(shop.wearing(4, "formhire").mascot, "red");
+    assert.equal(shop.wearing(4).mascot, "purple");
+    assert.equal(shop.wear(4, "mascot", "red").wearing.mascot, "red");
+});
+test("Shadow (black) and Ghost (white) cost 30 digipogs each", async () => {
+    const { formbar, shop, users } = await setup();
+    const cat = shop.catalog(4);
+    assert.equal(cat.mascot.find((c) => c.id === "black").price, 30);
+    assert.equal(cat.mascot.find((c) => c.id === "white").price, 30);
+    const start = pogs(formbar, 4);
+    const after = await shop.buy(users[4], "mascot", "white", "1234");
+    assert.equal(pogs(formbar, 4), start - 30);
+    assert.equal(after.wearing.mascotTurn, "white");
+});
+test("people on the allColors list own every color, achievement ones too", async () => {
+    const { formbar, market } = await setup();
+    const shop = new ColorShop({ market, formbar, prices: { mascot: 50, accent: 100, allColors: [4] } });
+    const cat = shop.catalog(4);
+    assert.ok([...cat.mascot, ...cat.accent].every((c) => c.owned));
+    shop.wear(4, "mascot", "holo");
+    assert.equal(shop.wearing(4).mascotTurn, "holo");
+    assert.equal(shop.catalog(5).mascot.find((c) => c.id === "holo").owned, false);
+});
+
+test("a color is only kept when its payment goes through", async () => {
+    const { formbar, shop, users } = await setup();
+    formbar.transfer = async () => {
+        throw new Error("Formbar is down");
+    };
+    await assert.rejects(shop.buy(users[4], "mascot", "teal", "1234"), /Formbar is down/);
+    assert.equal(shop.owns(4, "mascot", "teal"), false);
+});
 test("you can't buy a color you can't afford", async () => {
     const { formbar, shop, users } = await setup();
     formbar.db.prepare("UPDATE mock_users SET digipogs = 20 WHERE id = 4").run();
@@ -98,4 +154,30 @@ test("the rainbow accent costs twice as much and keeps cycling every purple", as
     assert.match(svg, /style="fill: oklch\(from #7a2ee0/);
     assert.match(svg, /fill="#ff3d9a"/);
     assert.match(svg, /<style>[\s\S]*@keyframes/);
+});
+
+test("achievements unlock their colors for free, and those colors can't be bought", async () => {
+    const { shop, users, market } = await setup();
+    let magenta = shop.catalog(4).mascot.find((c) => c.id === "gold24k");
+    assert.equal(magenta.owned, false);
+    assert.equal(magenta.unlock.label, "First Purchase");
+    await assert.rejects(shop.buy(users[4], "mascot", "gold24k", "1234"), /can't be bought/);
+    assert.throws(() => shop.wear(4, "mascot", "gold24k"), /First Purchase achievement/);
+
+    const listing = await market.createListing(users[2], { type: "sale", itemId: 4, quantity: 1, price: 100, pin: "1234" });
+    await market.buyNow(users[4], listing.id, "1234");
+    magenta = shop.catalog(4).mascot.find((c) => c.id === "gold24k");
+    assert.equal(magenta.owned, true, "bought something, so it's unlocked");
+    shop.wear(4, "mascot", "gold24k");
+    assert.equal(shop.wearing(4).mascotTurn, "gold");
+    assert.equal(shop.catalog(2).accent.find((c) => c.id === "aurora").owned, true, "the seller made a first sale");
+
+    const list = shop.achievements.list(4);
+    assert.equal(list.find((a) => a.id === "first_buy").earned, true);
+    assert.deepEqual(
+        list.find((a) => a.id === "well_rated"),
+        { ...list.find((a) => a.id === "well_rated"), progress: 0, goal: 5, earned: false }
+    );
+    const notes = market.db.prepare("SELECT text FROM notifications WHERE user_id = 4 AND type = 'achievement'").all();
+    assert.equal(notes.length, 1, "told once");
 });

@@ -1,6 +1,6 @@
 // Sell an item in three steps: pick it from your inventory, pick how to sell it, then the details.
 // The steps slide sideways (back slides the other way) and the step bar fills in.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { mascotReact } from "../../../public/js/mascot.js";
 import { api } from "../lib/api.js";
@@ -116,6 +116,57 @@ function PickType({ item, onPick }) {
     );
 }
 
+/** What this item (or, failing that, its category) recently sold for, from /price-check. */
+function PriceCheck({ item, category, onUse }) {
+    const [check, setCheck] = useState(null);
+    useEffect(() => {
+        let live = true;
+        api("GET", `/price-check?itemId=${encodeURIComponent(item.id)}&category=${encodeURIComponent(category)}`)
+            .then((c) => live && setCheck(c))
+            .catch(() => {});
+        return () => {
+            live = false;
+        };
+    }, [item.id, category]);
+    if (!check) return null;
+    const range = (c) =>
+        c.low === c.high ? (
+            <>{pogs(c.typical)} each</>
+        ) : (
+            <>
+                {pogs(c.low)} to {pogs(c.high)} each, usually about <b>{pogs(c.typical)}</b>
+            </>
+        );
+    const times = (n) => (n === 1 ? "once" : `${n} times`);
+    const pick = check.item || check.category;
+    return (
+        <div className="full price-check" aria-live="polite">
+            <Icon name="tag" size={22} />
+            <div>
+                <b className="price-check-title">Price check</b>
+                <p>
+                    {check.item ? (
+                        <>
+                            <b>{item.name}</b> sold {times(check.item.count)} in the last {check.days} days for {range(check.item)}.
+                        </>
+                    ) : check.category ? (
+                        <>
+                            No {item.name} sold in the last {check.days} days. Other {CATEGORY_LABELS[category] || "items"} sold {times(check.category.count)} for {range(check.category)}.
+                        </>
+                    ) : (
+                        <>Nothing like this sold in the last {check.days} days, so there's no price to compare yet.</>
+                    )}
+                </p>
+            </div>
+            {pick && onUse && (
+                <button type="button" className="btn small" onClick={() => onUse(pick.typical)}>
+                    Use {fmt(pick.typical)}
+                </button>
+            )}
+        </div>
+    );
+}
+
 function Details({ item, type, form, setForm }) {
     const { config } = useApp();
     const f = form;
@@ -179,6 +230,7 @@ function Details({ item, type, form, setForm }) {
                     </label>
                 </>
             )}
+            {type !== "trade" && <PriceCheck item={item} category={f.category || Object.keys(CATEGORY_LABELS)[0]} onUse={type === "sale" ? (price) => setForm({ ...f, price }) : null} />}
             {type === "trade" && (
                 <label className="full">
                     What do you want in trade?

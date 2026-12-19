@@ -1,40 +1,76 @@
-// Fbay's mascot, put together from her own pictures in public/img/mascot-rig: her blank body (with
-// her bow), her two feet, and the eyes and mouths cut from her face sheet (public/img/mascot-faces.png).
+// The mascots, each put together from its own pictures: a blank body, two feet, and the eyes and
+// mouths cut from a face sheet. Market (Fbay's purple bag with the bow, public/img/mascot-rig) is
+// the mascot on Fbay; on Formhire, Gigi, Formhire's green bag (public/img/formhire-rig), takes her place.
 // Every piece is used exactly as drawn: they're only ever moved and turned, never stretched or
-// squashed, and the whole mascot is only ever scaled evenly. She moves with CSS animations
-// (fbay.css, "Mascot rig") and changes faces from here by swapping her eyes and mouth.
-// She makes the eShop character's sounds but never shows text: no speech bubbles, ever.
+// squashed, and a whole mascot is only ever scaled evenly. They move with CSS animations
+// (fbay.css, "Mascot rig") and change faces from here by swapping eyes and mouths.
+// They make the eShop character's sounds but never show text: no speech bubbles, ever.
 //
-// Her color comes from the Color Shop (colors.js): her pictures are hue shifted, never redrawn.
+// Their color comes from the Color Shop (colors.js): the pictures are hue shifted, never redrawn.
+// Gigi wears his own green until a color is bought.
 //
 // Moves: idle, squish, walk, hop, cheer, bow, wave, sad, dizzy, sleep.
 
 import { play } from "./sfx.js";
 import { getSettings } from "./settings.js";
-import { hueShifted, currentColors } from "./colors.js";
-
-const PARTS = "/img/mascot-rig";
+import { EFFECTS, effectFrame, hueShifted, currentColors } from "./colors.js";
 
 /**
- * Her eyes and mouths, and where each sits on her body (in picture pixels from the body's top-left
- * corner). The open eyes and the "w" mouth sit exactly where they are in her original picture; the
- * others are centred on the same spots.
+ * Each mascot's pictures and where each one sits, in picture pixels: the whole picture's size, the
+ * body's spot and size, each foot's spot, the shadow (left, top, width), and every eye and mouth
+ * picture's spot on the body (eyes are one picture for both, or one each). Faces say which eyes and
+ * which mouth to show.
  */
-const EYES = { open: [18, 39], closed: [16, 35], x: [21, 35] };
-const MOUTHS = { w: [5, 60], o: [14, 58], smile: [12, 64] };
-
-/** Her faces: which eyes and which mouth. */
-const FACES = {
-    happy: ["open", "w"],
-    content: ["closed", "smile"],
-    bowing: ["closed", "w"],
-    surprised: ["open", "o"],
-    sleepy: ["closed", "o"],
-    dizzy: ["x", "o"],
+const CHARACTERS = {
+    market: {
+        dir: "/img/mascot-rig",
+        size: [91, 120],
+        body: [8, 1, 83, 87],
+        feet: { l: [22, 92], r: [59, 92] },
+        shadow: [18, 112, 70],
+        // Her open eyes and "w" mouth sit exactly where they are in her original picture; the
+        // others are centred on the same spots.
+        eyes: { open: [["eyes-open", 18, 39]], closed: [["eyes-closed", 16, 35]], x: [["eyes-x", 21, 35]] },
+        mouths: { w: [["mouth-w", 5, 60]], o: [["mouth-o", 14, 58]], smile: [["mouth-smile", 12, 64]] },
+        faces: {
+            happy: ["open", "w"],
+            content: ["closed", "smile"],
+            bowing: ["closed", "w"],
+            surprised: ["open", "o"],
+            sleepy: ["closed", "o"],
+            sad: ["open", "o"],
+            dizzy: ["x", "o"],
+            ko: ["x", "o"],
+        },
+    },
+    hire: {
+        dir: "/img/formhire-rig",
+        size: [76, 119],
+        body: [0, 0, 76, 86],
+        feet: { l: [6, 92], r: [40, 94] },
+        shadow: [6, 111, 64],
+        // Each pair of eyes keeps the spacing it was drawn with.
+        eyes: {
+            open: [["eyes-open-l", 12, 37], ["eyes-open-r", 47, 40]],
+            closed: [["eyes-closed-l", 8, 37], ["eyes-closed-r", 46, 38]],
+            x: [["eyes-x-l", 8, 24], ["eyes-x-r", 43, 25]],
+        },
+        mouths: { smile: [["mouth-smile", 25, 59]], o: [["mouth-o", 26, 57]], frown: [["mouth-frown", 27, 59]], squiggle: [["mouth-squiggle", 22, 60]] },
+        faces: {
+            happy: ["open", "smile"],
+            content: ["closed", "smile"],
+            bowing: ["closed", "smile"],
+            surprised: ["open", "o"],
+            sleepy: ["closed", "o"],
+            sad: ["open", "frown"],
+            dizzy: ["x", "squiggle"],
+            ko: ["x", "o"],
+        },
+    },
 };
 
 /** The face each move wears. */
-const MOVE_FACES = { idle: "happy", squish: "content", walk: "happy", hop: "happy", cheer: "content", bow: "bowing", wave: "happy", sad: "surprised", dizzy: "dizzy", sleep: "sleepy" };
+const MOVE_FACES = { idle: "happy", squish: "content", walk: "happy", hop: "happy", cheer: "content", bow: "bowing", wave: "happy", sad: "sad", dizzy: "dizzy", sleep: "sleepy" };
 
 /** The eShop character sound for each move. */
 const MOVE_SOUNDS = { squish: "charaMotion0", wave: "charaMotion1", cheer: "charaMotion2", bow: "charaMotion3", hop: "charaMotion4", dizzy: "charaMotion6", sad: "charaMotion8" };
@@ -56,57 +92,99 @@ function say(name) {
 /** Moves that play once and then settle back to idle (in ms). */
 const ONE_SHOT = { squish: 1500, hop: 750, bow: 1100, wave: 1200 };
 
-/** The whole picture is 91 x 120 pixels: the body on top, the feet below, each placed where it was drawn. */
-const RIG_WIDTH = 91;
+/** How far Market's purple (hue about 270) is from Formhire's green bag (about 142), in degrees. */
+const HIRE_TURN = 128;
 
-const img = (cls, file, [x, y], data = "") => `<img class="${cls}" src="${PARTS}/${file}.png" data-part="${PARTS}/${file}.png" alt="" draggable="false" style="left:${x}px;top:${y}px"${data}>`;
+/** Sizes are given as Market's width: both mascots are drawn at the same scale, so they're scaled alike. */
+const SIZE_WIDTH = 91;
 
-const RIG_HTML = `<span class="m-stage" aria-hidden="true">
-    <i class="m-shadow"></i>
-    ${img("m-part m-foot m-foot-l", "foot-l", [22, 92])}
-    ${img("m-part m-foot m-foot-r", "foot-r", [59, 92])}
-    <span class="m-part m-body" style="left:8px;top:1px">
-        ${img("m-bag", "body-blank", [0, 0])}
-        ${Object.entries(EYES).map(([k, at]) => img("m-eyes", `eyes-${k}`, at, ` data-eyes="${k}"`)).join("")}
-        ${Object.entries(MOUTHS).map(([k, at]) => img("m-mouth", `mouth-${k}`, at, ` data-mouth="${k}"`)).join("")}
+const img = (dir, cls, file, x, y, data = "") => `<img class="${cls}" src="${dir}/${file}.png" data-part="${dir}/${file}.png" alt="" draggable="false" style="left:${x}px;top:${y}px"${data}>`;
+
+/** @param {typeof CHARACTERS.market} c */
+function rigHTML(c) {
+    const [bx, by, bw, bh] = c.body;
+    const [sx, sy, sw] = c.shadow;
+    const pieces = (kind, set) =>
+        Object.entries(set)
+            .map(([k, list]) => list.map(([file, x, y]) => img(c.dir, `m-${kind}`, file, x, y, ` data-${kind}="${k}"`)).join(""))
+            .join("");
+    return `<span class="m-stage" aria-hidden="true">
+    <i class="m-shadow" style="left:${sx}px;top:${sy}px;width:${sw}px"></i>
+    ${img(c.dir, "m-part m-foot m-foot-l", "foot-l", ...c.feet.l)}
+    ${img(c.dir, "m-part m-foot m-foot-r", "foot-r", ...c.feet.r)}
+    <span class="m-part m-body" style="left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px">
+        ${img(c.dir, "m-bag", "body-blank", 0, 0)}
+        ${pieces("eyes", c.eyes)}
+        ${pieces("mouth", c.mouths)}
     </span>
 </span>`;
+}
+
+/** @type {WeakMap<HTMLElement, MascotRig>} each mascot on the page, by its element */
+const rigs = new WeakMap();
 
 /**
- * One mascot on the page. Change what she's doing with move() and her face with face(); she says
+ * One mascot on the page. Change what it's doing with move() and its face with face(); it says
  * hello (sound and mouth only) with talk().
  */
 export class MascotRig {
     /**
-     * @param {{size?: number, move?: string, quiet?: boolean, className?: string}} [opts]
-     *   size: how wide, in screen pixels; she's scaled evenly to it.
+     * @param {{size?: number, move?: string, quiet?: boolean, className?: string, turn?: number|null}} [opts]
+     *   size: how wide Market would be, in screen pixels; the mascot is scaled evenly to it.
      */
     constructor({ size = 80, move = "idle", quiet = true, className = "", turn = null } = {}) {
         this.el = document.createElement("span");
         this.el.className = `mascot-rig ${className}`.trim();
-        this.el.innerHTML = RIG_HTML;
-        this.setTurn(turn);
-        this.setSize(size);
+        rigs.set(this.el, this);
         this.timers = new Set();
         this.alive = true;
+        this.setTurn(turn);
+        this.setSize(size);
         this.move(move, { quiet });
         this.scheduleBlink();
     }
 
-    /** @param {number} size - How wide, in screen pixels. */
+    /** @param {number} size - How wide Market would be, in screen pixels. */
     setSize(size) {
-        this.el.style.setProperty("--m-k", String(size / RIG_WIDTH));
+        this.el.style.setProperty("--m-k", String(size / SIZE_WIDTH));
     }
 
     /**
-     * Her color: how far her pictures' hues turn, in degrees. null follows the Color Shop color
-     * being worn (the shop's previews set their own).
+     * Market's color: how far her pictures' hues turn, in degrees. null follows the Color Shop
+     * color being worn (and shows Formhire's own mascot on Formhire); the shop's previews set their own.
      * @param {number|null} turn
      */
     setTurn(turn) {
-        if (turn === null || turn === undefined) delete this.el.dataset.turn;
+        this.turn = turn ?? null;
+        if (this.turn === null) delete this.el.dataset.turn;
         else this.el.dataset.turn = String(turn);
-        paintRig(this.el, turn ?? currentColors().mascotTurn);
+        this.refreshLook();
+    }
+
+    /**
+     * Show the right mascot for the site, in the Color Shop color being worn: Formhire's own on
+     * Formhire, otherwise Market.
+     */
+    refreshLook() {
+        const formhire = document.documentElement.dataset.site === "formhire";
+        this.setCharacter(formhire ? "hire" : "market");
+        const turn = this.turn ?? currentColors().mascotTurn;
+        // He's green and Market is purple, so he turns further to end up in the same color. The free
+        // color (Market's purple) is his own green.
+        if (formhire) paintRig(this.el, typeof turn === "number" && turn !== 0 ? turn + HIRE_TURN : turn);
+        else paintRig(this.el, turn);
+    }
+
+    /** @param {keyof CHARACTERS} name */
+    setCharacter(name) {
+        if (this.character === name) return;
+        this.character = name;
+        this.c = CHARACTERS[name];
+        this.el.dataset.char = name;
+        this.el.innerHTML = rigHTML(this.c);
+        this.el.style.setProperty("--m-w", `${this.c.size[0]}px`);
+        this.el.style.setProperty("--m-h", `${this.c.size[1]}px`);
+        if (this.currentFace) this.face(this.currentFace);
     }
 
     /** @param {() => void} fn @param {number} ms */
@@ -121,12 +199,12 @@ export class MascotRig {
 
     /**
      * Show one of her faces.
-     * @param {keyof FACES} name
+     * @param {string} name - happy, content, bowing, surprised, sleepy, sad, dizzy or ko.
      */
     face(name) {
-        if (!FACES[name]) name = "happy";
+        if (!this.c.faces[name]) name = "happy";
         this.currentFace = name;
-        [this.el.dataset.eyes, this.el.dataset.mouth] = FACES[name];
+        [this.el.dataset.eyes, this.el.dataset.mouth] = this.c.faces[name];
     }
 
     /**
@@ -179,11 +257,12 @@ export class MascotRig {
         this.later(() => this.el.classList.remove("talking"), 700);
         const face = this.currentFace;
         // While bowing she keeps her "w" mouth; and an "o" mouth is already open.
-        if (FACES[face][1] === "o" || this.currentMove === "bow") return;
+        const mouth = this.c.faces[face][1];
+        if (mouth === "o" || this.currentMove === "bow") return;
         let n = 0;
         const flap = () => {
             if (this.currentFace !== face) return;
-            this.el.dataset.mouth = n % 2 ? FACES[face][1] : "o";
+            this.el.dataset.mouth = n % 2 ? mouth : "o";
             if (++n < 6) this.later(flap, 110 + Math.random() * 60);
             else this.face(face);
         };
@@ -202,13 +281,22 @@ export class MascotRig {
  * Show a mascot's pictures hue shifted by `turn` degrees (the originals at 0). "rainbow" keeps
  * cycling through every hue (see the rainbow loop below).
  * @param {HTMLElement} el - A .mascot-rig.
- * @param {number|"rainbow"} turn
+ * @param {number|"rainbow"|"black"|"white"} turn
  */
 function paintRig(el, turn) {
-    // On Formhire, Market (in her usual purple) is green with a blue bow.
-    if (turn === 0 && document.documentElement.dataset.site === "formhire" && !el.dataset.turn) turn = "formhire";
     el.dataset.painting = String(turn);
     if (turn === "rainbow") return startRainbow();
+    if (Object.hasOwn(EFFECTS, turn)) {
+        // Show the first frame right away (not her own color) while the rest are made.
+        el.querySelectorAll("img[data-part]").forEach((part) =>
+            effectFrame(part.dataset.part, turn, 0)
+                .then((url) => {
+                    if (el.dataset.painting === turn) part.src = url;
+                })
+                .catch(() => {})
+        );
+        return startEffect(turn);
+    }
     el.querySelectorAll("img[data-part]").forEach((part) => {
         hueShifted(part.dataset.part, turn)
             .then((url) => {
@@ -255,15 +343,47 @@ function startRainbow() {
     }, RAINBOW_MS);
 }
 
-// Switching between Fbay and Formhire repaints her too.
-window.addEventListener("fbay:site", () => {
-    document.querySelectorAll(".mascot-rig:not([data-turn])").forEach((el) => paintRig(el, currentColors().mascotTurn));
-});
+/* Aurora and Holo: like the rainbow, one loop per effect for every mascot wearing it, stepping
+   through frames that are made once and reused (public/js/colors.js EFFECTS). */
+/** @type {Map<string, {timer: number, at: number, idle: number, ready: Map<string, string>}>} */
+const effectLoops = new Map();
 
-// When the worn color changes, every mascot that follows it changes too.
-window.addEventListener("fbay:colors", (e) => {
-    document.querySelectorAll(".mascot-rig:not([data-turn])").forEach((el) => paintRig(el, e.detail.mascotTurn));
-});
+/** @param {string} effect */
+function startEffect(effect) {
+    const loop = effectLoops.get(effect) || { timer: 0, at: 0, idle: 0, ready: new Map() };
+    effectLoops.set(effect, loop);
+    if (loop.timer) return;
+    const { frames, ms } = EFFECTS[effect];
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    loop.timer = setInterval(() => {
+        const rigs = document.querySelectorAll(`.mascot-rig[data-painting="${effect}"]`);
+        if (!rigs.length && ++loop.idle > 30) {
+            loop.idle = 0;
+            clearInterval(loop.timer);
+            loop.timer = 0;
+            return;
+        }
+        if (rigs.length) loop.idle = 0;
+        if (!still) loop.at = (loop.at + 1) % frames;
+        rigs.forEach((el) =>
+            el.querySelectorAll("img[data-part]").forEach((part) => {
+                const key = `${part.dataset.part}|${loop.at}`;
+                const url = loop.ready.get(key);
+                if (url) part.src = url;
+                else if (!loop.ready.has(key)) {
+                    loop.ready.set(key, "");
+                    effectFrame(part.dataset.part, effect, loop.at).then((u) => loop.ready.set(key, u), () => loop.ready.delete(key));
+                }
+            })
+        );
+    }, ms);
+}
+
+// Switching between Fbay and Formhire swaps the mascot, and when the worn color changes, every
+// Market that follows it changes too.
+const refresh = (selector) => () => document.querySelectorAll(selector).forEach((el) => rigs.get(el)?.refreshLook());
+window.addEventListener("fbay:site", refresh(".mascot-rig"));
+window.addEventListener("fbay:colors", refresh(".mascot-rig:not([data-turn])"));
 
 /**
  * The HTML for a mascot to drop into a page's markup; it comes to life on its own (see below).
@@ -479,7 +599,7 @@ function land(speed) {
     b.rig.el.style.rotate = "";
     if (speed > 900) {
         say(CRASH_SOUND);
-        b.rig.move("squish", { quiet: true });
+        b.rig.move("squish", { quiet: true, face: "ko" });
         b.rig.later(() => b.rig.currentMove !== "dizzy" && b.rig.move("dizzy", { quiet: true }), 1500);
         b.rig.later(() => b.rig.currentMove === "dizzy" && b.rig.move("idle", { quiet: true }), 3300);
     } else {

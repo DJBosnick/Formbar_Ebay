@@ -14,8 +14,6 @@ const { recolorCss, PURPLE_HUE } = require("./lib/accent");
 const { Formhire } = require("./lib/formhire");
 const { Moderation } = require("./lib/moderation");
 
-/** The OKLCH hue Fbay's purples turn to on Formhire: green (the Color Shop's green accent). */
-const FORMHIRE_HUE = 145;
 const fs = require("node:fs");
 const { createApiRouter } = require("./lib/routes");
 const appConfig = require("./config");
@@ -163,10 +161,12 @@ async function main() {
     const recolored = new Map();
     app.get([/\.css$/, "/img/fbay-logo.svg"], (req, res, next) => {
         res.set({ "Cache-Control": "no-cache", Vary: "Cookie" });
-        // Formhire (the services side, see lib/formhire.js) is green for everyone: its pages
-        // load the stylesheets with ?site=formhire.
+        // Formhire (the services side, see lib/formhire.js) is green unless the person put on another
+        // accent color in its Color Shop: its pages load the stylesheets with ?site=formhire.
         const formhireSheet = req.query.site === "formhire" && req.path.endsWith(".css");
-        const hue = formhireSheet ? FORMHIRE_HUE : accentHue(colorShop.wearing(req.session?.user?.id).accent);
+        // Formhire has its own Color Shop, so its sheets come in the accent worn there.
+        const site = formhireSheet ? "formhire" : "fbay";
+        const hue = accentHue(colorShop.wearing(req.session?.user?.id, site).accent, site);
         if (hue === PURPLE_HUE) return next();
         const file = path.join(publicDir, path.normalize(decodeURIComponent(req.path)));
         if (!file.startsWith(publicDir + path.sep)) return next();

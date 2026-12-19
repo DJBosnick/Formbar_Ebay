@@ -11,7 +11,7 @@ import { pogs } from "../lib/format.js";
 import { applyColors } from "../../../public/js/colors.js";
 import { mascotReact } from "../../../public/js/mascot.js";
 import { errorDialog } from "../ui/dialogs.jsx";
-import { Spinner } from "../ui/bits.jsx";
+import { Icon, Spinner } from "../ui/bits.jsx";
 import { stagger } from "../ui/listing.jsx";
 import { Mascot } from "../ui/mascot.jsx";
 import { PageHead } from "../shell/Shell.jsx";
@@ -45,14 +45,61 @@ function ColorCard({ kind, c, picked, wearing, onPick }) {
                 </span>
             )}
             <span className="color-card-name">{c.label}</span>
-            {wearing ? <span className="color-tag wearing">Wearing</span> : c.owned ? <span className="color-tag owned">Owned</span> : <span className="color-tag">{pogs(c.price)}</span>}
+            {wearing ? (
+                <span className="color-tag wearing">Wearing</span>
+            ) : c.owned ? (
+                <span className="color-tag owned">Owned</span>
+            ) : c.unlock ? (
+                <span className="color-tag locked">
+                    <Icon name="lock" size={13} /> Achievement
+                </span>
+            ) : (
+                <span className="color-tag">{pogs(c.price)}</span>
+            )}
         </motion.button>
+    );
+}
+
+/** Each achievement with progress, and a swatch of the color it unlocks. Clicking one shows that color. */
+function AchievementList({ list, shop, onPick }) {
+    return (
+        <div>
+            <div className="section-title">Achievements</div>
+            <motion.div className="achievement-list" variants={stagger(0.05, 0.1)} initial="hidden" animate="show">
+                {list.map((a) => {
+                    const c = shop[a.reward.kind].find((x) => x.id === a.reward.color);
+                    return (
+                        <motion.button key={a.id} type="button" variants={cardIn} className={`panel achievement${a.earned ? " earned" : ""}`} data-sfx="select" onClick={() => onPick(a.reward)}>
+                            <span className="achievement-badge">
+                                <Icon name={a.earned ? "star" : "starOutline"} size={26} />
+                            </span>
+                            <span className="achievement-body">
+                                <b>{a.label}</b>
+                                <span className="muted">{a.text}</span>
+                                <span className="achievement-bar" role="progressbar" aria-valuemin={0} aria-valuemax={a.goal} aria-valuenow={a.progress}>
+                                    <i style={{ width: `${Math.round((a.progress / a.goal) * 100)}%` }} />
+                                </span>
+                                <small className="muted">{a.earned ? "Earned" : `${a.progress} of ${a.goal}`}</small>
+                            </span>
+                            <span className="achievement-reward" title={`Unlocks ${c?.label || ""}`}>
+                                <i style={{ background: c?.swatch || "#888" }} />
+                                <small>
+                                    {c?.label}
+                                    {a.reward.kind === "accent" ? " accent" : ""}
+                                </small>
+                            </span>
+                        </motion.button>
+                    );
+                })}
+            </motion.div>
+        </div>
     );
 }
 
 export default function Colors() {
     const { user, refreshMe } = useApp();
     const { data: shop, error, reload } = useLoad(() => api("GET", "/colors"), [user?.id]);
+    const { data: earned } = useLoad(() => (user ? api("GET", "/achievements") : Promise.resolve(null)), [user?.id]);
     const [pick, setPick] = useState(null);
     if (error) return <ErrorScreen error={error} />;
     if (!shop) {
@@ -121,7 +168,7 @@ export default function Colors() {
                             <div className="row">
                                 {!user ? (
                                     <a className="btn primary" href={`#/login?next=${encodeURIComponent("#/colors")}`}>
-                                        Sign in to buy colors
+                                        {picked.unlock ? "Sign in to earn this color" : "Sign in to buy colors"}
                                     </a>
                                 ) : isWearing(kind, picked.id) ? (
                                     <button className="btn" disabled>
@@ -131,16 +178,25 @@ export default function Colors() {
                                     <button className="btn primary" onClick={wear}>
                                         Wear {picked.label}
                                     </button>
+                                ) : picked.unlock ? (
+                                    <button className="btn" disabled>
+                                        <Icon name="lock" size={16} /> Not for sale
+                                    </button>
                                 ) : (
                                     <button className="btn primary" onClick={buy}>
                                         Buy for {pogs(picked.price)}
                                     </button>
                                 )}
                             </div>
+                            {picked.unlock && !picked.owned && (
+                                <p className="color-unlock-note">
+                                    <Icon name="star" size={16} /> Unlocked by the <b>{picked.unlock.label}</b> achievement: {picked.unlock.text}
+                                </p>
+                            )}
                             {user && (
                                 <p className="muted color-stage-note">
                                     Colors you buy are yours to keep, and switching between them is free.
-                                    {picked.price && !picked.owned ? " Digipogs go to the Fbay pool." : ""}
+                                    {picked.price && !picked.owned && !picked.unlock ? " Digipogs go to the Fbay pool." : ""}
                                 </p>
                             )}
                         </div>
@@ -158,6 +214,7 @@ export default function Colors() {
                             </motion.div>
                         </div>
                     ))}
+                    {earned && <AchievementList list={earned.achievements} shop={shop} onPick={(r) => (setPick({ kind: r.kind, id: r.color }), window.scrollTo({ top: 0, behavior: "smooth" }))} />}
                 </div>
             </main>
         </>
