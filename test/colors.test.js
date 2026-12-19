@@ -95,6 +95,7 @@ test("achievements that unlock a color point back to it, and those colors can't 
         assert.equal(c.unlock.id, id);
     }
     assert.ok(Object.keys(ACHIEVEMENTS).length >= 13);
+    assert.ok(Object.values(ACHIEVEMENTS).every((a) => a.reward), "every achievement unlocks a color");
 });
 
 test("Diamond is a legendary color for 2000 digipogs", async () => {
@@ -261,7 +262,7 @@ test("achievements unlock their colors for free, and those colors can't be bough
     assert.equal(list.find((a) => a.id === "first_buy").earned, true);
     assert.deepEqual(
         list.find((a) => a.id === "well_rated"),
-        { ...list.find((a) => a.id === "well_rated"), progress: 0, goal: 5, earned: false }
+        { ...list.find((a) => a.id === "well_rated"), progress: 0, goal: 15, earned: false }
     );
     const notes = market.db.prepare("SELECT text FROM notifications WHERE user_id = 4 AND type = 'achievement'").all();
     assert.equal(notes.length, 1, "told once");
