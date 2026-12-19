@@ -340,6 +340,69 @@ export const EFFECTS = {
                 return [(195 + facet * 25) / 360, 0.62 - shine * 0.45, Math.min(0.97, shade + shine * 0.35)];
             }),
     },
+    // Thunderstorm (Going, Going, Gone): dark storm clouds rolling past, lit up by a lightning
+    // flash now and then, with rain streaking down.
+    storm: {
+        frames: 32,
+        ms: 90,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const t = i / n;
+                // Two quick flashes near the start of the loop, then a long dark wait.
+                const flash = i === 2 || i === 4 ? 1 : i === 3 ? 0.4 : 0;
+                // Rain: thin slanted streaks falling one picture-height per loop.
+                const ry = (((y / ht - t * 2) % 1) + 1) % 1;
+                if (noise(Math.floor((x + y * 0.3) / 2), Math.floor(ry * 18)) > 0.985) return [210 / 360, 0.35, 0.62 + flash * 0.3];
+                const cloud = 0.5 + 0.5 * Math.sin((x / w) * 5 + t * Math.PI * 2 + Math.sin((y / ht) * 4) * 1.5);
+                const ll = 0.14 + l * 0.22 + cloud * 0.08;
+                return [(222 - flash * 170) / 360, 0.25 + flash * 0.6, Math.min(0.82, ll + flash * 0.45)];
+            }),
+    },
+    // Pearl (Five Stars): soft white with a gentle pink, blue and green shimmer drifting over it.
+    pearl: {
+        frames: 24,
+        ms: 110,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const shimmer = (x / w) * 0.5 + (y / ht) * 0.35 + i / n;
+                // Kept a little below white, so her white face still stands out.
+                const ll = Math.min(0.8, Math.max(0.5, (l - 0.5) * 0.9 + 0.7));
+                return [shimmer, 0.45, ll];
+            }),
+    },
+    // Copper (Big Spender): a polished copper coin, with a bright glint sweeping across now and then.
+    copper: {
+        frames: 30,
+        ms: 70,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const at = (i / n) * 2 - 0.3;
+                const glint = Math.max(0, 1 - Math.abs((x / w + y / ht) / 2 - at) / 0.12);
+                // Her bow goes a deep teal, like copper's green patina.
+                const bow = s > 0.25 && h * 360 >= 283 && h * 360 < 340;
+                if (bow) return [172 / 360, 0.55, l * 0.6 + glint * 0.25];
+                const ll = Math.min(0.8, Math.max(0.1, (l - 0.5) * 1.6 + 0.4));
+                return [(16 + ll * 14) / 360, 0.75 - ll * 0.15, Math.min(0.92, ll + glint * 0.38)];
+            }),
+    },
+    // Radioactive (Gig Master): glowing toxic green that pulses, with bright bubbles rising up.
+    toxic: {
+        frames: 24,
+        ms: 90,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const t = i / n;
+                const by = (((y / ht + t) % 1) + 1) % 1;
+                if (noise(Math.floor(x / 4), Math.floor(by * 22)) > 0.975) return [80 / 360, 1, 0.82];
+                const pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 2);
+                // Brighter towards the bottom, like it's glowing up from inside.
+                return [(105 - (y / ht) * 25) / 360, 1, Math.min(0.72, 0.2 + l * 0.3 + (y / ht) * 0.12 + pulse * 0.08)];
+            }),
+    },
     // Holographic foil: soft rainbow bands sliding across her at an angle, a bit pearly.
     holo: {
         frames: 18,
@@ -441,7 +504,7 @@ function shiftPixels(px, turn) {
 /** @typedef {{mascot: string, accent: string, mascotTurn: number|"rainbow"|"black"|"white"}} Wearing */
 
 /** Mascot colors that aren't hue turns. */
-const NAMED_TURNS = ["rainbow", "black", "white", "gold", "aurora", "holo", "lava", "ocean", "galaxy", "ember", "frost", "sakura", "plasma", "diamond", "pastel", "neon", "sepia", "negative", "duotone", "silver"];
+const NAMED_TURNS = ["rainbow", "black", "white", "gold", "aurora", "holo", "lava", "ocean", "galaxy", "ember", "frost", "sakura", "plasma", "diamond", "pastel", "neon", "sepia", "negative", "duotone", "silver", "storm", "pearl", "copper", "toxic"];
 
 /** @typedef {"fbay"|"formhire"} Site */
 
