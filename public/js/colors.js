@@ -359,17 +359,26 @@ export const EFFECTS = {
                 return [(222 - flash * 170) / 360, 0.25 + flash * 0.6, Math.min(0.82, ll + flash * 0.45)];
             }),
     },
-    // Pearl (Five Stars): soft white with a gentle pink, blue and green shimmer drifting over it.
+    // Pearl (Five Stars): creamy white, like a real pearl. No rainbow: just a soft pink blush in
+    // the shadows and a slow lavender-blue sheen gliding across, with a bright highlight at the top.
     pearl: {
         frames: 24,
-        ms: 110,
+        ms: 120,
         paint: (i, n) => (px, w, ht) =>
             mapPixels(px, w, (h, s, l, x, y) => {
                 if (isFace(s, l)) return null;
-                const shimmer = (x / w) * 0.5 + (y / ht) * 0.35 + i / n;
+                const t = (i / n) * Math.PI * 2;
                 // Kept a little below white, so her white face still stands out.
-                const ll = Math.min(0.8, Math.max(0.5, (l - 0.5) * 0.9 + 0.7));
-                return [shimmer, 0.45, ll];
+                const ll = Math.min(0.83, Math.max(0.62, (l - 0.5) * 0.7 + 0.75));
+                // The sheen: a wide soft band, cool lavender, moving slowly side to side.
+                const sheen = Math.max(0, Math.cos((x / w - 0.5 - Math.sin(t) * 0.35) * Math.PI * 1.6));
+                // Shadows lean warm pink, the sheen cool lavender; never more than a tint.
+                const shade = Math.max(0, 0.75 - ll);
+                const hue = 345 - sheen * 80;
+                const sat = Math.min(0.3, 0.1 + shade * 1.2 + sheen * 0.12);
+                // A glossy highlight near the top-left.
+                const gloss = Math.max(0, 1 - Math.hypot(x / w - 0.35, y / ht - 0.2) / 0.18);
+                return [hue / 360, sat * (1 - gloss), Math.min(0.86, ll + sheen * 0.04 + gloss * 0.1)];
             }),
     },
     // Copper (Big Spender): a polished copper coin, with a bright glint sweeping across now and then.
@@ -403,14 +412,27 @@ export const EFFECTS = {
                 return [(105 - (y / ht) * 25) / 360, 1, Math.min(0.72, 0.2 + l * 0.3 + (y / ht) * 0.12 + pulse * 0.08)];
             }),
     },
-    // Holographic foil: soft rainbow bands sliding across her at an angle, a bit pearly.
+    // Holographic foil (Well Rated): bright silver foil, like a shiny trading card. Thin rainbow
+    // streaks catch the light only where a moving shine band passes, and tiny glints sparkle; the
+    // rest stays silver. (Rainbow, by contrast, turns her whole body one color at a time.)
     holo: {
-        frames: 18,
-        ms: 90,
+        frames: 24,
+        ms: 80,
         paint: (i, n) => (px, w, ht) =>
             mapPixels(px, w, (h, s, l, x, y) => {
                 if (isFace(s, l)) return null;
-                return [(x / w + y / ht) * 0.6 + i / n, 0.85, Math.min(0.8, 0.42 + l * 0.38)];
+                const t = i / n;
+                const ll = Math.min(0.8, Math.max(0.35, (l - 0.5) * 1.4 + 0.6));
+                // The shine band sweeps diagonally across in the first part of the loop.
+                const d = (x / w + y / ht) / 2 - (t * 1.6 - 0.3);
+                const band = Math.max(0, 1 - Math.abs(d) / 0.22);
+                if (noise(x, y) > 0.985 && Math.sin((t * 6 + noise(y, x)) * Math.PI * 2) > 0.7) return [0, 0, 0.97];
+                if (band > 0) {
+                    // Inside the band: fine stripes cycling through the spectrum, strongest in its middle.
+                    const stripe = ((x - y) / 6 + t * 8) / 6;
+                    return [stripe, 0.85 * band, Math.min(0.85, ll + band * 0.08)];
+                }
+                return [215 / 360, 0.08, ll];
             }),
     },
 };
