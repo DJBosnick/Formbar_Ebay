@@ -18,6 +18,8 @@
                 document.documentElement.dataset.site = "formhire";
                 document.getElementById("css-fbay").media = "not all";
                 document.getElementById("css-formhire-base").media = "all";
+                // Formhire's tab shows Gigi instead of Market.
+                document.querySelector('link[rel="icon"]').href = "/img/gigi-icon.png";
             }
             // Apply the saved theme before the page draws, so dark mode never flashes white.
             try {

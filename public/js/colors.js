@@ -253,6 +253,93 @@ export const EFFECTS = {
                 return [(175 + wave * 45) / 360, Math.max(0.75, s), Math.min(0.85, l + Math.max(0, wave) * 0.08)];
             }),
     },
+    // Ember: charcoal with glowing cracks that flicker, and sparks drifting up.
+    ember: {
+        frames: 20,
+        ms: 90,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const t = i / n;
+                // Sparks rise up through her, wrapping round at the top.
+                const sy = (((y / ht + t) % 1) + 1) % 1;
+                if (noise(x, Math.floor(sy * 40)) > 0.992) return [40 / 360, 1, 0.7];
+                const crack = noise(Math.floor(x / 3), Math.floor(y / 3));
+                const flicker = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 + crack * 30);
+                if (crack > 0.9) return [(10 + flicker * 25) / 360, 1, 0.4 + flicker * 0.2];
+                // The rest glows faintly from inside, brighter low down like a coal.
+                return [(8 + (y / ht) * 10) / 360, 0.7, 0.1 + l * 0.18 + (y / ht) * 0.08 + flicker * 0.03];
+            }),
+    },
+    // Frost: icy pale blue with sparkles that glint in and out.
+    frost: {
+        frames: 18,
+        ms: 110,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const spark = noise(x, y);
+                if (spark > 0.96) {
+                    const glint = Math.max(0, Math.sin((i / n) * Math.PI * 2 + spark * 500));
+                    if (glint > 0.4) return [0, 0, 0.8 + glint * 0.2];
+                }
+                const ll = Math.min(0.88, Math.max(0.3, (l - 0.5) * 1.5 + 0.6));
+                return [(198 + (y / ht) * 14) / 360, 0.8, ll];
+            }),
+    },
+    // Sakura: soft pink, with white petals drifting down through her.
+    sakura: {
+        frames: 24,
+        ms: 100,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const t = i / n;
+                // Petals are little clumps that fall one picture-height per loop, swaying a bit.
+                const fy = (((y / ht - t) % 1) + 1) % 1;
+                const sway = Math.round(Math.sin(t * Math.PI * 2 + fy * 6) * 2);
+                if (noise(Math.floor((x + sway) / 3), Math.floor(fy * 30)) > 0.975) return [340 / 360, 0.6, 0.93];
+                return [335 / 360, 0.75, Math.min(0.85, 0.5 + l * 0.32)];
+            }),
+    },
+    // Plasma: electric cyan, violet and magenta churning through her.
+    plasma: {
+        frames: 24,
+        ms: 80,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const t = (i / n) * Math.PI * 2;
+                const v = (Math.sin((x / w) * 6 + t) + Math.sin((y / ht) * 5 - t) + Math.sin(((x / w + y / ht) * 4) + t)) / 3;
+                return [(275 + v * 85) / 360, 1, Math.min(0.75, 0.35 + l * 0.3 + Math.abs(v) * 0.12)];
+            }),
+    },
+    // Diamond: cut facets of icy white and pale blue, with rainbow sparkles flashing across them and
+    // a bright shine sweeping over now and then.
+    diamond: {
+        frames: 32,
+        ms: 75,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const t = i / n;
+                // Facets: a diamond lattice, each cell its own steady shade.
+                const a = Math.floor((x + y) / 12);
+                const b = Math.floor((x - y + 200) / 12);
+                const facet = noise(a, b);
+                // Kept below white, so the face still stands out.
+                const shade = Math.min(0.84, Math.max(0.36, 0.42 + facet * 0.4 + (l - 0.5) * 0.5));
+                // Fire: each facet catches the light in a rainbow color at its own moment.
+                const fire = Math.max(0, Math.sin((t + facet) * Math.PI * 2));
+                if (fire > 0.985) return [facet * 3 + t, 0.85, 0.72];
+                // The shine: a diagonal band crossing in the first part of the loop.
+                const d = Math.abs((x / w + y / ht) / 2 - (t * 2.2 - 0.4));
+                const shine = Math.max(0, 1 - d / 0.08);
+                const sparkle = noise(x, y) > 0.985 && Math.sin((t * 4 + noise(y, x)) * Math.PI * 2) > 0.6;
+                if (sparkle) return [0, 0, 1];
+                return [(195 + facet * 25) / 360, 0.62 - shine * 0.45, Math.min(0.97, shade + shine * 0.35)];
+            }),
+    },
     // Holographic foil: soft rainbow bands sliding across her at an angle, a bit pearly.
     holo: {
         frames: 18,
@@ -264,6 +351,47 @@ export const EFFECTS = {
             }),
     },
 };
+
+/** The whole mascot pictures used on profiles. */
+const SHOWCASE_SRC = { market: "/img/mascot", gigi: "/img/gigi-icon.png" };
+let showcaseTimer = 0;
+
+/**
+ * Paint the profile showcase's pictures ([data-showcase] with data-turn) in their colors, and keep
+ * the animated ones moving while they're on the page.
+ * @param {ParentNode} root
+ */
+export function paintShowcase(root) {
+    const imgs = [...root.querySelectorAll("img[data-showcase]")];
+    const turnOf = (img) => (NAMED_TURNS.includes(img.dataset.turn) ? img.dataset.turn : Number(img.dataset.turn) || 0);
+    for (const img of imgs) {
+        const turn = turnOf(img);
+        hueShifted(SHOWCASE_SRC[img.dataset.showcase], turn === "rainbow" ? 0 : turn)
+            .then((url) => (img.src = url))
+            .catch(() => (img.src = SHOWCASE_SRC[img.dataset.showcase]));
+    }
+    clearInterval(showcaseTimer);
+    const moving = imgs.filter((img) => Object.hasOwn(EFFECTS, turnOf(img)) || turnOf(img) === "rainbow");
+    if (!moving.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let tick = 0;
+    showcaseTimer = setInterval(() => {
+        if (!moving[0].isConnected) return clearInterval(showcaseTimer);
+        tick++;
+        for (const img of moving) {
+            const turn = turnOf(img);
+            const src = SHOWCASE_SRC[img.dataset.showcase];
+            // Effects step at their own speed (ticks are 40 ms); rainbow turns 15 degrees a step.
+            if (turn === "rainbow") {
+                if (tick % 2 === 0) hueShifted(src, ((tick / 2) * 15) % 360).then((url) => (img.src = url));
+                continue;
+            }
+            const e = EFFECTS[turn];
+            const every = Math.max(1, Math.round(e.ms / 40));
+            if (tick % every) continue;
+            effectFrame(src, turn, (tick / every) % e.frames).then((url) => (img.src = url));
+        }
+    }, 40);
+}
 
 /**
  * Frame `i` of a moving effect for one picture, made once and reused.
@@ -313,7 +441,7 @@ function shiftPixels(px, turn) {
 /** @typedef {{mascot: string, accent: string, mascotTurn: number|"rainbow"|"black"|"white"}} Wearing */
 
 /** Mascot colors that aren't hue turns. */
-const NAMED_TURNS = ["rainbow", "black", "white", "gold", "aurora", "holo", "lava", "ocean", "galaxy", "pastel", "neon", "sepia", "negative", "duotone", "silver"];
+const NAMED_TURNS = ["rainbow", "black", "white", "gold", "aurora", "holo", "lava", "ocean", "galaxy", "ember", "frost", "sakura", "plasma", "diamond", "pastel", "neon", "sepia", "negative", "duotone", "silver"];
 
 /** @typedef {"fbay"|"formhire"} Site */
 
@@ -361,7 +489,7 @@ export function applyColors(wearing, site = "fbay") {
     const accentChanged = accentKey(before) !== accentKey(next);
     if (accentChanged) reloadAccent();
     if (site === siteNow() && (before.mascotTurn !== next.mascotTurn || accentChanged)) window.dispatchEvent(new CustomEvent("fbay:colors", { detail: next }));
-    if (site === "fbay") paintFavicon();
+    if (site === siteNow()) paintFavicon();
 }
 
 /** What makes an accent different from another: its id, and its hue for the color wheel. */
@@ -389,14 +517,22 @@ function reloadAccent() {
     document.querySelectorAll('img[src*="/img/fbay-logo.svg"]').forEach((img) => (img.src = bust(img.src)));
 }
 
-/** The tab's little Market picture, in her color. */
+/** The tab's little mascot picture, in its color: Market on Fbay, Gigi on Formhire. */
+let faviconId = 0;
 function paintFavicon() {
     const icon = document.querySelector('link[rel="icon"]');
     if (!icon) return;
-    hueShifted("/img/mascot", worn.fbay.mascotTurn === "rainbow" ? 0 : worn.fbay.mascotTurn)
-        .then((url) => (icon.href = url))
-        .catch(() => {});
+    const site = siteNow();
+    const src = site === "formhire" ? "/img/gigi-icon.png" : "/img/mascot";
+    const turn = worn[site].mascotTurn;
+    // Only the newest one wins, when the site or color changes again before a picture is ready.
+    const id = ++faviconId;
+    hueShifted(src, turn === "rainbow" ? 0 : turn)
+        .then((url) => id === faviconId && (icon.href = url))
+        .catch(() => id === faviconId && (icon.href = src));
 }
+// Switching between Fbay and Formhire swaps the tab's picture too.
+if (typeof window !== "undefined") window.addEventListener("fbay:site", paintFavicon);
 
 /** The logo's address in the current accent color. */
 export function logoUrl() {

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<!-- Formhire banner ads for Fbay's 728x90 banner slot (lib/ads.js AD_SLOTS.banner).
+     Open with #1, #2, #3 or #4 to show one ad; render.ps1 screenshots each at 2x.
+     Gigi is built from ryan's PNG pieces (public/img/formhire-rig), each at its own size (never stretched), peeking up from the bottom edge. -->
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet" />
+<style>
+    html, body { margin: 0; width: 728px; height: 90px; overflow: hidden; }
+    body { font-family: "M PLUS Rounded 1c", system-ui, sans-serif; }
+    .ad { display: none; position: relative; width: 728px; height: 90px; overflow: hidden; box-sizing: border-box; }
+    .ad.on { display: block; }
+    /* Gigi put together from his own pictures, at their own sizes, like the site does (mascot.js). */
+    .gigi { position: absolute; width: 76px; height: 119px; }
+    .gigi img { position: absolute; image-rendering: pixelated; }
+    .logo { position: absolute; height: 34px; }
+    .cta {
+        position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
+        padding: 9px 16px; border-radius: 999px; font-weight: 800; font-size: 15px; white-space: nowrap;
+        box-shadow: 0 3px 0 rgb(0 0 0 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.5);
+    }
+    h1 { position: absolute; margin: 0; font-weight: 800; line-height: 1.05; }
+    p { position: absolute; margin: 0; font-weight: 500; }
+
+    /* 1: the main pitch. */
+    #a1 { background: linear-gradient(100deg, #ebf7e9 0%, #c3e8bf 55%, #8fd18a 100%); }
+    #a1 .logo { left: 16px; top: 12px; }
+    #a1 h1 { left: 16px; top: 52px; font-size: 21px; color: #183d17; }
+    #a1 .gigi { left: 418px; top: 8px; }
+    #a1 .cta { background: #3f9a3c; color: #fff; }
+
+    /* 2: commissions and drawings. */
+    #a2 { background: #fffaf0; }
+    #a2 .swatches { position: absolute; left: 0; top: 0; bottom: 0; width: 14px; background: linear-gradient(#ff5c8a, #ffb13d, #ffe14d, #5ad16a, #3db7ff, #9b5cff); }
+    #a2 .doodle { position: absolute; border-radius: 50%; opacity: 0.9; }
+    #a2 h1 { left: 34px; top: 14px; font-size: 25px; color: #183d17; }
+    #a2 h1 em { font-style: normal; color: #e0458a; }
+    #a2 p { left: 34px; top: 52px; font-size: 14px; color: #2f6b2c; }
+    #a2 .gigi { left: 452px; top: 8px; }
+    #a2 .cta { background: #183d17; color: #fff; }
+
+    /* 3: sellers. */
+    #a3 { background: linear-gradient(100deg, #183d17, #2f6b2c 70%, #3f9a3c); }
+    #a3 h1 { left: 104px; top: 15px; font-size: 26px; color: #fff; }
+    #a3 h1 b { color: #ffd84d; }
+    #a3 p { left: 104px; top: 52px; font-size: 14px; color: #c3e8bf; }
+    #a3 .gigi { left: 16px; top: 10px; }
+    #a3 .coin { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff6b0, #ffd84d 45%, #c99a12); box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+    #a3 .cta { background: #ffd84d; color: #183d17; }
+
+    /* 4: requests. */
+    #a4 { background: #ebf7e9; border: 3px dashed #8fd18a; }
+    #a4 h1 { left: 104px; top: 15px; font-size: 22px; color: #183d17; }
+    #a4 p { left: 104px; top: 50px; width: 420px; font-size: 14px; color: #2f6b2c; }
+    #a4 .gigi { left: 14px; top: 8px; }
+    #a4 .cta { background: #3f9a3c; color: #fff; }
+</style>
+</head>
+<body>
+    <div class="ad" id="a1">
+        <img class="logo" src="../../public/img/formhire-logo.svg" alt="Formhire" />
+        <h1>Need it done? Hire a classmate.</h1>
+        <span class="gigi"><img src="../../public/img/formhire-rig/foot-l.png" style="left:6px;top:92px" alt="" /><img src="../../public/img/formhire-rig/foot-r.png" style="left:40px;top:94px" alt="" /><img src="../../public/img/formhire-rig/body-blank.png" style="left:0;top:0" alt="" /><img src="../../public/img/formhire-rig/eyes-open-l.png" style="left:12px;top:37px" alt="" /><img src="../../public/img/formhire-rig/eyes-open-r.png" style="left:47px;top:40px" alt="" /><img src="../../public/img/formhire-rig/mouth-smile.png" style="left:25px;top:59px" alt="" /></span>
+        <span class="cta">Browse Formhire →</span>
+    </div>
+
+    <div class="ad" id="a2">
+        <span class="swatches"></span>
+        <span class="doodle" style="left:420px;top:62px;width:14px;height:14px;background:#ffb13d"></span>
+        <span class="doodle" style="left:540px;top:66px;width:9px;height:9px;background:#3db7ff"></span>
+        <span class="doodle" style="left:540px;top:14px;width:10px;height:10px;background:#e0458a"></span>
+        <h1>Get a <em>custom drawing</em> made</h1>
+        <p>Commissions, avatars and logos from classmates on Formhire.</p>
+        <span class="gigi"><img src="../../public/img/formhire-rig/foot-l.png" style="left:6px;top:92px" alt="" /><img src="../../public/img/formhire-rig/foot-r.png" style="left:40px;top:94px" alt="" /><img src="../../public/img/formhire-rig/body-blank.png" style="left:0;top:0" alt="" /><img src="../../public/img/formhire-rig/eyes-open-l.png" style="left:12px;top:37px" alt="" /><img src="../../public/img/formhire-rig/eyes-open-r.png" style="left:47px;top:40px" alt="" /><img src="../../public/img/formhire-rig/mouth-smile.png" style="left:25px;top:59px" alt="" /></span>
+        <span class="cta">Order one →</span>
+    </div>
+
+    <div class="ad" id="a3">
+        <span class="gigi"><img src="../../public/img/formhire-rig/foot-l.png" style="left:6px;top:92px" alt="" /><img src="../../public/img/formhire-rig/foot-r.png" style="left:40px;top:94px" alt="" /><img src="../../public/img/formhire-rig/body-blank.png" style="left:0;top:0" alt="" /><img src="../../public/img/formhire-rig/eyes-open-l.png" style="left:12px;top:37px" alt="" /><img src="../../public/img/formhire-rig/eyes-open-r.png" style="left:47px;top:40px" alt="" /><img src="../../public/img/formhire-rig/mouth-smile.png" style="left:25px;top:59px" alt="" /></span>
+        <span class="coin" style="left:452px;top:58px"></span>
+        <span class="coin" style="left:478px;top:52px;transform:scale(0.75)"></span>
+        <span class="coin" style="left:500px;top:62px;transform:scale(0.6)"></span>
+        <h1>Good at something? <b>Get paid.</b></h1>
+        <p>Post a service on Formhire and earn digipogs.</p>
+        <span class="cta">Start selling →</span>
+    </div>
+
+    <div class="ad" id="a4">
+        <span class="gigi"><img src="../../public/img/formhire-rig/foot-l.png" style="left:6px;top:92px" alt="" /><img src="../../public/img/formhire-rig/foot-r.png" style="left:40px;top:94px" alt="" /><img src="../../public/img/formhire-rig/body-blank.png" style="left:0;top:0" alt="" /><img src="../../public/img/formhire-rig/eyes-open-l.png" style="left:12px;top:37px" alt="" /><img src="../../public/img/formhire-rig/eyes-open-r.png" style="left:47px;top:40px" alt="" /><img src="../../public/img/formhire-rig/mouth-smile.png" style="left:25px;top:59px" alt="" /></span>
+        <h1>Post a request. Pick the best.</h1>
+        <p>Set a reward. Classmates send entries, you pick one.</p>
+        <span class="cta">Post a request →</span>
+    </div>
+
+    <script>
+        const n = (location.hash || "#1").slice(1);
+        document.getElementById(`a${n}`)?.classList.add("on");
+    </script>
+</body>
+</html>

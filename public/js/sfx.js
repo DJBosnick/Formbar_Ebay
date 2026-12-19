@@ -102,10 +102,12 @@ const MUSIC_TRACKS = {
     rating: "/music/rating.mp3",
     other: "/music/other.mp3",
     myFbay: "/music/my-fbay.mp3",
-    // Formhire's own shopping music; its service and order pages use Fbay's original music.
+    // Formhire's own music: shopping, a service and its form, requests, orders and settings.
     formhireShopping: "/music/formhire/shopping.mp3",
-    formhireService: "/music/formhire/listing.mp3",
+    formhireService: "/music/formhire/service.mp3",
+    formhireRequests: "/music/formhire/requests.mp3",
     formhireOrders: "/music/formhire/orders.mp3",
+    formhireSettings: "/music/formhire/settings.mp3",
     // Formhire's jingle, for its loading screen. It plays once instead of looping.
     formhireJingle: "/music/formhire/jingle.mp3",
 };

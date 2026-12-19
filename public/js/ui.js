@@ -321,6 +321,31 @@ export function profileHeader(p, site, { canReport = false } = {}) {
             </div>
         </div>
         ${ratingBreakdown(p.summary)}
+        ${colorShowcase(p.colors)}
+    </div>`;
+}
+
+/**
+ * Someone's Color Shop collection, to show off on their profile: their mascot in the color they
+ * have on, and every color they own. The pictures are painted by paintShowcase (colors.js).
+ * @param {Object} [c] - From ColorShop.showcase.
+ * @returns {string}
+ */
+function colorShowcase(c) {
+    if (!c) return "";
+    const mascot = c.site === "formhire" ? "gigi" : "market";
+    const name = c.site === "formhire" ? "Gigi" : "Market";
+    const pic = (turn, cls, label) => `<img class="${cls}" data-showcase="${mascot}" data-turn="${esc(String(turn))}" alt="${esc(`${name} in ${label}`)}">`;
+    const chips = c.mascot
+        .map((m) => `<li class="showcase-item${m.tier === "legendary" ? " legendary" : ""}" title="${esc(m.label)}">${pic(m.turn, "showcase-pic", m.label)}<span>${esc(m.label)}</span></li>`)
+        .join("");
+    const accents = c.accent.map((a) => `<li class="showcase-accent" title="${esc(a.label)} accent"><i style="background:${esc(a.swatch)}"></i><span>${esc(a.label)}</span></li>`).join("");
+    return `<div class="color-showcase">
+        <div class="showcase-wearing">
+            ${pic(c.wearing.turn, "showcase-hero", c.wearing.label)}
+            <div><div class="muted">Wearing</div><b>${esc(c.wearing.label)}</b><div class="muted showcase-count">${fmt(c.owned)} of ${fmt(c.total)} colors collected</div></div>
+        </div>
+        ${chips || accents ? `<div class="showcase-lists">${chips ? `<ul class="showcase-grid">${chips}</ul>` : ""}${accents ? `<ul class="showcase-accents">${accents}</ul>` : ""}</div>` : `<div class="muted showcase-empty">No colors collected yet.</div>`}
     </div>`;
 }
 

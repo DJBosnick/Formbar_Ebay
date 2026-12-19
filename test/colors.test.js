@@ -27,7 +27,7 @@ const pogs = (formbar, id) => formbar.db.prepare("SELECT digipogs FROM mock_user
 test("purple is free and on by default; the shop is in tiers", async () => {
     const { shop } = await setup();
     const cat = shop.catalog(4);
-    assert.deepEqual(cat.tiers, ["free", "custom", "special", "animated", "achievement"]);
+    assert.deepEqual(cat.tiers, ["free", "custom", "special", "animated", "legendary", "achievement"]);
     assert.equal(cat.wearing.mascot, "purple");
     assert.equal(cat.wearing.accent, "purple");
     assert.equal(cat.wearing.mascotTurn, 0);
@@ -81,6 +81,42 @@ test("color wheel hues can be saved and removed, once you own the wheel", async 
     for (let h = 0; h < 11; h++) shop.saveHue(4, "mascot", h);
     assert.throws(() => shop.saveHue(4, "mascot", 200), /up to 12/);
     assert.deepEqual(shop.catalog(5).saved.mascot, []);
+});
+
+test("achievements that unlock a color point back to it, and those colors can't be bought", async () => {
+    const { shop } = await setup();
+    const { ACHIEVEMENTS } = require("../lib/achievements");
+    const cat = shop.catalog(4);
+    for (const [id, a] of Object.entries(ACHIEVEMENTS)) {
+        if (!a.reward) continue;
+        const c = cat[a.reward.kind].find((x) => x.id === a.reward.color);
+        assert.ok(c, `${id} unlocks a missing color`);
+        assert.equal(c.tier, "achievement");
+        assert.equal(c.unlock.id, id);
+    }
+    assert.ok(Object.keys(ACHIEVEMENTS).length >= 13);
+});
+
+test("Diamond is a legendary color for 2000 digipogs", async () => {
+    const { shop } = await setup();
+    const d = shop.catalog(4).mascot.find((c) => c.id === "diamond");
+    assert.equal(d.tier, "legendary");
+    assert.equal(d.price, 2000);
+    assert.equal(d.owned, false);
+});
+
+test("the profile showcase lists owned colors and what's on, per site", async () => {
+    const { shop, users } = await setup();
+    let s = shop.showcase(4);
+    assert.equal(s.owned, 0);
+    assert.equal(s.wearing.label, "Purple");
+    assert.equal(shop.showcase(4, "formhire").wearing.label, "Formhire Green");
+    await shop.buy(users[4], "mascot", "custom", "1234", "fbay", 100);
+    s = shop.showcase(4);
+    assert.equal(s.wearing.label, "Color Wheel");
+    assert.deepEqual(s.mascot.map((c) => c.id), ["custom"]);
+    assert.equal(s.mascot[0].turn, 100 - 270);
+    assert.ok(s.total > 20);
 });
 
 test("the extra special colors cost 30 or 40", async () => {

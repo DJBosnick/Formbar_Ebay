@@ -3,7 +3,7 @@ import * as sfx from "./sfx.js";
 import { getSettings, updateSettings } from "./settings.js";
 import { preloadFiles } from "./preload.js";
 import { mascotHTML, mountMascots, startBuddy, mascotReact, MascotRig } from "./mascot.js";
-import { applyColors } from "./colors.js";
+import { applyColors, paintShowcase } from "./colors.js";
 import { appealBox, drawAdminAppeals } from "./appeals.js";
 import { setupFormhire, renderFormhire, setSite, drawSiteSwitch, FORMHIRE_NAV, reportUserFlow, showFormhireGuide } from "./formhire.js";
 import { esc, dashHeader, groupedTabs, section, safeHref, fmt, pogs, timeLeft, ago, art, freezeGifs, icon, avatar, feedbackBadge, starRating, ratingBreakdown, reviewList, profileHeader, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, errorCode, pinPad, progress, payloadText } from "./ui.js";
@@ -1952,6 +1952,7 @@ async function renderUser(id) {
     view.innerHTML = `${profileHeader(p, "fbay", { canReport: Boolean(state.user && state.user.id !== p.id) })}
         <div class="section-title">For sale</div>${listings.listings.length ? `<div class="listing-list">${listings.listings.map(listingCard).join("")}</div>` : `<div class="empty">Nothing for sale right now.</div>`}
         <div class="section-title">Ratings</div>${reviewList(p.feedback)}`;
+    paintShowcase(view);
     $("#report-user") && ($("#report-user").onclick = () => reportUserFlow({ id: p.id, displayName: p.displayName }, "Fbay profile"));
 }
 
@@ -2315,6 +2316,7 @@ async function renderColorShop() {
         custom: ["Any Color", (cs) => `${pogs(cs[0].price)}, once`],
         special: ["Special", range],
         animated: ["Animated", range],
+        legendary: ["Legendary", range],
         achievement: ["Achievements", () => "Earn them, can't be bought"],
     };
     const sections = shop.tiers
@@ -2335,14 +2337,16 @@ async function renderColorShop() {
         ? `<div class="section-title">Your Achievements</div>
         <div class="achievement-list">${earned.achievements
             .map((a) => {
-                const c = swatchOf(a.reward);
-                return `<button type="button" class="panel achievement${a.earned ? " earned" : ""}" data-kind="${a.reward.kind}" data-id="${a.reward.color}">
+                const c = a.reward && swatchOf(a.reward);
+                // Only the ones that unlock a color can be clicked, to show it.
+                const tag = a.reward ? `button type="button" data-kind="${a.reward.kind}" data-id="${a.reward.color}"` : "div";
+                return `<${tag} class="panel achievement${a.earned ? " earned" : ""}">
                 <span class="achievement-badge">${icon(a.earned ? "star" : "starOutline", { size: 26 })}</span>
                 <span class="achievement-body"><b>${esc(a.label)}</b><span class="muted">${esc(a.text)}</span>
                     <span class="achievement-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${a.goal}" aria-valuenow="${a.progress}"><i style="width:${Math.round((a.progress / a.goal) * 100)}%"></i></span>
                     <small class="muted">${a.earned ? "Earned" : `${a.progress} of ${a.goal}`}</small></span>
-                <span class="achievement-reward" title="Unlocks ${esc(c?.label || "")}"><i style="background:${c?.swatch || "#888"}"></i><small>${esc(c?.label || "")}${a.reward.kind === "accent" ? " accent" : ""}</small></span>
-            </button>`;
+                ${c ? `<span class="achievement-reward" title="Unlocks ${esc(c.label)}"><i style="background:${c.swatch}"></i><small>${esc(c.label)}${a.reward.kind === "accent" ? " accent" : ""}</small></span>` : ""}
+            </${a.reward ? "button" : "div"}>`;
             })
             .join("")}</div>`
         : "";
@@ -2395,7 +2399,7 @@ async function renderColorShop() {
             rerender(`.color-tab[data-tab="${k}"]`);
         };
     });
-    view.querySelectorAll(".color-card, .achievement").forEach((btn) => {
+    view.querySelectorAll(".color-card, button.achievement").forEach((btn) => {
         btn.onclick = () => {
             Object.assign(colorPick, { kind: btn.dataset.kind, id: btn.dataset.id });
             sfx.play("select");
@@ -4068,8 +4072,8 @@ const LOADING_TIPS = [
 ];
 
 /** Music for each page (see sfx.js). Pages not listed play the "other" track. */
-// Formhire's pages and their tracks: a service and its form, orders, and the rest (home, browse).
-const FORMHIRE_MUSIC = { colors: "myFbay", gig: "formhireService", new: "formhireService", orders: "formhireOrders", order: "formhireOrders", requests: "formhireService", request: "formhireService" };
+// Formhire's pages and their tracks: a service and its form, requests, orders, and the rest (home, browse).
+const FORMHIRE_MUSIC = { colors: "myFbay", gig: "formhireService", new: "formhireService", orders: "formhireOrders", order: "formhireOrders", requests: "formhireRequests", request: "formhireRequests" };
 const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout: "cart", listing: "listing", sell: "selling", user: "rating", my: "myFbay", colors: "myFbay" };
 
 /**
@@ -4080,6 +4084,8 @@ const MUSIC_BY_PAGE = { "": "shopping", shop: "shopping", cart: "cart", checkout
 function trackForHash(hash = location.hash) {
     const [page, sub = ""] = (hash || "#/").slice(2).split(/[/?]/);
     if (page === "formhire") return FORMHIRE_MUSIC[sub] || "formhireShopping";
+    // Settings opened from Formhire stay on Formhire, with its own settings music.
+    if (page === "settings" && document.documentElement.dataset.site === "formhire") return "formhireSettings";
     return MUSIC_BY_PAGE[page] || "other";
 }
 

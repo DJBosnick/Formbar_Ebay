@@ -67,9 +67,9 @@ function AchievementList({ list, shop, onPick }) {
             <div className="section-title">Achievements</div>
             <motion.div className="achievement-list" variants={stagger(0.05, 0.1)} initial="hidden" animate="show">
                 {list.map((a) => {
-                    const c = shop[a.reward.kind].find((x) => x.id === a.reward.color);
+                    const c = a.reward && shop[a.reward.kind].find((x) => x.id === a.reward.color);
                     return (
-                        <motion.button key={a.id} type="button" variants={cardIn} className={`panel achievement${a.earned ? " earned" : ""}`} data-sfx="select" onClick={() => onPick(a.reward)}>
+                        <motion.button key={a.id} type="button" variants={cardIn} className={`panel achievement${a.earned ? " earned" : ""}`} data-sfx="select" disabled={!a.reward} onClick={() => a.reward && onPick(a.reward)}>
                             <span className="achievement-badge">
                                 <Icon name={a.earned ? "star" : "starOutline"} size={26} />
                             </span>
@@ -81,13 +81,15 @@ function AchievementList({ list, shop, onPick }) {
                                 </span>
                                 <small className="muted">{a.earned ? "Earned" : `${a.progress} of ${a.goal}`}</small>
                             </span>
-                            <span className="achievement-reward" title={`Unlocks ${c?.label || ""}`}>
-                                <i style={{ background: c?.swatch || "#888" }} />
-                                <small>
-                                    {c?.label}
-                                    {a.reward.kind === "accent" ? " accent" : ""}
-                                </small>
-                            </span>
+                            {c && (
+                                <span className="achievement-reward" title={`Unlocks ${c.label}`}>
+                                    <i style={{ background: c.swatch }} />
+                                    <small>
+                                        {c.label}
+                                        {a.reward.kind === "accent" ? " accent" : ""}
+                                    </small>
+                                </span>
+                            )}
                         </motion.button>
                     );
                 })}
@@ -123,7 +125,7 @@ export default function Colors() {
     const isWearing = (k, id) => shop.wearing[k] === id && (id !== "custom" || hueOf(k) === wornHue[k]);
     const wornTurn = shop.wearing.mascotTurn;
     const body = () => (isWheel ? { hue: hueOf(kind) } : {});
-    const TIER_TITLES = { free: "Free", custom: "Any Color", special: "Special", animated: "Animated", achievement: "Achievements" };
+    const TIER_TITLES = { free: "Free", custom: "Any Color", special: "Special", animated: "Animated", legendary: "Legendary", achievement: "Achievements" };
 
     const put = (result) => {
         applyColors(result.wearing);

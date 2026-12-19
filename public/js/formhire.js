@@ -3,6 +3,7 @@
 // Formhire. Money works like Fbay: nothing is charged until the buyer approves the delivery.
 import * as sfx from "./sfx.js";
 import { appealBox } from "./appeals.js";
+import { paintShowcase } from "./colors.js";
 import { setupFormhireAdmin, renderFormhireAdmin } from "./formhire-admin.js";
 import { setupRequests, renderRequests, renderRequestForm, renderRequest, requestCard, myRequestsBody, REQUEST_GUIDE } from "./formhire-requests.js";
 import { esc, reviewList, profileHeader, dashHeader, groupedTabs, section, safeHref, fmt, pogs, ago, timeLeft, icon, avatar, art, feedbackBadge, starRating, starPicker, bindStarPickers, toast, dialog, confirm, errorDialog, pinPad, progress } from "./ui.js";
@@ -864,5 +865,6 @@ async function renderSeller(id) {
         ${grid(data.gigs, `${esc(p.displayName)} isn't offering anything right now.`)}
         <div class="section-title">Ratings</div>
         ${reviewList(p.feedback)}`;
+    paintShowcase(app.view);
     $("#report-user") && ($("#report-user").onclick = () => reportUserFlow({ id: p.id, displayName: p.displayName }, "Formhire profile"));
 }
