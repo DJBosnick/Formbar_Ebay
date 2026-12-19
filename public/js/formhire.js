@@ -350,7 +350,6 @@ async function renderHome() {
             <div class="wii-pills">
                 <a class="wii-pill-btn" href="#/formhire/orders">My Formhire</a>
                 <a class="wii-pill-btn" href="#/formhire/new">Offer a Service</a>
-                <a class="wii-pill-btn" href="#/formhire/colors">Color Shop</a>
                 <a class="wii-pill-btn" href="#/settings">Settings</a>
             </div>
             <div class="wii-menu-foot">

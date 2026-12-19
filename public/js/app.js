@@ -655,7 +655,6 @@ async function renderHome() {
             <div class="wii-pills">
                 <a class="wii-pill-btn" href="#/my">My Fbay</a>
                 <a class="wii-pill-btn" href="#/sell">Sell an Item</a>
-                <a class="wii-pill-btn" href="#/colors">Color Shop</a>
                 <a class="wii-pill-btn" href="#/settings">Settings</a>
             </div>
             <div class="wii-menu-foot">
