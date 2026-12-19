@@ -2229,39 +2229,110 @@ async function renderColorShop() {
     const formhire = document.documentElement.dataset.site === "formhire";
     const site = formhire ? "formhire" : "fbay";
     const q = formhire ? "?site=formhire" : "";
+    const mascotName = formhire ? "Gigi" : "Market";
     const [shop, earned] = await Promise.all([api("GET", `/colors${q}`), state.user ? api("GET", "/achievements").catch(() => null) : null]);
     const list = (kind) => shop[kind];
     if (!colorPick.id) Object.assign(colorPick, { kind: "mascot", id: shop.wearing.mascot });
-    const picked = list(colorPick.kind).find((c) => c.id === colorPick.id) || list("mascot")[0];
-    const wearing = (kind, id) => shop.wearing[kind] === id;
-    const priceTag = (kind, c) =>
-        wearing(kind, c.id)
+    const kind = colorPick.kind;
+    const picked = list(kind).find((c) => c.id === colorPick.id) || list(kind)[0];
+    // The color wheel's hue: what's being picked now, or else what they last wore from it.
+    const wornHue = kind === "mascot" ? shop.wearing.mascotHue : shop.wearing.customAccent;
+    colorPick.hue ??= {};
+    colorPick.hue[kind] ??= wornHue;
+    const hue = colorPick.hue[kind];
+    const isWheel = picked.id === "custom";
+    const turnOf = (c) => (c.id === "custom" ? shop.wearing.mascotHue - 270 : c.turn);
+    const wearing = (k, c) => shop.wearing[k] === c.id && (c.id !== "custom" || (k === "mascot" ? shop.wearing.mascotHue : shop.wearing.customAccent) === (colorPick.hue[k] ?? -1));
+    const wearingCard = (k, id) => shop.wearing[k] === id;
+    const priceTag = (k, c) =>
+        wearingCard(k, c.id)
             ? `<span class="color-tag wearing">Wearing</span>`
             : c.owned
               ? `<span class="color-tag owned">Owned</span>`
               : c.unlock
                 ? `<span class="color-tag locked">${icon("lock", { size: 13 })} Achievement</span>`
                 : `<span class="color-tag">${pogs(c.price)}</span>`;
-    const card = (kind, c) => `<button class="color-card${colorPick.kind === kind && colorPick.id === c.id ? " picked" : ""}" type="button" data-kind="${kind}" data-id="${c.id}" aria-pressed="${colorPick.kind === kind && colorPick.id === c.id}">
-            ${kind === "mascot" ? `<span class="color-card-market" data-turn="${c.turn}"></span>` : `<span class="color-card-accent" style="--sw:${c.swatch}"><i></i><b>Buy It Now</b></span>`}
-            <span class="color-card-name">${esc(c.label)}</span>
-            ${priceTag(kind, c)}
+    const card = (k, c) => `<button class="color-card${kind === k && picked.id === c.id ? " picked" : ""}${c.tier === "animated" ? " animated" : ""}" type="button" data-kind="${k}" data-id="${c.id}" aria-pressed="${kind === k && picked.id === c.id}">
+            ${c.tier === "animated" ? `<span class="color-card-badge">Animated</span>` : ""}
+            ${k === "mascot" ? `<span class="color-card-market" data-turn="${turnOf(c)}"></span>` : `<span class="color-card-accent" style="--sw:${c.id === "custom" ? `oklch(0.62 0.19 ${shop.wearing.customAccent})` : c.swatch}"><i></i><b>Buy It Now</b></span>`}
+            <span class="color-card-name">${esc(c.id === "custom" ? "Color Wheel" : c.label)}</span>
+            ${priceTag(k, c)}
         </button>`;
-    const pickedKind = colorPick.kind;
+
+    // What the big button does for the picked color.
+    const pickedWorn = wearing(kind, picked);
     const action = !state.user
         ? `<a class="btn primary" href="#/login?next=${encodeURIComponent(formhire ? "#/formhire/colors" : "#/colors")}">${picked.unlock ? "Sign in to earn this color" : "Sign in to buy colors"}</a>`
-        : wearing(pickedKind, picked.id)
-          ? `<button class="btn" disabled>You're wearing ${esc(picked.label)}</button>`
+        : pickedWorn
+          ? `<button class="btn" disabled>You're wearing ${isWheel ? "this color" : esc(picked.label)}</button>`
           : picked.owned
-            ? `<button class="btn primary" id="color-wear">Wear ${esc(picked.label)}</button>`
+            ? `<button class="btn primary" id="color-wear">${isWheel ? "Wear this color" : `Wear ${esc(picked.label)}`}</button>`
             : picked.unlock
               ? `<button class="btn" disabled>${icon("lock", { size: 16 })} Not for sale</button>`
-              : `<button class="btn primary" id="color-buy">Buy for ${pogs(picked.price)}</button>`;
+              : `<button class="btn primary" id="color-buy">${isWheel ? `Buy the Color Wheel for ${pogs(picked.price)}` : `Buy for ${pogs(picked.price)}`}</button>`;
     const unlockNote = picked.unlock && !picked.owned ? `<p class="color-unlock-note">${icon("star", { size: 16 })} Unlocked by the <b>${esc(picked.unlock.label)}</b> achievement: ${esc(picked.unlock.text)}</p>` : "";
+    const about = isWheel
+        ? `Spin the wheel to pick any color you like. Buy it once for ${pogs(picked.price)}, then change it as often as you want, for free.`
+        : picked.tier === "animated"
+          ? kind === "mascot"
+              ? `${mascotName} keeps moving through these colors, everywhere on ${formhire ? "Formhire" : "Fbay"}.`
+              : `Buttons, tiles and borders keep gliding through these colors on ${formhire ? "Formhire" : "Fbay"}.`
+          : kind === "mascot"
+            ? formhire
+                ? "Gigi wears this color everywhere on Formhire: in the corner and on pop-ups."
+                : "Market wears this color everywhere on Fbay: in the corner, on pop-ups, and on the tab."
+            : `Buttons, tiles, borders${formhire ? "" : " and the logo"} all change to this color on ${formhire ? "Formhire" : "Fbay"}. Dark mode changes too.`;
+    const wheel = isWheel
+        ? `<div class="hue-wheel" id="hue-wheel" data-kind="${kind}" role="slider" tabindex="0" aria-label="Color" aria-valuemin="0" aria-valuemax="359" aria-valuenow="${hue}" style="--hue:${hue}">
+                <i class="hue-wheel-knob"></i>
+            </div>`
+        : "";
+
+    // Saved color wheel hues: click one to pick it again, x to remove it, + to save the one picked.
+    const savedHues = shop.saved?.[kind] || [];
+    const hueCss = (h) => (kind === "mascot" ? `hsl(${h} 80% 60%)` : `oklch(0.62 0.19 ${h})`);
+    const savedHTML =
+        isWheel && picked.owned && state.user
+            ? `<div class="saved-hues" aria-label="Saved colors">
+                <span class="saved-hues-label">Saved colors</span>
+                ${savedHues
+                    .map(
+                        (h) => `<span class="saved-hue${h === hue ? " on" : ""}"><button type="button" class="saved-hue-pick" data-hue="${h}" style="--c:${hueCss(h)}" aria-label="Pick saved color ${h}"></button><button type="button" class="saved-hue-x" data-forget="${h}" aria-label="Remove saved color ${h}">${icon("close", { size: 12 })}</button></span>`
+                    )
+                    .join("")}
+                ${savedHues.includes(hue) || savedHues.length >= (shop.maxSaved || 12) ? "" : `<button type="button" class="saved-hue-add" id="save-hue" style="--c:${hueCss(hue)}" title="Save this color">+</button>`}
+            </div>`
+            : "";
+
+    // Each tier gets its own section, with what it costs.
+    const range = (cs) => {
+        const ps = cs.map((c) => c.price);
+        const [lo, hi] = [Math.min(...ps), Math.max(...ps)];
+        return lo === hi ? pogs(lo) : `${fmt(lo)} to ${pogs(hi)}`;
+    };
+    const TIER_INFO = {
+        free: ["Free", () => ""],
+        custom: ["Any Color", (cs) => `${pogs(cs[0].price)}, once`],
+        special: ["Special", range],
+        animated: ["Animated", range],
+        achievement: ["Achievements", () => "Earn them, can't be bought"],
+    };
+    const sections = shop.tiers
+        .map((tier) => {
+            const cs = list(kind).filter((c) => c.tier === tier);
+            if (!cs.length) return "";
+            const [title, cost] = TIER_INFO[tier];
+            return `<section class="color-tier color-tier-${tier}">
+                <div class="section-title">${title} <span class="color-tier-price">${cost(cs)}</span></div>
+                <div class="color-grid">${cs.map((c) => card(kind, c)).join("")}</div>
+            </section>`;
+        })
+        .join("");
+
     // Each achievement with progress, and a swatch of the color it unlocks.
     const swatchOf = (r) => list(r.kind).find((c) => c.id === r.color);
     const achievementsHTML = earned
-        ? `<div class="section-title">Achievements</div>
+        ? `<div class="section-title">Your Achievements</div>
         <div class="achievement-list">${earned.achievements
             .map((a) => {
                 const c = swatchOf(a.reward);
@@ -2275,31 +2346,33 @@ async function renderColorShop() {
             })
             .join("")}</div>`
         : "";
+
+    const stageColor = kind === "accent" ? (isWheel ? `oklch(0.62 0.19 ${hue})` : picked.swatch.startsWith("#") ? picked.swatch : "") : "";
     view.innerHTML = `<div class="color-shop">
-        <div class="panel color-stage">
-            <div class="color-stage-market" id="color-stage-market"${pickedKind === "accent" && picked.swatch.startsWith("#") ? ` style="--stage:${picked.swatch}"` : ""}></div>
+        <div class="color-tabs" role="tablist">
+            <button type="button" role="tab" class="color-tab${kind === "mascot" ? " on" : ""}" data-tab="mascot" aria-selected="${kind === "mascot"}">${esc(mascotName)}'s Colors</button>
+            <button type="button" role="tab" class="color-tab${kind === "accent" ? " on" : ""}" data-tab="accent" aria-selected="${kind === "accent"}">Accent Colors</button>
+        </div>
+        <div class="panel color-stage${isWheel ? " with-wheel" : ""}">
+            <div class="color-stage-market" id="color-stage-market"${stageColor ? ` style="--stage:${stageColor}"` : ""}></div>
             <div class="color-stage-info">
-                <div class="muted">${pickedKind === "mascot" ? (formhire ? "Gigi in" : "Market in") : "Accent color"}</div>
-                <h2>${esc(picked.label)}</h2>
-                <p class="muted">${pickedKind === "mascot"
-                    ? formhire
-                        ? "Gigi wears this color everywhere on Formhire: in the corner and on pop-ups."
-                        : "Market wears this color everywhere on Fbay: in the corner, on pop-ups, and on the tab."
-                    : `Buttons, tiles, borders${formhire ? "" : " and the logo"} all change to this color on ${formhire ? "Formhire" : "Fbay"}. Dark mode changes too.`}</p>
+                <div class="muted">${kind === "mascot" ? `${mascotName} in` : "Accent color"}</div>
+                <h2>${esc(isWheel ? "Color Wheel" : picked.label)}${picked.tier === "animated" ? ` <span class="color-card-badge inline">Animated</span>` : ""}</h2>
+                <p class="muted">${about}</p>
                 <div class="row">${action}</div>
+                ${savedHTML}
                 ${unlockNote}
                 ${state.user ? `<p class="muted color-stage-note">Colors you buy are yours to keep at both Fbay and Formhire, and switching between them is free. Each site has its own colors on.${picked.price && !picked.owned && !picked.unlock ? " Digipogs go to the Fbay pool." : ""}</p>` : ""}
             </div>
+            ${wheel}
         </div>
-        <div class="section-title">${formhire ? "Gigi's Colors" : "Market's Colors"}</div>
-        <div class="color-grid">${list("mascot").map((c) => card("mascot", c)).join("")}</div>
-        <div class="section-title">Accent Colors</div>
-        <div class="color-grid">${list("accent").map((c) => card("accent", c)).join("")}</div>
+        <div class="color-tiers">${sections}</div>
         ${achievementsHTML}
     </div>`;
 
-    // Market on the stage, in the picked color (or her worn one while looking at accents).
-    const stageTurn = pickedKind === "mascot" ? picked.turn : list("mascot").find((c) => c.id === shop.wearing.mascot).turn;
+    // The mascot on the stage, in the picked color (or the worn one while looking at accents).
+    const wornMascot = list("mascot").find((c) => c.id === shop.wearing.mascot);
+    const stageTurn = kind === "mascot" ? (isWheel ? hue - 270 : picked.turn) : turnOf(wornMascot);
     const star = new MascotRig({ size: 150, move: "idle", turn: stageTurn });
     $("#color-stage-market").appendChild(star.el);
     star.el.addEventListener("click", () => {
@@ -2308,28 +2381,108 @@ async function renderColorShop() {
     });
     view.querySelectorAll(".color-card-market").forEach((slot) => {
         const turn = /^-?\d+$/.test(slot.dataset.turn) ? Number(slot.dataset.turn) : slot.dataset.turn;
-        const rig = new MascotRig({ size: 58, move: "idle", turn });
-        slot.appendChild(rig.el);
+        slot.appendChild(new MascotRig({ size: 58, move: "idle", turn }).el);
+    });
+    const rerender = (focus) =>
+        renderColorShop().then(() => {
+            if (focus) view.querySelector(focus)?.focus({ preventScroll: true });
+        });
+    view.querySelectorAll(".color-tab").forEach((tab) => {
+        tab.onclick = () => {
+            const k = tab.dataset.tab;
+            Object.assign(colorPick, { kind: k, id: shop.wearing[k] });
+            sfx.play("select");
+            rerender(`.color-tab[data-tab="${k}"]`);
+        };
     });
     view.querySelectorAll(".color-card, .achievement").forEach((btn) => {
         btn.onclick = () => {
             Object.assign(colorPick, { kind: btn.dataset.kind, id: btn.dataset.id });
-            renderColorShop().then(() => {
-                const again = view.querySelector(`.color-card[data-kind="${btn.dataset.kind}"][data-id="${btn.dataset.id}"]`);
-                again?.focus({ preventScroll: true });
-                if (btn.classList.contains("achievement")) window.scrollTo({ top: 0, behavior: "smooth" });
-            });
             sfx.play("select");
+            rerender(`.color-card[data-kind="${btn.dataset.kind}"][data-id="${btn.dataset.id}"]`);
+            if (btn.classList.contains("achievement") || btn.dataset.id === "custom") window.scrollTo({ top: 0, behavior: "smooth" });
         };
     });
+
+    // The color wheel: drag round it (or use the arrow keys) to pick a hue. The knob and the
+    // preview follow straight away; the mascot is recolored when you let go.
+    const wheelEl = $("#hue-wheel");
+    if (wheelEl) {
+        let dragging = false;
+        const show = (h) => {
+            colorPick.hue[kind] = h;
+            wheelEl.style.setProperty("--hue", h);
+            wheelEl.setAttribute("aria-valuenow", h);
+            if (kind === "accent") $("#color-stage-market").style.setProperty("--stage", `oklch(0.62 0.19 ${h})`);
+        };
+        // Draw the page again for the new hue: the mascot in it, and the right button.
+        const settle = () => rerender("#hue-wheel");
+        const hueAt = (e) => {
+            const r = wheelEl.getBoundingClientRect();
+            const dx = e.clientX - (r.left + r.width / 2);
+            const dy = e.clientY - (r.top + r.height / 2);
+            return Math.round(((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360);
+        };
+        wheelEl.addEventListener("pointerdown", (e) => {
+            dragging = true;
+            wheelEl.setPointerCapture(e.pointerId);
+            show(hueAt(e));
+        });
+        wheelEl.addEventListener("pointermove", (e) => dragging && show(hueAt(e)));
+        wheelEl.addEventListener("pointerup", () => {
+            if (!dragging) return;
+            dragging = false;
+            sfx.play("select");
+            settle();
+        });
+        wheelEl.addEventListener("keydown", (e) => {
+            const step = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            show((colorPick.hue[kind] + step + 360) % 360);
+            clearTimeout(wheelEl._settle);
+            wheelEl._settle = setTimeout(settle, 350);
+        });
+    }
+
+    // Saved colors.
+    view.querySelectorAll(".saved-hue-pick").forEach((b) => {
+        b.onclick = () => {
+            colorPick.hue[kind] = Number(b.dataset.hue);
+            sfx.play("select");
+            rerender("#hue-wheel");
+        };
+    });
+    view.querySelectorAll(".saved-hue-x").forEach((b) => {
+        b.onclick = async () => {
+            try {
+                await api("DELETE", `/colors/${kind}/saved/${b.dataset.forget}${q}`);
+                rerender();
+            } catch (err) {
+                errorDialog(err);
+            }
+        };
+    });
+    $("#save-hue") &&
+        ($("#save-hue").onclick = async () => {
+            try {
+                await api("POST", `/colors/${kind}/saved${q}`, { hue: colorPick.hue[kind] });
+                sfx.play("success");
+                rerender();
+            } catch (err) {
+                errorDialog(err);
+            }
+        });
+
     const put = (result) => {
         applyColors(result.wearing, site);
         renderColorShop().then(() => mascotReact("bought"));
     };
+    const body = () => (isWheel ? { hue: colorPick.hue[kind] } : {});
     $("#color-wear") &&
         ($("#color-wear").onclick = async () => {
             try {
-                put(await api("POST", `/colors/${pickedKind}/${picked.id}/wear${q}`));
+                put(await api("POST", `/colors/${kind}/${picked.id}/wear${q}`, body()));
                 sfx.play("success");
             } catch (err) {
                 errorDialog(err);
@@ -2337,14 +2490,17 @@ async function renderColorShop() {
         });
     $("#color-buy") &&
         ($("#color-buy").onclick = async () => {
+            const what = isWheel ? "the Color Wheel" : esc(picked.label);
             const result = await secureAction({
-                confirmTitle: `Buy ${picked.label}?`,
-                confirmBody: `<p>${pickedKind === "mascot" ? `${formhire ? "Gigi" : "Market"} will be <b>${esc(picked.label)}</b>` : `${formhire ? "Formhire" : "Fbay"}'s accent color will be <b>${esc(picked.label)}</b>`} for <b>${pogs(picked.price)}</b>. You keep it for good, at both Fbay and Formhire, and can switch back any time.</p>`,
+                confirmTitle: `Buy ${isWheel ? "the Color Wheel" : picked.label}?`,
+                confirmBody: isWheel
+                    ? `<p>Buy <b>the Color Wheel</b> for ${kind === "mascot" ? mascotName : "the accent color"} for <b>${pogs(picked.price)}</b>. You can pick any color on it, as often as you like, at both Fbay and Formhire. The color you picked goes on now.</p>`
+                    : `<p>${kind === "mascot" ? `${mascotName} will be <b>${what}</b>` : `${formhire ? "Formhire" : "Fbay"}'s accent color will be <b>${what}</b>`} for <b>${pogs(picked.price)}</b>. You keep it for good, at both Fbay and Formhire, and can switch back any time.</p>`,
                 pinText: `Enter your Formbar PIN to pay ${pogs(picked.price)}.`,
                 waitTitle: "Buying...",
-                run: (pin) => api("POST", `/colors/${pickedKind}/${picked.id}/buy${q}`, { pin }),
+                run: (pin) => api("POST", `/colors/${kind}/${picked.id}/buy${q}`, { pin, ...body() }),
                 doneTitle: "It's yours!",
-                doneText: `${esc(picked.label)} is on now.`,
+                doneText: `${what} is on now.`,
             });
             if (result) put(result);
         });

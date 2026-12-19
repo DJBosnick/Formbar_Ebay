@@ -23,6 +23,7 @@ export function hueShifted(src, turn) {
     if (turn === "black" || turn === "white") return recolored(src, turn, (px) => monoPixels(px, turn === "white"));
     // The moving effects, as their first frame (the mascot animates them: see effectFrame).
     if (Object.hasOwn(EFFECTS, turn)) return effectFrame(src, turn, 0);
+    if (Object.hasOwn(STILLS, turn)) return recolored(src, turn, STILLS[turn]);
     turn = ((Math.round(turn) % 360) + 360) % 360;
     if (!turn) return Promise.resolve(src);
     return recolored(src, turn, (px) => shiftPixels(px, turn / 360));
@@ -155,7 +156,77 @@ function goldColor(h, s, l, glint) {
  * The moving mascot effects. Each is a loop of `frames` pictures, shown `ms` apart; the mascot
  * steps through them (public/js/mascot.js). `paint` makes frame `i` of a picture.
  */
+/**
+ * The special colors that stand still but aren't a single hue. Each recolors a picture's pixels.
+ * The white face stays as it is, except on Negative.
+ */
+const STILLS = {
+    // Soft and light, the same colors with most of their strength taken out.
+    pastel: (px, w) => mapPixels(px, w, (h, s, l) => (isFace(s, l) ? null : [h, s * 0.5, 0.6 + l * 0.22])),
+    // Glowing electric cyan at full strength, with the bow in hot pink.
+    neon: (px, w) =>
+        mapPixels(px, w, (h, s, l) => {
+            if (isFace(s, l)) return null;
+            const bow = s > 0.25 && h * 360 >= 283 && h * 360 < 340;
+            return [(bow ? 320 : 182) / 360, 1, Math.min(0.75, 0.38 + l * 0.4)];
+        }),
+    // An old photo: everything in warm browns.
+    sepia: (px, w) => mapPixels(px, w, (h, s, l) => (isFace(s, l) ? [38 / 360, 0.35, 0.88] : [32 / 360, 0.45, 0.15 + l * 0.7])),
+    // A photo negative: every color flipped, the face too.
+    negative: (px) => {
+        for (let i = 0; i < px.length; i += 4) {
+            if (!px[i + 3]) continue;
+            px[i] = 255 - px[i];
+            px[i + 1] = 255 - px[i + 1];
+            px[i + 2] = 255 - px[i + 2];
+        }
+    },
+    // Pink at the top fading to sky blue at the bottom.
+    duotone: (px, w, ht) => mapPixels(px, w, (h, s, l, x, y) => (isFace(s, l) ? null : [(320 - (y / ht) * 115) / 360, 0.8, l])),
+    // Polished chrome: cool silver with strong highlights.
+    silver: (px, w) =>
+        mapPixels(px, w, (h, s, l) => {
+            if (isFace(s, l)) return null;
+            const ll = Math.min(0.92, Math.max(0.12, (l - 0.5) * 1.8 + 0.5));
+            return [215 / 360, 0.12, ll];
+        }),
+};
+
+/** Waves of hue from `low` to `high` degrees drifting up through her, brighter at each crest. */
+const waves = (low, high, sat, i, n) => (px, w, ht) =>
+    mapPixels(px, w, (h, s, l, x, y) => {
+        if (isFace(s, l)) return null;
+        const wave = Math.sin((y / ht) * Math.PI * 2 - (i / n) * Math.PI * 2 + (x / w) * 1.5);
+        return [((low + high) / 2 + (wave * (high - low)) / 2) / 360, Math.max(sat, s), Math.min(0.85, l + Math.max(0, wave) * 0.08)];
+    });
+
+/** A steady pseudo-random number (0-1) for a pixel, so stars stay put between frames. */
+const noise = (x, y) => {
+    const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+};
+
 export const EFFECTS = {
+    // Molten: red, orange and yellow waves rolling up.
+    lava: { frames: 24, ms: 100, paint: (i, n) => waves(0, 50, 0.9, i, n) },
+    // Deep sea blue to bright cyan, rolling up.
+    ocean: { frames: 24, ms: 120, paint: (i, n) => waves(185, 235, 0.8, i, n) },
+    // Deep space: dark violet and blue, with stars that twinkle in and out.
+    galaxy: {
+        frames: 16,
+        ms: 140,
+        paint: (i, n) => (px, w, ht) =>
+            mapPixels(px, w, (h, s, l, x, y) => {
+                if (isFace(s, l)) return null;
+                const star = noise(x, y);
+                if (star > 0.965) {
+                    const twinkle = 0.5 + 0.5 * Math.sin((i / n) * Math.PI * 2 + star * 400);
+                    return [0, 0, 0.55 + twinkle * 0.45];
+                }
+                const swirl = 0.5 + 0.5 * Math.sin((x / w) * 3 + (y / ht) * 2 + (i / n) * Math.PI * 2);
+                return [(250 + swirl * 40) / 360, 0.75, 0.12 + l * 0.35 + swirl * 0.06];
+            }),
+    },
     // Solid Gold: polished gold with a bright glint that sweeps across her now and then.
     gold: {
         frames: 30,
@@ -242,7 +313,7 @@ function shiftPixels(px, turn) {
 /** @typedef {{mascot: string, accent: string, mascotTurn: number|"rainbow"|"black"|"white"}} Wearing */
 
 /** Mascot colors that aren't hue turns. */
-const NAMED_TURNS = ["rainbow", "black", "white", "gold", "aurora", "holo"];
+const NAMED_TURNS = ["rainbow", "black", "white", "gold", "aurora", "holo", "lava", "ocean", "galaxy", "pastel", "neon", "sepia", "negative", "duotone", "silver"];
 
 /** @typedef {"fbay"|"formhire"} Site */
 
@@ -284,18 +355,22 @@ export function currentColors() {
 export function applyColors(wearing, site = "fbay") {
     if (!wearing) return;
     const before = worn[site];
-    const next = { mascot: wearing.mascot, accent: wearing.accent, mascotTurn: NAMED_TURNS.includes(wearing.mascotTurn) ? wearing.mascotTurn : Number(wearing.mascotTurn) || 0 };
+    const next = { mascot: wearing.mascot, accent: wearing.accent, mascotTurn: NAMED_TURNS.includes(wearing.mascotTurn) ? wearing.mascotTurn : Number(wearing.mascotTurn) || 0, accentHue: wearing.accentHue };
     worn[site] = next;
     localStorage.setItem(storageKey(site), JSON.stringify(next));
-    if (before.accent !== next.accent) reloadAccent();
-    if (site === siteNow() && (before.mascotTurn !== next.mascotTurn || before.accent !== next.accent)) window.dispatchEvent(new CustomEvent("fbay:colors", { detail: next }));
+    const accentChanged = accentKey(before) !== accentKey(next);
+    if (accentChanged) reloadAccent();
+    if (site === siteNow() && (before.mascotTurn !== next.mascotTurn || accentChanged)) window.dispatchEvent(new CustomEvent("fbay:colors", { detail: next }));
     if (site === "fbay") paintFavicon();
 }
+
+/** What makes an accent different from another: its id, and its hue for the color wheel. */
+const accentKey = (w) => (w.accent === "custom" ? `custom${w.accentHue}` : w.accent);
 
 /** Load the stylesheets and logo again, so they come back in the new accent colors. */
 function reloadAccent() {
     // The server colors each sheet for its own site; this only makes the address new.
-    const accent = `${worn.fbay.accent}.${worn.formhire.accent}`;
+    const accent = `${accentKey(worn.fbay)}.${accentKey(worn.formhire)}`;
     const bust = (url) => {
         const u = new URL(url, location.href);
         if (u.origin !== location.origin) return null;
@@ -325,5 +400,5 @@ function paintFavicon() {
 
 /** The logo's address in the current accent color. */
 export function logoUrl() {
-    return worn.fbay.accent === "purple" ? "/img/fbay-logo.svg" : `/img/fbay-logo.svg?accent=${worn.fbay.accent}`;
+    return worn.fbay.accent === "purple" ? "/img/fbay-logo.svg" : `/img/fbay-logo.svg?accent=${accentKey(worn.fbay)}`;
 }

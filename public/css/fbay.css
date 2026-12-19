@@ -2091,6 +2091,245 @@ table.simple th {
     margin: 4px 0 -6px;
 }
 
+/* Color Shop layout: mascot/accent tabs, a section per tier, the color wheel (app.js renderColorShop). */
+.color-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.color-tab {
+    flex: 1;
+    padding: 12px 16px;
+    border: 2px solid color-mix(in srgb, var(--accent, #9b4dea) 35%, transparent);
+    border-radius: 14px;
+    background: var(--panel, #fff);
+    color: inherit;
+    font: inherit;
+    font-weight: 800;
+    font-size: 1.05rem;
+    cursor: pointer;
+}
+
+.color-tab.on {
+    background: var(--accent, #9b4dea);
+    border-color: var(--accent, #9b4dea);
+    color: #fff;
+}
+
+/* The small tiers (free, the wheel, special) sit side by side; the bigger ones get a full row. */
+.color-tiers {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 28px;
+}
+
+.color-tier {
+    flex: 1 1 100%;
+}
+
+.color-tier-free,
+.color-tier-custom {
+    flex: 0 0 auto;
+}
+
+.color-tier-free .color-grid,
+.color-tier-custom .color-grid {
+    grid-template-columns: repeat(auto-fill, 132px);
+    grid-auto-flow: column;
+}
+.color-tier-price {
+    margin-left: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    opacity: 0.7;
+}
+
+.color-card {
+    position: relative;
+}
+
+.color-card-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #fff;
+    background: linear-gradient(90deg, #ff4d6d, #ffb300, #2ec27e, #3584e4, #9141ac);
+    background-size: 200% 100%;
+    animation: badge-shine 3s linear infinite;
+}
+
+.color-card-badge.inline {
+    position: static;
+    vertical-align: middle;
+    font-size: 0.75rem;
+}
+
+@keyframes badge-shine {
+    to {
+        background-position: -200% 0;
+    }
+}
+
+.color-card.animated {
+    border-color: color-mix(in srgb, #ffb300 45%, transparent);
+}
+
+.hue-wheel {
+    --hue: 200;
+    position: relative;
+    flex: none;
+    align-self: center;
+    width: 190px;
+    height: 190px;
+    border-radius: 50%;
+    cursor: pointer;
+    touch-action: none;
+}
+
+/* The ring itself (a pseudo-element, so the mask that hollows it out doesn't clip the knob). */
+.hue-wheel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(hsl(0 80% 60%), hsl(30 80% 60%), hsl(60 80% 60%), hsl(90 80% 60%), hsl(120 80% 60%), hsl(150 80% 60%), hsl(180 80% 60%), hsl(210 80% 60%), hsl(240 80% 60%), hsl(270 80% 60%), hsl(300 80% 60%), hsl(330 80% 60%), hsl(360 80% 60%));
+    -webkit-mask: radial-gradient(circle, transparent 46%, #000 47%);
+    mask: radial-gradient(circle, transparent 46%, #000 47%);
+}
+
+.hue-wheel[data-kind="accent"]::before {
+    background: conic-gradient(oklch(0.62 0.19 0), oklch(0.62 0.19 30), oklch(0.62 0.19 60), oklch(0.62 0.19 90), oklch(0.62 0.19 120), oklch(0.62 0.19 150), oklch(0.62 0.19 180), oklch(0.62 0.19 210), oklch(0.62 0.19 240), oklch(0.62 0.19 270), oklch(0.62 0.19 300), oklch(0.62 0.19 330), oklch(0.62 0.19 360));
+}
+
+.hue-wheel:focus-visible {
+    outline: 3px solid var(--accent, #9b4dea);
+    outline-offset: 4px;
+}
+
+/* The knob rides the ring at the picked hue. */
+.hue-wheel-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    border-radius: 50%;
+    border: 4px solid #fff;
+    box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.3);
+    background: hsl(var(--hue) 80% 60%);
+    transform: rotate(calc(var(--hue) * 1deg)) translateY(-80px) rotate(calc(var(--hue) * -1deg));
+}
+
+.hue-wheel[data-kind="accent"] .hue-wheel-knob {
+    background: oklch(0.62 0.19 var(--hue));
+}
+
+@media (max-width: 720px) {
+    .color-stage.with-wheel {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+}
+/* The /next Color Shop's color wheel, as a slider (client Colors.jsx). */
+.hue-slider {
+    width: 100%;
+    max-width: 360px;
+    height: 18px;
+    margin: 6px 0 12px;
+    border-radius: 999px;
+    appearance: none;
+    background: linear-gradient(90deg, hsl(0 80% 60%), hsl(60 80% 60%), hsl(120 80% 60%), hsl(180 80% 60%), hsl(240 80% 60%), hsl(300 80% 60%), hsl(360 80% 60%));
+}
+
+.hue-slider.accent {
+    background: linear-gradient(90deg, oklch(0.62 0.19 0), oklch(0.62 0.19 60), oklch(0.62 0.19 120), oklch(0.62 0.19 180), oklch(0.62 0.19 240), oklch(0.62 0.19 300), oklch(0.62 0.19 360));
+}
+
+.hue-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 4px solid #fff;
+    background: transparent;
+    box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35);
+}
+
+.color-kind-title {
+    margin: 26px 0 4px;
+}
+/* Saved color wheel colors (app.js renderColorShop). */
+.saved-hues {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.saved-hues-label {
+    width: 100%;
+    font-size: 0.85rem;
+    font-weight: 700;
+    opacity: 0.7;
+}
+
+.saved-hue {
+    position: relative;
+}
+
+.saved-hue-pick,
+.saved-hue-add {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 2px rgb(0 0 0 / 0.18);
+    background: var(--c);
+    cursor: pointer;
+    padding: 0;
+}
+
+.saved-hue.on .saved-hue-pick {
+    box-shadow: 0 0 0 3px var(--accent, #9b4dea);
+}
+
+.saved-hue-add {
+    border-style: dashed;
+    border-color: rgb(255 255 255 / 0.9);
+    color: #fff;
+    font: 800 1.2rem/1 inherit;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+.saved-hue-x {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: none;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #333;
+    color: #fff;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+}
+
+.saved-hue:hover .saved-hue-x,
+.saved-hue:focus-within .saved-hue-x {
+    display: flex;
+}
 /* Color Shop achievements (app.js renderColorShop). */
 .color-tag.locked {
     display: inline-flex;

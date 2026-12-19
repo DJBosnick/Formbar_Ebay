@@ -28,6 +28,7 @@ module.exports = {
     // The Color Shop: what each color costs, in digipogs (paid to the pool above). Purple is
     // always free. "mascot" is a color for Market, "accent" is a color for the whole site.
     // allColors: Formbar user IDs that own every color, achievement ones included, without paying.
-    colorShop: { mascot: 20, accent: 40, allColors: [90] },
+    // (Each color's price is in lib/colors.js.)
+    colorShop: { allColors: [90] },
     promoCodes: [{ code: "CHRISTMAS10", percent: 10, label: "Christmas sale: 10% off" }],
 };

@@ -9,7 +9,7 @@ const { FormbarClient } = require("./lib/formbar");
 const { Market } = require("./lib/market");
 const { Admin } = require("./lib/admin");
 const { Ads } = require("./lib/ads");
-const { ColorShop, accentHue } = require("./lib/colors");
+const { ColorShop } = require("./lib/colors");
 const { recolorCss, PURPLE_HUE } = require("./lib/accent");
 const { Formhire } = require("./lib/formhire");
 const { Moderation } = require("./lib/moderation");
@@ -166,7 +166,7 @@ async function main() {
         const formhireSheet = req.query.site === "formhire" && req.path.endsWith(".css");
         // Formhire has its own Color Shop, so its sheets come in the accent worn there.
         const site = formhireSheet ? "formhire" : "fbay";
-        const hue = accentHue(colorShop.wearing(req.session?.user?.id, site).accent, site);
+        const hue = colorShop.wearing(req.session?.user?.id, site).accentHue;
         if (hue === PURPLE_HUE) return next();
         const file = path.join(publicDir, path.normalize(decodeURIComponent(req.path)));
         if (!file.startsWith(publicDir + path.sep)) return next();

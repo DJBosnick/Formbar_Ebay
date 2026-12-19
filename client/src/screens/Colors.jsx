@@ -101,6 +101,8 @@ export default function Colors() {
     const { data: shop, error, reload } = useLoad(() => api("GET", "/colors"), [user?.id]);
     const { data: earned } = useLoad(() => (user ? api("GET", "/achievements") : Promise.resolve(null)), [user?.id]);
     const [pick, setPick] = useState(null);
+    // The color wheel hue being picked for each kind (until then, the one last worn).
+    const [hues, setHues] = useState({});
     if (error) return <ErrorScreen error={error} />;
     if (!shop) {
         return (
@@ -114,8 +116,14 @@ export default function Colors() {
     }
     const kind = pick?.kind || "mascot";
     const picked = shop[kind].find((c) => c.id === (pick?.id || shop.wearing.mascot)) || shop.mascot[0];
-    const isWearing = (k, id) => shop.wearing[k] === id;
-    const wornTurn = shop.mascot.find((c) => c.id === shop.wearing.mascot)?.turn ?? 0;
+    const wornHue = { mascot: shop.wearing.mascotHue, accent: shop.wearing.customAccent };
+    const hueOf = (k) => hues[k] ?? wornHue[k];
+    const isWheel = picked.id === "custom";
+    const turnOf = (c, k = "mascot") => (c.id === "custom" ? hueOf(k) - 270 : c.turn);
+    const isWearing = (k, id) => shop.wearing[k] === id && (id !== "custom" || hueOf(k) === wornHue[k]);
+    const wornTurn = shop.wearing.mascotTurn;
+    const body = () => (isWheel ? { hue: hueOf(kind) } : {});
+    const TIER_TITLES = { free: "Free", custom: "Any Color", special: "Special", animated: "Animated", achievement: "Achievements" };
 
     const put = (result) => {
         applyColors(result.wearing);
@@ -125,7 +133,7 @@ export default function Colors() {
     };
     const wear = async () => {
         try {
-            put(await api("POST", `/colors/${kind}/${picked.id}/wear`));
+            put(await api("POST", `/colors/${kind}/${picked.id}/wear`, body()));
             play("charaComplete");
         } catch (err) {
             errorDialog(err);
@@ -142,7 +150,7 @@ export default function Colors() {
             ),
             pinText: `Enter your Formbar PIN to pay ${pogs(picked.price)}.`,
             waitTitle: "Buying...",
-            run: (pin) => api("POST", `/colors/${kind}/${picked.id}/buy`, { pin }),
+            run: (pin) => api("POST", `/colors/${kind}/${picked.id}/buy`, { pin, ...body() }),
             doneTitle: "It's yours!",
             doneText: `${picked.label} is on now.`,
             after: put,
@@ -154,12 +162,26 @@ export default function Colors() {
             <main id="view">
                 <div className="color-shop">
                     <motion.div className="panel color-stage" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
-                        <div className="color-stage-market" style={kind === "accent" && picked.swatch.startsWith("#") ? { "--stage": picked.swatch } : undefined}>
-                            <Mascot key={`${kind}-${picked.id}`} size={150} mood="hop" turn={kind === "mascot" ? picked.turn : wornTurn} quiet />
+                        <div
+                            className="color-stage-market"
+                            style={kind === "accent" ? (isWheel ? { "--stage": `oklch(0.62 0.19 ${hueOf("accent")})` } : picked.swatch.startsWith("#") ? { "--stage": picked.swatch } : undefined) : undefined}
+                        >
+                            <Mascot key={`${kind}-${picked.id}-${isWheel ? hueOf(kind) : ""}`} size={150} mood="hop" turn={kind === "mascot" ? turnOf(picked) : wornTurn} quiet />
                         </div>
                         <div className="color-stage-info">
                             <div className="muted">{kind === "mascot" ? "Market in" : "Accent color"}</div>
-                            <h2>{picked.label}</h2>
+                            <h2>{isWheel ? "Color Wheel" : picked.label}</h2>
+                            {isWheel && (
+                                <input
+                                    className={`hue-slider ${kind}`}
+                                    type="range"
+                                    min="0"
+                                    max="359"
+                                    aria-label="Color"
+                                    value={hueOf(kind)}
+                                    onChange={(e) => setHues({ ...hues, [kind]: Number(e.target.value) })}
+                                />
+                            )}
                             <p className="muted">
                                 {kind === "mascot"
                                     ? "Market wears this color everywhere on Fbay: in the corner, on pop-ups, and on the tab."
@@ -206,12 +228,30 @@ export default function Colors() {
                         ["accent", "Accent Colors"],
                     ].map(([k, title]) => (
                         <div key={k}>
-                            <div className="section-title">{title}</div>
-                            <motion.div className="color-grid" variants={stagger(0.04, 0.1)} initial="hidden" animate="show">
-                                {shop[k].map((c) => (
-                                    <ColorCard key={c.id} kind={k} c={c} picked={kind === k && picked.id === c.id} wearing={isWearing(k, c.id)} onPick={() => setPick({ kind: k, id: c.id })} />
-                                ))}
-                            </motion.div>
+                            <h2 className="color-kind-title">{title}</h2>
+                            {shop.tiers.map((tier) => {
+                                const cs = shop[k].filter((c) => c.tier === tier);
+                                if (!cs.length) return null;
+                                return (
+                                    <div key={tier}>
+                                        <div className="section-title">
+                                            {TIER_TITLES[tier]} <span className="color-tier-price">{tier === "achievement" ? "Earn them" : tier === "free" ? "Free" : cs.map((c) => c.price).filter((v, i, a) => a.indexOf(v) === i).map(pogs).join(" / ")}</span>
+                                        </div>
+                                        <motion.div className="color-grid" variants={stagger(0.04, 0.1)} initial="hidden" animate="show">
+                                            {cs.map((c) => (
+                                                <ColorCard
+                                                    key={c.id}
+                                                    kind={k}
+                                                    c={{ ...c, turn: turnOf(c), label: c.id === "custom" ? "Color Wheel" : c.label, swatch: c.id === "custom" && k === "accent" ? `oklch(0.62 0.19 ${hueOf("accent")})` : c.swatch }}
+                                                    picked={kind === k && picked.id === c.id}
+                                                    wearing={shop.wearing[k] === c.id}
+                                                    onPick={() => setPick({ kind: k, id: c.id })}
+                                                />
+                                            ))}
+                                        </motion.div>
+                                    </div>
+                                );
+                            })}
                         </div>
                     ))}
                     {earned && <AchievementList list={earned.achievements} shop={shop} onPick={(r) => (setPick({ kind: r.kind, id: r.color }), window.scrollTo({ top: 0, behavior: "smooth" }))} />}
