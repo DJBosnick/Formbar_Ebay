@@ -306,3 +306,30 @@ test("nobody can ask for a refund on a listing they did not buy", async () => {
     const trade = await market.createListing(users[2], { type: "trade", itemId: 4, quantity: 1, tradeWants: "cat", pin: "1234" });
     assert.throws(() => admin.requestRefund(users[4], trade.id, "Please"), /Only the buyer/);
 });
+
+test("owners add and remove admins by Formbar ID", async () => {
+    const { admin, users, market } = await setup();
+    assert.equal(admin.isOwner(6), true);
+    assert.equal(admin.isAdmin(3), false);
+    const r = admin.grantAdmin(users[6], 3);
+    assert.equal(r.id, 3);
+    assert.equal(admin.isAdmin(3), true, "added admin can use the panel");
+    assert.equal(admin.isOwner(3), false);
+    assert.equal(admin.isProtected(3), true, "added admins can't be banned");
+    assert.throws(() => admin.grantAdmin(users[6], 3), /already an admin/);
+    assert.throws(() => admin.grantAdmin(users[3], 2), /Only Fbay's owners/, "added admins can't add more");
+    assert.throws(() => admin.removeAdmin(users[3], 3), /Only Fbay's owners/);
+    assert.throws(() => admin.removeAdmin(users[6], 6), /owner/);
+    assert.throws(() => admin.grantAdmin(users[6], "abc"), /whole number/);
+    // Someone who has never used Fbay can be added too.
+    admin.grantAdmin(users[6], 4242);
+    assert.equal(admin.isAdmin(4242), true);
+    const list = admin.users({}).admins;
+    assert.deepEqual(list.map((a) => [a.id, a.owner]), [[6, true], [3, false], [4242, false]]);
+    assert.equal(list[1].grantedBy.id, 6);
+    assert.ok(market.db.prepare("SELECT 1 FROM notifications WHERE user_id = 3 AND type = 'admin_granted'").get(), "they're told");
+    admin.removeAdmin(users[6], 3);
+    assert.equal(admin.isAdmin(3), false);
+    assert.throws(() => admin.removeAdmin(users[6], 3), /isn't an admin/);
+    assert.deepEqual(listActivity(admin.db).rows.slice(0, 3).map((r) => r.action), ["admin.admin_removed", "admin.admin_granted", "admin.admin_granted"]);
+});

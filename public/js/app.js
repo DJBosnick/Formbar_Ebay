@@ -2919,6 +2919,66 @@ function adminUserRow(u) {
         <td>${u.activeListings ? `${u.activeListings} active` : ""}</td><td class="actions-cell">${action}</td></tr>`;
 }
 
+/**
+ * The Admins list on the Users tab. Owners (config.js adminFormbarIds) can add an admin by their
+ * Formbar ID and remove ones they added; other admins only see the list.
+ * @param {Object[]} admins - From /admin/users.
+ * @returns {string}
+ */
+function adminsSection(admins) {
+    const owner = Boolean(state.user.owner);
+    const rows = admins
+        .map((a) => {
+            const how = a.owner
+                ? `<div class="muted" style="font-size:13px">Owner (listed in config.js)</div>`
+                : `<div class="muted" style="font-size:13px">Made an admin by ${esc(a.grantedBy?.displayName || "an owner")} ${a.grantedAt ? ago(a.grantedAt) : ""}</div>`;
+            const action = owner && !a.owner ? `<button class="btn small danger" data-remove-admin="${a.id}">Remove Admin</button>` : "";
+            return `<tr><td class="muted">#${a.id}</td><td><a href="#/user/${a.id}"><b>${esc(a.displayName)}</b></a> <span class="status-pill admin">${a.owner ? "owner" : "admin"}</span>${how}</td><td></td><td class="actions-cell">${action}</td></tr>`;
+        })
+        .join("");
+    return `<div class="section-title" style="display:flex;align-items:center;gap:12px">Admins ${owner ? `<button class="btn small primary" type="button" id="add-admin">${icon("shield", { size: 18 })} Add Admin by ID</button>` : ""}</div>
+        ${owner ? "" : `<p class="muted" style="margin:0 0 8px">Only owners can add or remove admins.</p>`}
+        <table class="simple admin-table">${rows}</table>`;
+}
+
+function bindAdminsSection(admins, after) {
+    $("#add-admin") &&
+        ($("#add-admin").onclick = async () => {
+            const v = await formDialog({
+                title: "Add an admin",
+                body: `<p>They can open this admin panel and Formhire's, and use every admin tool: bans, refunds, removing listings, ads, appeals and backups. Only owners can add or remove admins.</p>
+                    <label>Formbar user ID<input class="field" name="id" type="number" min="1" step="1" required></label>`,
+                ok: "Make Admin",
+            });
+            if (!v) return;
+            const id = Number(v.id);
+            if (!Number.isInteger(id) || id < 1) return errorDialog("Enter a Formbar user ID.");
+            try {
+                const r = await api("POST", "/admin/admins", { id });
+                sfx.play("reverb");
+                toast("Admin added", `${r.displayName} (#${r.id}) is now an admin.`, { sound: false });
+                after?.();
+            } catch (err) {
+                errorDialog(err);
+            }
+        });
+    view.querySelectorAll("[data-remove-admin]").forEach(
+        (b) =>
+            (b.onclick = async () => {
+                const a = admins.find((x) => x.id === Number(b.dataset.removeAdmin));
+                if (!(await confirm(`Remove ${a.displayName} as an admin?`, "<p>They won't be able to open the admin panel anymore.</p>", "Remove Admin", "Cancel"))) return;
+                try {
+                    await api("POST", `/admin/admins/${a.id}/remove`);
+                    sfx.play("reverb");
+                    toast("Admin removed", a.displayName, { sound: false });
+                    after?.();
+                } catch (err) {
+                    errorDialog(err);
+                }
+            })
+    );
+}
+
 async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
     if (!requireLogin()) return;
     if (!state.user.admin) {
@@ -3124,6 +3184,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
                 <button class="btn" type="submit">${icon("search", { size: 20 })} Search</button>
                 <button class="btn danger" type="button" id="ban-by-id">Ban by ID</button>
             </form>
+            ${adminsSection(data.admins || [])}
             ${data.banned.length ? `<div class="section-title">Banned</div><table class="simple admin-table">${data.banned.map(adminUserRow).join("")}</table>` : ""}
             <div class="section-title">${search ? "Matching users" : "Users"}</div>
             ${data.users.length ? `<table class="simple admin-table">${data.users.map(adminUserRow).join("")}</table>` : `<div class="empty">No users match.</div>`}`;
@@ -3135,6 +3196,7 @@ async function renderAdmin(tab = "overview", params = new URLSearchParams()) {
         const all = [...data.banned, ...data.users];
         view.querySelectorAll("[data-ban]").forEach((b) => (b.onclick = () => adminBanFlow(all.find((u) => u.id === Number(b.dataset.ban)), reload)));
         view.querySelectorAll("[data-unban]").forEach((b) => (b.onclick = () => adminUnbanFlow(all.find((u) => u.id === Number(b.dataset.unban)), reload)));
+        bindAdminsSection(data.admins || [], reload);
         $("#ban-by-id").onclick = async () => {
             const v = await formDialog({ title: "Ban by user ID", body: `<label>Formbar user ID<input class="field" name="id" type="number" min="1" step="1"></label>`, ok: "Next" });
             const id = Number(v?.id);
