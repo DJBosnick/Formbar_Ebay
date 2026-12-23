@@ -9,11 +9,17 @@ Checks run:
 | --- | --- |
 | `npm audit` | 0 known vulnerabilities |
 | `npm test` before changes | 141 pass, 0 fail |
-| `npm test` after changes | 143 pass, 0 fail (2 regression tests added in `test/security.test.js`) |
+| `npm test` after the first round | 143 pass, 0 fail (2 regression tests added in `test/security.test.js`) |
+| `npm test` after the behaviour exploit round | 153 pass, 0 fail (10 more tests in `test/exploits.test.js`) |
+| Exploit tests run against the code as it was before | 9 of the 10 fail (the tenth checks an admin ban still works as before), which shows each exploit worked before the fix |
 | Linter | None is configured in this repository |
 | Manual smoke test of the running server | New headers present; malformed `%` URL returns 400; anonymous oversized import returns 413 |
 
 Line numbers refer to the files on this branch (after the fixes).
+
+This document has two parts: the first security audit (items 1 to 18), then a second pass over
+the buying, selling and paying rules for ways a normal signed-in user could cheat
+("Behaviour exploits", items B1 to B13).
 
 ## Summary
 
@@ -201,3 +207,191 @@ breaking sign-in, payments or existing data.
 - **Risk:** The numeric ID of a private listing is included in live update events, and its title
   appears next to a review on the seller's profile. The listing itself stays hidden. Whether this
   matters is a product decision.
+
+---
+
+# Behaviour exploits
+
+A second pass over the rules of the marketplace: could someone using the site normally (no
+hacking tools beyond sending requests the site already accepts) come out ahead of other users,
+keep something without paying, or dodge a penalty? Each item says **how it was done**, then the
+fix. Every fixed item has a test in `test/exploits.test.js` that plays the exploit out.
+
+What could **not** be done (checked and found sound): creating digipogs or items out of nothing
+(Fbay never holds digipogs, and every amount is a validated whole number of at least 1), buying
+one listing twice, taking an item out of escrow that isn't yours (every delivery from escrow comes
+from a listing or offer the user is a party to, and each status change happens once under a
+lock), paying less than the price by editing the request (prices are read from the database,
+never from the request), bidding on or buying your own listing, seeing or buying a private
+listing you weren't given, reviewing a sale you weren't part of, and reusing a promo code.
+
+## Summary
+
+| # | Severity | Exploit | Status |
+| --- | --- | --- | --- |
+| B1 | High | Seller removes a discount while the buyer is typing their PIN, and the buyer is charged the full price | Fixed |
+| B2 | High | Getting yourself auto-banned for 2 hours to escape a bid, an auction win or your own auction | Fixed |
+| B3 | High | Formhire buyer gets the delivered work, then cancels the order instead of paying | Fixed |
+| B4 | Medium | Formhire buyer asks for changes over and over so the time to pay never runs out | Fixed |
+| B5 | Medium | Formhire: auto-ban used to cancel delivered work or close a request after seeing the entries | Fixed |
+| B6 | Medium | Two purchases at once spend the same digipogs, leaving the sales tax unpaid | Fixed |
+| B7 | Medium | Unpaid sales tax was never enforced, so it could be left owing forever | Fixed |
+| B8 | Low | Wearing a paid Color Shop color without paying for it | Fixed |
+| B9 | Low | Reloading a listing to push it up the "popular" sort | Fixed |
+| B10 | Medium | A promo code's discount comes out of the seller's pocket, including on auction wins and accepted offers | Not fixed: needs a decision |
+| B11 | Low | Two accounts trading with each other to farm ratings and achievements | Not fixed: needs a decision |
+| B12 | Low | Bidding up your own auction with a second account | Not fixed: needs a decision |
+| B13 | Low | Draining a rival's paid promotion or ad impressions | Not fixed: needs a decision |
+
+## Fixed
+
+### B1. Price bait-and-switch on Buy It Now — High
+
+- **Files:** `lib/market.js:1281-1292` (`buyNow`), `lib/routes.js:538`, `public/js/app.js:1375`,
+  `client/src/screens/Checkout.jsx:84`.
+- **How it was done:** A seller lists an item at 1,000 digipogs and puts a 90% discount on it, so
+  it shows as 100. A buyer opens checkout, sees 100 and starts typing their PIN. The seller sets
+  the discount back to 0 (the site lets a seller change it at any time, and it can be done by a
+  script flipping it every second). The buy request carried no price, so the server charged
+  whatever the price was at that moment: 1,000, if the buyer had it. The cart checkout already
+  made the buyer confirm a total; single Buy It Now did not.
+- **Fix:** The buy request now carries the price the buyer saw (`expectedPrice`), and the server
+  refuses with "the price changed" if it differs. Both the classic site and the React preview send
+  it. Requests without it still work, so older clients and scripts aren't broken.
+
+### B2. Using the 2-hour automatic ban as a way out — High
+
+- **Files:** `lib/admin.js:791-842` (`applyBan`), `lib/moderation.js:327`.
+- **How it was done:** Writing something inappropriate anywhere on the site gets an automatic
+  2-hour ban. A ban also "undoes" everything the person has going. So, on purpose:
+  - *A bidder who regrets a bid* (bids can't be withdrawn) types a swear word into any text box.
+    Their bids are deleted and the auction price drops back.
+  - *An auction winner who doesn't want to pay* does the same. The sale is called off as "removed
+    by an admin" with **no** 1-star rating and no shill-bidding ban, which is what not paying is
+    supposed to cost.
+  - *A seller whose auction is going badly* (auctions with bids can't be cancelled) does the same.
+    All their listings are taken down and the item comes back to them.
+
+  Two hours later they are back with a clean record.
+- **Fix:** The automatic ban now keeps what other people are counting on: the person's bids
+  stand, what they won still has to be paid for (and still earns the unpaid penalty if it isn't),
+  and their auctions that already have bids keep running. Listings nobody has bid on, pending
+  offers and the cart are still cleared, as before. A ban given by an admin is unchanged and still
+  calls everything off.
+
+### B3. Formhire: taking delivered work, then cancelling — High
+
+- **Files:** `lib/formhire.js:806-809` (`cancel`), `public/js/formhire.js:750`.
+- **How it was done:** Nothing is charged on Formhire until the buyer approves the delivery. The
+  buyer orders a service, the seller delivers (the buyer can now read the note and open the link
+  to the finished work), the buyer clicks "ask for changes", which puts the order back to "in
+  progress", and then clicks "cancel order", which either side may do while an order is in
+  progress. The order closes with "nothing was charged", no unpaid mark, and the buyer keeps the
+  work.
+- **Fix:** Once work has been delivered on an order, the buyer can no longer cancel it; they pay,
+  or the seller cancels. The seller can still cancel at any point before payment. The cancel
+  button is hidden for the buyer in that state.
+
+### B4. Formhire: endless "ask for changes" — Medium
+
+- **File:** `lib/formhire.js:41`, `849-852` (`askForChanges`).
+- **How it was done:** Each delivery starts a pay-by clock; asking for changes clears it. A buyer
+  who asks for changes shortly before every deadline never becomes "unpaid", never gets the
+  1-star rating, and never pays, while the seller keeps redoing the work.
+- **Fix:** An order allows up to 5 requests for changes. After that the buyer has to pay (or go
+  unpaid when the clock runs out, with the usual penalty).
+
+### B5. Formhire: automatic ban used to cancel what's owed — Medium
+
+- **Files:** `lib/formhire.js:225-237`, `lib/formhire-requests.js:373-377`, `lib/admin.js:970`.
+- **How it was done:** The same trick as B2. A buyer holding delivered work sent back for
+  changes, or someone who posted a request and has read the entries people sent in (a request
+  with entries can't be closed by its poster), writes something inappropriate. The ban cancelled
+  the order and closed the request, nothing paid, no unpaid mark.
+- **Fix:** For the automatic bans (inappropriate text, and the Formhire ban for not paying),
+  orders where work was already delivered stay open and requests that have entries stay open.
+  Orders nobody has worked on and requests with no entries are still closed.
+
+### B6. Two purchases at once on the same digipogs — Medium
+
+- **Files:** `lib/market.js:302-341` (`withPayer`, `assertCanCover`), used by `buyNow`,
+  `checkout`, `pay`, `lib/formhire.js` (`approve`) and `lib/formhire-requests.js` (`pick`).
+- **How it was done:** A purchase checks the balance, pays the seller, then pays the 10% sales
+  tax to the pool. Someone with 190 digipogs sends two Buy It Now requests for two 100-digipog
+  listings in the same instant. Both pass the balance check (190 is at least 100), both sellers
+  are paid 90, and 10 digipogs are left for 20 of tax: one tax payment fails. The buyer got 200
+  digipogs of goods for 190.
+- **Fix:** Each person's payments now run one at a time (a per-payer lock taken before the
+  listing lock), so the second purchase sees the balance after the first.
+
+### B7. Unpaid sales tax was never enforced — Medium
+
+- **File:** `lib/market.js:316-341`, `527-529`.
+- **How it was done:** When a tax payment failed (as in B6, or by moving digipogs out on Formbar
+  mid-purchase) it was recorded as owed and collected "with the next purchase", but only if the
+  buyer happened to have enough left over then. Keeping the balance at exactly the price each
+  time meant the debt was never collected.
+- **Fix:** A purchase now needs the price **plus** any sales tax still owed, and says so if the
+  balance is short. The owed tax is then collected with that purchase, as it was before.
+
+### B8. Wearing a paid color for free — Low
+
+- **File:** `lib/colors.js:251-254` (`wearing`).
+- **How it was done:** The Color Shop records a color as owned *before* taking payment (so nobody
+  pays without getting it) and removes it again if the payment fails. Send a "buy" with a wrong
+  PIN and, in the same instant, a "wear" for that color. The wear succeeds during the payment;
+  the payment then fails and ownership is removed, but the color stayed on, because what someone
+  wears was never checked against what they own.
+- **Fix:** A worn color is only shown while it is owned; otherwise the free color shows.
+
+### B9. Reloading to climb the "popular" sort — Low
+
+- **Files:** `lib/market.js:50-52`, `1047-1052`, `1079-1095`, `lib/routes.js:509`.
+- **How it was done:** Every open of a listing by anyone but its signed-in seller added a view,
+  and "popular" sorts by views. A seller signs out (or uses a script) and reloads their own
+  listing a few thousand times to sit at the top.
+- **Fix:** The same viewer (address and account) counts once an hour per listing.
+
+## Not fixed: needs a decision
+
+These are real ways to gain an edge, but closing them changes how the site is meant to work, so
+they are written up rather than changed.
+
+### B10. Promo codes are paid for by the seller — Medium
+
+- **File:** `lib/market.js` (`priceWithPromo`, `pay`), `config.js:33` (`promoCodes`).
+- **How it's done:** A promo code takes a percentage off what the buyer pays, and the seller's
+  share is worked out from that lower amount. That also applies when paying for an auction win or
+  an accepted offer. A buyer can win an auction at 1,000, or agree an offer of 1,000 with the
+  seller, then type `CHRISTMAS10` at checkout and pay 900; the seller gets 810 instead of 900.
+  Each code works once per person, and today's only code is 10%, so the loss is bounded, but a
+  larger code would let a bidder outbid others knowing they won't pay the full bid.
+- **Why not fixed:** Fbay holds no digipogs, so somebody has to fund a discount. Options: don't
+  allow promo codes on auction wins and accepted offers (prices the two sides agreed), or take
+  the discount out of the sales tax instead of the seller's share. Either is a small change once
+  decided.
+
+### B11. Two accounts farming ratings and achievements — Low
+
+- **How it's done:** Two friends (or one person with two Formbar accounts) trade a cheap item back
+  and forth. Item-for-item trades cost no tax, and each one lets both sides leave a 5-star
+  rating and counts toward the sales, purchases, trades and ratings achievements, which unlock
+  colors and build a trustworthy-looking profile.
+- **Why not fixed:** Needs a rule about what counts (for example, only the first few deals
+  between the same two people count toward ratings and achievements).
+
+### B12. Bidding up your own auction with a second account — Low
+
+- **How it's done:** A seller's friend bids just under the leader's hidden maximum to push the
+  price up. If the friend wins by accident they don't pay, the item returns to the seller, and
+  the friend's account takes the 1-star rating and ban.
+- **Why not fixed:** Can't be told apart from real bidding by the software alone. The unpaid
+  penalty and the admin activity log (who bids on whose auctions) are the tools for this.
+
+### B13. Draining someone's paid impressions — Low
+
+- **File:** `lib/market.js` (`countPromoImpressions`), `lib/ads.js` (`serve`).
+- **How it's done:** Promoted listings and ads are paid per impression. A rival can load the shop
+  page from several addresses or accounts; each one uses up one impression every five minutes.
+- **Why not fixed:** The five-minute repeat window per viewer already limits it. Tightening it
+  further (only counting signed-in viewers, for instance) would undercount real views.
