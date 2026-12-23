@@ -238,7 +238,7 @@ listing you weren't given, reviewing a sale you weren't part of, and reusing a p
 | B7 | Medium | Unpaid sales tax was never enforced, so it could be left owing forever | Fixed |
 | B8 | Low | Wearing a paid Color Shop color without paying for it | Fixed |
 | B9 | Low | Reloading a listing to push it up the "popular" sort | Fixed |
-| B10 | Medium | A promo code's discount comes out of the seller's pocket, including on auction wins and accepted offers | Not fixed: needs a decision |
+| B10 | Medium | A promo code's discount comes out of the seller's pocket, including on auction wins and accepted offers | Kept as is: owner's decision |
 | B11 | Low | Two accounts trading with each other to farm ratings and achievements | Not fixed: needs a decision |
 | B12 | Low | Bidding up your own auction with a second account | Not fixed: needs a decision |
 | B13 | Low | Draining a rival's paid promotion or ad impressions | Not fixed: needs a decision |
@@ -366,7 +366,9 @@ they are written up rather than changed.
   seller, then type `CHRISTMAS10` at checkout and pay 900; the seller gets 810 instead of 900.
   Each code works once per person, and today's only code is 10%, so the loss is bounded, but a
   larger code would let a bidder outbid others knowing they won't pay the full bid.
-- **Why not fixed:** Fbay holds no digipogs, so somebody has to fund a discount. Options: don't
+- **Decision:** The repository owner reviewed this and chose to keep promo codes working as they
+  do now. No change was made.
+- **Background:** Fbay holds no digipogs, so somebody has to fund a discount. Options: don't
   allow promo codes on auction wins and accepted offers (prices the two sides agreed), or take
   the discount out of the sales tax instead of the seller's share. Either is a small change once
   decided.
